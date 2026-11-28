@@ -115,7 +115,7 @@ internal static class Program
                         editor.SourceText=sample;window.UpdateLayout();
                     }
                     using var bitmap=new RenderTargetBitmap(new PixelSize(1100,520),new Vector(96,96));
-                    bitmap.Render(window);bitmap.Save(Path.Combine(output,$"{i:D2}-{mode}.png"));
+                    bitmap.Render(window);bitmap.Save(Path.Combine(output,$"{i:D2}-{mode}.png"),PngBitmapEncoderOptions.Default);
                     // 32 DIP makes glyph positioning easy to inspect but does
                     // not reproduce the compact editor's normal font sizes.
                     // Keep those reference captures and add real UI sizes.
@@ -133,7 +133,7 @@ internal static class Program
                             DumpLayout(report,suffix+"-grid",i,grid.TextLayout);
                             using var smallBitmap=new RenderTargetBitmap(new PixelSize(1100,520),new Vector(96,96));
                             smallBitmap.Render(window);
-                            smallBitmap.Save(Path.Combine(output,$"{i:D2}-{suffix}.png"));
+                            smallBitmap.Save(Path.Combine(output,$"{i:D2}-{suffix}.png"),PngBitmapEncoderOptions.Default);
                         }
                         editor.BetterView=false;
                         label.FontSize=plain.FontSize=editor.FontSize=grid.FontSize=em;

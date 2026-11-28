@@ -137,13 +137,14 @@ public sealed partial class MainWindowViewModel
             // Read this BEFORE the old snapshot can be queued for disposal.
             // Later code uses only this value, never old.HasAudio.
             var oldHadAudio = old?.HasAudio == true;
-            var replacement = prepared = old is null ? candidate : video ? old.WithVideo(candidate) : old.WithAudio(candidate);
-            if (video && !oldHadAudio && candidate!.HasAudio && old is not null)
+            var opened = candidate ?? throw new InvalidOperationException("Media indexing completed without opening a provider.");
+            var replacement = prepared = old is null ? opened : video ? old.WithVideo(opened) : old.WithAudio(opened);
+            if (video && !oldHadAudio && opened.HasAudio && old is not null)
             {
                 // WithVideo deliberately preserves the old audio slot. When
                 // there was no old audio, retain the discovered audio too.
-                var intermediate = replacement!;
-                replacement = prepared = intermediate.WithAudio(candidate);
+                var intermediate = replacement;
+                replacement = prepared = intermediate.WithAudio(opened);
                 intermediate.Dispose();
             }
             if (_activeId == id)
@@ -161,11 +162,11 @@ public sealed partial class MainWindowViewModel
             if (video) { state.FrameExtraction?.Cancel(); state.VideoProviderRevision++; state.VideoView.ResetContent(); state.VideoAspect = InitialVideoAspect(replacement.VideoProvider);
                 _videoPointer=null; state.ProviderFrameTiming = nativeTiming; state.FrameTiming = external?.Timing ?? nativeTiming; }
             else state.Waveform = peaks;
-            if (video && !oldHadAudio) state.Waveform = replacement!.HasAudio ? peaks : null;
+            if (video && !oldHadAudio) state.Waveform = replacement.HasAudio ? peaks : null;
             if (_activeId == id) PublishMediaPresentation(state, video, old is null);
             if (old is not null) _ = Task.Run(old.Dispose);
             var historyWarning = dummy is null ? RememberMedia(full, video) : RememberDummyVideo(dummy);
-            if (video && dummy is null && !oldHadAudio && replacement!.HasAudio)
+            if (video && dummy is null && !oldHadAudio && replacement.HasAudio)
                 historyWarning ??= RememberMedia(full, false);
             if (_activeId == id && state.Media?.HasVideo == true) await RefreshVideoFrameAsync(CurrentTimeSeconds);
             // Media publication is the commit boundary. After a frame refresh,

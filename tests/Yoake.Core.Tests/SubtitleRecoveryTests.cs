@@ -71,7 +71,7 @@ public sealed class SubtitleRecoveryTests : IDisposable
     {
         var store=new SubtitleRecoveryStore(_root);var valid=await Write(store,AssDocument.Parse(Source),Metadata(Guid.NewGuid()));
         File.WriteAllText(Path.Combine(_root,"corrupt.yoake-recovery"),"not a ZIP");File.WriteAllText(Path.Combine(_root,"interrupted.tmp"),"half written");
-        var entries=await store.ListAsync();Assert.Equal(2,entries.Length);Assert.Single(entries.Where(e=>e.CanRecover));Assert.Single(entries.Where(e=>e.Error is not null));
+        var entries=await store.ListAsync();Assert.Equal(2,entries.Length);Assert.Single(entries,e=>e.CanRecover);Assert.Single(entries,e=>e.Error is not null);
         await Assert.ThrowsAsync<ArgumentException>(()=>store.ReadAsync(Path.Combine(_root,"..","other.yoake-recovery")));
         Assert.True(File.Exists(valid));await store.DiscardAsync(valid);Assert.Single(await store.ListAsync());
     }

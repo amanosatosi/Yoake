@@ -103,9 +103,10 @@ internal sealed class AssistantsUiAcceptanceVerification(IClassicDesktopStyleApp
                     Press(_metadata!.FindControl<Button>("MangetsuMetadataApply")!);return;
                 case 11:
                     Require(MangetsuMetadata.Kind(model.Events[0])==MangetsuMetadataKind.Style&&model.Events[0].Text.Contains(@"\future(opaque)",StringComparison.Ordinal),"Metadata editor must preserve future tags in the initial style comment.");
-                    _metadata!.FindControl<ComboBox>("MangetsuMetadataKind")!.SelectedItem=MangetsuMetadataKind.Actor;
-                    _metadata.FindControl<AutoCompleteBox>("MangetsuMetadataTarget")!.Text="Nene";
-                    _metadata.FindControl<TextBox>("MangetsuMetadataText")!.Text=@"{\1c&HFF0000&}";return;
+                    var metadataDialog=_metadata??throw new InvalidOperationException("Expected the Mangetsu metadata editor.");
+                    metadataDialog.FindControl<ComboBox>("MangetsuMetadataKind")!.SelectedItem=MangetsuMetadataKind.Actor;
+                    metadataDialog.FindControl<AutoCompleteBox>("MangetsuMetadataTarget")!.Text="Nene";
+                    metadataDialog.FindControl<TextBox>("MangetsuMetadataText")!.Text=@"{\1c&HFF0000&}";return;
                 case 12:
                     Press(_metadata!.FindControl<Button>("MangetsuMetadataApply")!);return;
                 case 13:
@@ -116,9 +117,10 @@ internal sealed class AssistantsUiAcceptanceVerification(IClassicDesktopStyleApp
                     var metadataPath=Path.Combine(options.ProfileDirectory!,"metadata.ass");await VerifyViewAwareRoundTrip(metadataPath,metadataSource,"Metadata order and payload survive file round-trip.");
                     _encoding=new SubtitleEncodingWindow();_encodingResult=_encoding.ShowDialog<int?>(window);return;
                 case 14:
-                    var choice=_encoding!.FindControl<AutoCompleteBox>("SubtitleEncoding")!;
+                    var encodingDialog=_encoding??throw new InvalidOperationException("Expected the encoding chooser.");
+                    var choice=encodingDialog.FindControl<AutoCompleteBox>("SubtitleEncoding")!;
                     choice.SelectedItem=choice.ItemsSource!.Cast<SubtitleEncodingChoice>().Single(c=>c.CodePage==932);
-                    Press(_encoding.FindControl<Button>("OpenWithEncoding")!);return;
+                    Press(encodingDialog.FindControl<Button>("OpenWithEncoding")!);return;
                 case 15:
                     Require(_encodingResult!.IsCompleted&&_encodingResult.Result==932,"The native encoding chooser must return Shift-JIS.");
                     var legacySource=AssDocument.CreateEmpty().Serialize()+"Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,日本語\r\n";
@@ -298,8 +300,9 @@ internal sealed class AssistantsUiAcceptanceVerification(IClassicDesktopStyleApp
                     Require(audioChoices.Bounds is { Width:>0,Height:>0 }&&audioChoices.Focus()&&audioChoices.IsKeyboardFocusWithin,"Realized audio track list must accept keyboard focus.");
                     Key(audioChoices,Avalonia.Input.Key.Down);return;
                 case 49:
-                    Require(_audioTrackDialog!.FindControl<ListBox>("AudioTracks")!.SelectedItem is Yoake.Core.Media.AudioTrackInfo { Index:4 },"Native audio chooser Down must move to the second stream.");
-                    Press(_audioTrackDialog.FindControl<Button>("SelectAudioTrack")!);return;
+                    var trackDialog=_audioTrackDialog??throw new InvalidOperationException("Expected the audio track chooser.");
+                    Require(trackDialog.FindControl<ListBox>("AudioTracks")!.SelectedItem is Yoake.Core.Media.AudioTrackInfo { Index:4 },"Native audio chooser Down must move to the second stream.");
+                    Press(trackDialog.FindControl<Button>("SelectAudioTrack")!);return;
                 case 50:
                     Require(await _audioTrackResult! ==4&&!_audioTrackDialog!.IsVisible,"Native audio chooser Enter returns the chosen source stream index.");
                     await TypographyUiAcceptanceVerification.VerifyAsync(window,options);

@@ -35,7 +35,7 @@ jobs:
         run: |
           $tokens = $null
           $parseErrors = $null
-          foreach ($path in @('ci/package_windows.ps1', 'ci/acceptance_windows.ps1')) {
+          foreach ($path in @('ci/package_windows.ps1', 'ci/acceptance_windows.ps1', 'ci/setup_msvc.ps1')) {
             $script = (Resolve-Path $path).Path
             $null = [System.Management.Automation.Language.Parser]::ParseFile($script, [ref]$tokens, [ref]$parseErrors)
             if ($parseErrors.Count -gt 0) {
@@ -69,7 +69,9 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.403"
-      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Initialize x64 MSVC environment
+        shell: pwsh
+        run: .\ci\setup_msvc.ps1
       - name: Resolve compiler-aware Automation cache keys
         id: automation-keys
         shell: pwsh
@@ -182,7 +184,9 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.403"
-      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Initialize x64 MSVC environment
+        shell: pwsh
+        run: .\ci\setup_msvc.ps1
       - name: Compile the application with NativeAOT
         run: dotnet publish src/Yoake.App/Yoake.App.csproj -c Release -r win-x64 --self-contained true -p:PublishAot=true -p:SourceRevisionId=${{ github.event.pull_request.head.sha || github.sha }} -o artifacts/nativeaot-compile-only
 
@@ -198,7 +202,9 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Initialize x64 MSVC environment
+        shell: pwsh
+        run: .\ci\setup_msvc.ps1
 
       - name: Resolve deterministic native cache keys
         id: native-keys

@@ -59,7 +59,7 @@ internal static class EditorErgonomicsVerification
         await VerifyStableFocusAsync(window,edit,original);
         Require(model.ActiveEditor.Document.Serialize()==source&&model.ActiveEditor.Undo.NextUndoName==undo,"Editor presentation must not change ASS or undo history.");
         using(var bitmap=new RenderTargetBitmap(new PixelSize((int)window.Bounds.Width,(int)window.Bounds.Height),new Vector(96,96)))
-        {bitmap.Render(window);bitmap.Save(Path.Combine(options.ProfileDirectory!,"editor-original-and-colors.png"));}
+        {bitmap.Render(window);bitmap.Save(Path.Combine(options.ProfileDirectory!,"editor-original-and-colors.png"),PngBitmapEncoderOptions.Default);}
         Require(await model.Registry.InvokeAsync("edit/show_original",new(model.ActiveDocumentId)),"Hide Original to verify single-editor layout.");
         await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout,DispatcherPriority.Background);
         await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout,DispatcherPriority.Background);

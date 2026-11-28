@@ -7,6 +7,7 @@ on:
       - '.github/workflows/font-diagnostics.yml'
       - 'tools/FontDiagnostics/**'
       - 'ci/font_diagnostics.py'
+      - 'ci/setup_msvc.ps1'
       - 'Directory.Packages.props'
 permissions:
   contents: read
@@ -41,8 +42,10 @@ jobs:
             if ($LASTEXITCODE -ne 0) { $failed = $true; Get-Content "$dest/ui.log" }
           }
           if ($failed) { throw 'One or more UI probes failed; see artifacts.' }
-      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Initialize x64 MSVC environment
         if: ${{ !cancelled() }}
+        shell: pwsh
+        run: .\ci\setup_msvc.ps1
       - name: Build only Mangetsu, not the full media stack
         if: ${{ !cancelled() }}
         run: |

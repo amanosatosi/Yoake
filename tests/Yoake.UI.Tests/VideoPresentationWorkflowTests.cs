@@ -37,7 +37,7 @@ public sealed partial class EditorWorkflowTests
         {
             await Command("video/zoom/"+percent);var area=_model.VideoViewport(320,240);
             Assert.Equal(480*percent/100d,area.Height);Assert.True(_model.Actions["video/zoom/"+percent].IsChecked);
-            Assert.Single(new[]{50,100,200}.Where(p=>_model.Actions["video/zoom/"+p].IsChecked));
+            Assert.Single(new[]{50,100,200},p=>_model.Actions["video/zoom/"+p].IsChecked);
         }
         await Command("video/zoom/in");Assert.Equal(2.125,_model.VideoWindowZoom);await Command("video/zoom/out");Assert.Equal(2,_model.VideoWindowZoom);
         _model.PanVideo(31,17);_model.ZoomVideoContent(1.5,130,80);Assert.True(_model.VideoView!.ContentActive);

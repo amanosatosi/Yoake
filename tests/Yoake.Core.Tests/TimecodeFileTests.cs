@@ -10,7 +10,7 @@ public sealed class TimecodeFileTests
         var editor=new Yoake.Core.Subtitles.SubtitleEditor(Yoake.Core.Subtitles.AssDocument.CreateEmpty());var line=editor.Insert(null,false);
         editor.SetTiming(line,0,1000);editor.SetField(line,"Text","{\\future(x)}日本語 é","Text");var source=editor.Document.Serialize();
         var timing=Read("Assume 25").Timing;
-        var split=editor.SplitAtFrame([line],timing,8,true,10);Assert.Equal(1,split.Count);editor.Undo.Undo();Assert.Equal(source,editor.Document.Serialize());
+        var split=editor.SplitAtFrame([line],timing,8,true,10);Assert.Single(split);editor.Undo.Undo();Assert.Equal(source,editor.Document.Serialize());
         var cursor=editor.SplitAtCursor(line,line.Text.Length-2,Yoake.Core.Subtitles.CursorSplitTiming.VideoFrame,timing,8,10);Assert.NotNull(cursor);editor.Undo.Undo();Assert.Equal(source,editor.Document.Serialize());
         editor.ApplyTiming(editor.CaptureTiming([line]).SnapScene(timing,8,[0,5],videoFrameCount:10));Assert.Equal(180,line.StartMilliseconds);Assert.Equal(380,line.EndMilliseconds);
         editor.Undo.Undo();Assert.Equal(source,editor.Document.Serialize());

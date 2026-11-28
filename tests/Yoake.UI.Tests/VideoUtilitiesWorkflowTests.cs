@@ -48,7 +48,7 @@ public sealed partial class EditorWorkflowTests
         foreach(var preset in new[]{"default","full","wide","cinematic"})
         {
             await Command("video/aspect/"+preset);Assert.True(_model.Actions["video/aspect/"+preset].IsChecked);
-            Assert.Single(new[]{"default","full","wide","cinematic","custom"}.Where(p=>_model.Actions["video/aspect/"+p].IsChecked));
+            Assert.Single(new[]{"default","full","wide","cinematic","custom"},p=>_model.Actions["video/aspect/"+p].IsChecked);
         }
         await Command("video/aspect/custom","853x480");Assert.Equal(853d/480,_model.VideoAspectRatio);
         Assert.False(await _model.Registry.InvokeAsync("video/aspect/custom",new(),"16:0"));Assert.Equal(853d/480,_model.VideoAspectRatio);

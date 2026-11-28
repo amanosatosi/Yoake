@@ -472,10 +472,12 @@ public sealed partial class EditorWorkflowTests : IDisposable
     [Fact] public async Task DraftFeedbackIsLiveCoalescedAndRevertible()
     {
         var line=_model.SelectedEvent!;var revision=_model.PreviewRevision;
-        foreach(var text in new[]{"m","mi","mixed မြန်မာ"})_model.Draft.Text=text;
+        var draft=_model.Draft;Assert.NotNull(draft);
+        foreach(var text in new[]{"m","mi","mixed မြန်မာ"})draft.Text=text;
         Assert.Equal("mixed မြန်မာ",line.DisplayText);Assert.Equal("",line.Text);Assert.True(_model.PreviewRevision>revision);
-        await Command(CommandIds.EditCancel);Assert.Equal("",line.DisplayText);Assert.Equal("",_model.Draft.Text);
-        _model.Draft.Text="one burst";_model.Draft.Text="one burst 日本語";await Command(CommandIds.EditCommit);Assert.Equal("one burst 日本語",line.Text);
+        await Command(CommandIds.EditCancel);Assert.Equal("",line.DisplayText);
+        draft=_model.Draft;Assert.NotNull(draft);Assert.Equal("",draft.Text);
+        draft.Text="one burst";draft.Text="one burst 日本語";await Command(CommandIds.EditCommit);Assert.Equal("one burst 日本語",line.Text);
         await Command(CommandIds.EditUndo);Assert.Equal("",line.Text);Assert.Single(_model.Events);
     }
     [Fact] public async Task AudioCommandsPersistVolumeMuteAndIndependentDisplayControls()

@@ -57,9 +57,10 @@ internal sealed class RecoveryUiAcceptanceVerification(IClassicDesktopStyleAppli
                 _options=window.OwnedWindows.OfType<OptionsWindow>().SingleOrDefault();if(_options is null){_stage--;return;}
                 Require(_options.TryGetPlatformHandle() is {Handle:not 0},"Real Options dialog.");_options.FindControl<ListBox>("OptionsCategories")!.SelectedItem="Recovery";return;
             case 4:
-                _options!.FindControl<NumericUpDown>("AutosaveInterval")!.Value=1;
-                Require(_options.FindControl<CheckBox>("AutosaveEnabled")!.IsChecked==true,"Autosave defaults enabled.");
-                Press(_options.FindControl<Button>("OptionsApply")!,Key.Enter);return;
+                var optionsDialog=_options??throw new InvalidOperationException("Expected the recovery Options dialog.");
+                optionsDialog.FindControl<NumericUpDown>("AutosaveInterval")!.Value=1;
+                Require(optionsDialog.FindControl<CheckBox>("AutosaveEnabled")!.IsChecked==true,"Autosave defaults enabled.");
+                Press(optionsDialog.FindControl<Button>("OptionsApply")!,Key.Enter);return;
             case 5:
                 Require(model.AutosaveEnabled&&model.AutosaveIntervalSeconds==1,"Actual Options settings command.");
                 _options!.Close();Text.SetCurrentValue(TextBox.TextProperty,"pending\r\n日本語 é");window.FindControl<TextBox>("LineStart")!.SetCurrentValue(TextBox.TextProperty,"unfinished");return;
@@ -99,10 +100,11 @@ internal sealed class RecoveryUiAcceptanceVerification(IClassicDesktopStyleAppli
                 if(files.ItemCount==0){_stage--;return;}
                 files.SelectedItem=_entries[_recoverIndex].Group;return;
             case 3:
-                var versions=_dialog!.FindControl<ListBox>("RecoveryVersions")!;
+                var recoveryDialog=_dialog??throw new InvalidOperationException("Expected the recovery manager.");
+                var versions=recoveryDialog.FindControl<ListBox>("RecoveryVersions")!;
                 var selected=versions.Items.OfType<RecoveryEntry>().Single(e=>e.Path==_entries[_recoverIndex].Path);versions.SelectedItem=selected;
-                Require(_dialog.FindControl<Button>("RecoveryOpen")!.IsEnabled,"Validated selected version is recoverable.");
-                Press(_dialog.FindControl<Button>("RecoveryOpen")!,Key.Enter);return;
+                Require(recoveryDialog.FindControl<Button>("RecoveryOpen")!.IsEnabled,"Validated selected version is recoverable.");
+                Press(recoveryDialog.FindControl<Button>("RecoveryOpen")!,Key.Enter);return;
             case 4:
                 if(window.OwnedWindows.OfType<RecoveryWindow>().Any()){_stage--;return;}
                 var entry=_entries[_recoverIndex];Require(model.ActiveDocumentId!=_originalId&&model.ActiveSubtitlePath is null&&model.Tabs.Single(t=>t.Id==model.ActiveDocumentId).IsDirty,"Recovery uses a separate unsaved dirty tab.");
@@ -114,8 +116,9 @@ internal sealed class RecoveryUiAcceptanceVerification(IClassicDesktopStyleAppli
                 }
                 else if(entry.Metadata.OriginalPath==PathB)
                 {
-                    Require(model.Events[0].Text=="original"&&model.Draft!.Text==@"pending\N日本語 é"&&Text.Text=="pending\n日本語 é"&&model.Draft.Start=="unfinished"&&model.Draft.MarginL=="-","Invalid draft restores its ASS source and visual newline separately from committed source.");
-                    Require(!model.Draft.Text.Contains("IME_UNCOMMITTED"),"IME preedit cannot be recovered as committed input.");
+                    var recoveredDraft=model.Draft??throw new InvalidOperationException("Expected the recovered editable draft.");
+                    Require(model.Events[0].Text=="original"&&recoveredDraft.Text==@"pending\N日本語 é"&&Text.Text=="pending\n日本語 é"&&recoveredDraft.Start=="unfinished"&&recoveredDraft.MarginL=="-","Invalid draft restores its ASS source and visual newline separately from committed source.");
+                    Require(!recoveredDraft.Text.Contains("IME_UNCOMMITTED"),"IME preedit cannot be recovered as committed input.");
                     Require(model.ActiveEditor.Document.Serialize().Contains("fontname: fixture.ttf\r\n!!!!\r\n")&&model.ActiveEditor.Document.Styles.Count==1,"Attachments and styles retained in the ASS snapshot.");
                     Require(!model.CommitDraft(),"Recovered invalid draft cannot corrupt source.");await Invoke(CommandIds.EditCancel);
                 }

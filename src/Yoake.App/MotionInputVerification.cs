@@ -48,8 +48,9 @@ internal sealed class MotionInputVerification(MainWindow window, MainWindowViewM
                 _tracking = model.Registry.InvokeAsync("motion-track/both", new(model.ActiveDocumentId)).AsTask(); return false;
             case 3:
                 if (!_tracking!.IsCompleted) { _stage--; return false; }
-                Require(_tracking.Result && model.MotionTracking!.CanApply, "Fast tracking must cover the actual video range.");
-                _fast = model.MotionTracking.Points.ToArray();
+                var tracking=model.MotionTracking??throw new InvalidOperationException("Expected the active motion tracking session.");
+                Require(_tracking.Result && tracking.CanApply, "Fast tracking must cover the actual video range.");
+                _fast = tracking.Points.ToArray();
                 Require(Math.Abs(_fast[^1].X - 58) < .5 && Math.Abs(_fast[^1].Y - 54) < .5, "Measured native frames must track the known 18px,9px displacement.");
                 _navigating=model.Registry.InvokeAsync("motion-track/frame",new(model.ActiveDocumentId),0).AsTask();return false;
             case 4:
@@ -83,9 +84,10 @@ internal sealed class MotionInputVerification(MainWindow window, MainWindowViewM
                 Require(Math.Abs(end.X - _renderedStart.X - 14) <= 1 && Math.Abs(end.Y - _renderedStart.Y - 7) <= 1,
                     $"Mangetsu must render the measured 14px-right/7px-down movement; observed {end.X - _renderedStart.X},{end.Y - _renderedStart.Y}.");
                 capture(window, "motion-applied-mangetsu", 1);
-                Invoke(CommandIds.EditUndo); Require(model.ActiveEditor.Document.Serialize() == _original, "One GUI Undo must restore exact original ASS.");
-                Invoke(CommandIds.EditRedo); Require(model.ActiveEditor.Document.Serialize() == _applied, "One GUI Redo must restore applied motion.");
-                Invoke(CommandIds.EditUndo); model.ActiveEditor.MarkSaved();
+                var editor=model.ActiveEditor??throw new InvalidOperationException("Expected the tracked subtitle document.");
+                Invoke(CommandIds.EditUndo); Require(ReferenceEquals(model.ActiveEditor,editor)&&editor.Document.Serialize() == _original, "One GUI Undo must restore exact original ASS.");
+                Invoke(CommandIds.EditRedo); Require(ReferenceEquals(model.ActiveEditor,editor)&&editor.Document.Serialize() == _applied, "One GUI Redo must restore applied motion.");
+                Invoke(CommandIds.EditUndo); editor.MarkSaved();
                 _closing = model.CloseDocumentAsync(model.ActiveDocumentId!.Value); return false;
             default:
                 if (!_closing!.IsCompleted) { _stage--; return false; }

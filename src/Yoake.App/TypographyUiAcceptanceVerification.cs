@@ -108,7 +108,7 @@ internal static class TypographyUiAcceptanceVerification
                 reference.SequenceEqual(MyanmarGlyphs(inputPresenter.TextLayout))&&reference.SequenceEqual(MyanmarGlyphs(grid.TextLayout)),
                 "Explicit Myanmar font must produce consistent glyph sequences across ordinary controls, Original, editor and grid.");
             using var bitmap=new RenderTargetBitmap(new PixelSize((int)window.Bounds.Width,(int)window.Bounds.Height),new Vector(96,96));
-            bitmap.Render(window);bitmap.Save(Path.Combine(options.ProfileDirectory!,"burmese-ui-shaping.png"));
+            bitmap.Render(window);bitmap.Save(Path.Combine(options.ProfileDirectory!,"burmese-ui-shaping.png"),PngBitmapEncoderOptions.Default);
             Console.WriteLine("PASS: actual MUA Office glyph sequence in ordinary text, Original, ASS editor and grid; cached cmap-only trap rejected; Latin font and Burmese source preserved.");
         }
         finally{window.Close();}

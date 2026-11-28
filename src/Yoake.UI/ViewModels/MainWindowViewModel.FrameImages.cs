@@ -72,7 +72,7 @@ public sealed partial class MainWindowViewModel
                         if (new[] { VideoSourcePath, AudioSourcePath, ActiveSubtitlePath }.Where(p => p is not null && !p.StartsWith('?')).Any(p => SameMediaPath(full, p!)))
                             throw new ArgumentException("Choose a destination other than an opened source file.");
                         using var prepared = await RunAnalysisAsync("Encode video PNG", _ => PreparedFrameImage.Create(full, stream =>
-                        { using var bitmap = CreateBitmap(capture.Image); bitmap.Save(stream); }, ct), ct);
+                        { using var bitmap = CreateBitmap(capture.Image); bitmap.Save(stream, PngBitmapEncoderOptions.Default); }, ct), ct);
                         prepared.Commit(() => IsCurrentCapture(capture), ct, overwrite: explicitPath is not null);
                         MediaStatus = "Saved snapshot: " + full;
                     }, token);
