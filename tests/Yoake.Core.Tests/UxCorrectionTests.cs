@@ -20,11 +20,18 @@ public sealed class UxCorrectionTests
         editor.DeleteStyle(style,"Default");Assert.Equal("Default",line.Style);Assert.Contains(@"{\rDefault\future(opaque)",line.Text);
         editor.Undo.Undo();Assert.Contains(style,doc.Styles);Assert.Equal("kanji-main",line.Style);
     }
-    [Fact] public void ResetOnlyReferencesPreventDeletionWithoutReplacement()
+    [Fact] public void ResetOnlyReferencesSurviveDeletionWithoutReplacement()
     {
         var doc=AssDocument.CreateEmpty();var editor=new SubtitleEditor(doc);var style=editor.AddStyle();var line=editor.Insert(null,false);line.Style="Default";line.Text="{\\r"+style.Name+"}Text";
-        Assert.Throws<ArgumentException>(()=>editor.DeleteStyle(style));Assert.Contains(style,doc.Styles);
-        editor.DeleteStyles([style],"Default");Assert.Equal(@"{\rDefault}Text",line.Text);
+        var originalText=line.Text;var before=doc.Serialize();
+        editor.DeleteStyle(style);Assert.DoesNotContain(style,doc.Styles);Assert.Equal("Default",line.Style);Assert.Equal(originalText,line.Text);
+        var after=doc.Serialize();
+        editor.Undo.Undo();Assert.Contains(style,doc.Styles);Assert.Equal(before,doc.Serialize());
+        editor.Undo.Redo();Assert.DoesNotContain(style,doc.Styles);Assert.Equal(after,doc.Serialize());Assert.Equal(originalText,line.Text);
+        editor.Undo.Undo();Assert.Contains(style,doc.Styles);
+        editor.DeleteStyles([style],"Default");Assert.DoesNotContain(style,doc.Styles);Assert.Equal("Default",line.Style);Assert.Equal(@"{\rDefault}Text",line.Text);
+        editor.Undo.Undo();Assert.Equal(before,doc.Serialize());
+        editor.Undo.Redo();Assert.DoesNotContain(style,doc.Styles);Assert.Equal(@"{\rDefault}Text",line.Text);
     }
     [Theory]
     [InlineData(@"\rName")]

@@ -85,11 +85,15 @@ public sealed class AuthoringPolishTests
         finally{if(Directory.Exists(root))Directory.Delete(root,true);}
     }
 
-    [Fact] public void UnreferencedStyleNeedsNoReplacementEvenWhenItIsTheLastStyle()
+    [Fact] public void LastStyleCanBeDeletedWithoutReplacementEvenWhenReferenced()
     {
         var editor=new SubtitleEditor(AssDocument.CreateEmpty());var style=editor.Document.Styles[0];
         editor.DeleteStyle(style);Assert.Empty(editor.Document.Styles);editor.Undo.Undo();Assert.Same(style,editor.Document.Styles[0]);
-        var line=editor.Insert(null,false);Assert.Equal(style.Name,line.Style);
-        Assert.Throws<ArgumentException>(()=>editor.DeleteStyle(style));Assert.Same(style,editor.Document.Styles[0]);Assert.Equal(style.Name,line.Style);
+        var line=editor.Insert(null,false);var name=style.Name;Assert.Equal(name,line.Style);
+        var before=editor.Document.Serialize();
+        editor.DeleteStyle(style);Assert.Empty(editor.Document.Styles);Assert.Equal(name,line.Style);
+        var after=editor.Document.Serialize();
+        editor.Undo.Undo();Assert.Same(style,editor.Document.Styles[0]);Assert.Equal(before,editor.Document.Serialize());
+        editor.Undo.Redo();Assert.Empty(editor.Document.Styles);Assert.Equal(name,line.Style);Assert.Equal(after,editor.Document.Serialize());
     }
 }
