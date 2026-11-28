@@ -47,6 +47,21 @@ public sealed class StyleAuthoringTests
         Assert.Equal(name,line.Style);Assert.Equal(@"{\rDefault}text",line.Text);
         Assert.Equal(name,Assert.Single(editor.Document.Styles).Name);
     }
+    [Fact] public void StyleDefaultsEditOnlyRequestedTagsAndPreserveUnknownAndUndo()
+    {
+        var editor=new SubtitleEditor(AssDocument.CreateEmpty());var style=editor.Document.Styles[0];
+        editor.SetMangetsuMetadata(MangetsuMetadataKind.Style,style.Name,@"{\q1\2bs3\2bc&H112233&\future(abc)\t(\q3)}");
+        var source=editor.Document.Serialize();
+        editor.EditStyleDefaults(style,new Dictionary<string,string?>{{"q","2"},{"2bs","5"},{"vert","1"}});
+        Assert.Equal("2",StyleDefaultProperties.Read(editor.Document,style.Name,"q"));
+        Assert.Equal("5",StyleDefaultProperties.Read(editor.Document,style.Name,"2bs"));
+        Assert.Contains(@"\future(abc)\t(\q3)",editor.Document.Events[0].Text);
+        Assert.Contains(@"\2bc&H112233&",editor.Document.Events[0].Text);
+        editor.Undo.Undo();Assert.Equal(source,editor.Document.Serialize());
+        editor.EditStyleDefaults(style,new Dictionary<string,string?>{{"q",null}});
+        Assert.Null(StyleDefaultProperties.Read(editor.Document,style.Name,"q"));
+        Assert.Contains(@"\t(\q3)",editor.Document.Events[0].Text);
+    }
     [Fact] public void LibraryCopiesArePersistentAndIndependent()
     {
         var root=Path.Combine(Path.GetTempPath(),"Yoake-library-"+Guid.NewGuid());var path=Path.Combine(root,"styles.json");

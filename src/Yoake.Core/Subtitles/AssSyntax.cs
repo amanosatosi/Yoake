@@ -22,6 +22,9 @@ public static class AssTagCatalog
         foreach (var name in Standard.Split(' ')) entries[name] = AssSyntaxKind.Tag;
         foreach (var name in Mangetsu.Split(' ')) entries[name] = AssSyntaxKind.MangetsuTag;
         foreach (var name in Karaoke.Split(' ')) entries[name] = AssSyntaxKind.Karaoke;
+        for(var layer=1;layer<=10;layer++)
+            foreach(var suffix in new[]{"bs","bsx","bsy","bc","ba","bblur","bbe","bsc","bgrd","bgra"})
+                entries[layer.ToString(CultureInfo.InvariantCulture)+suffix]=AssSyntaxKind.MangetsuTag;
         return entries;
     }
     public static (int Length, AssSyntaxKind Kind) Match(ReadOnlySpan<char> source)

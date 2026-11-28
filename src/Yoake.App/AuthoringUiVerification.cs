@@ -475,7 +475,9 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
     {
         foreach(var input in styles.GetVisualDescendants().OfType<NumericUpDown>())CheckNumber(input);
         Require(styles.GetVisualDescendants().OfType<FontPicker>().Any(p=>p.Bounds.Width>=120),"Font picker must retain a usable field.");
-        Require(styles.GetVisualDescendants().OfType<AssColorField>().Count(p=>p.Bounds.Width>=140)==4,"Four exact-value color fields must fit the inline editor.");
+        Require(styles.GetVisualDescendants().OfType<AssColorField>().Count(p=>p.Compact&&p.Bounds.Width>=38)==4,"Four usable compact color swatches must fit; exact values remain available in their color dialogs.");
+        Require(StyleDefaultProperties.Pages.All(page=>styles.GetVisualDescendants().OfType<Button>().Any(b=>Equals(b.Content,page+"…"))),"All six style defaults pages must be directly accessible.");
+        Require(!styles.ShowInTaskbar,"The modal Styles Manager must not create a second taskbar entry.");
         Require(styles.GetVisualDescendants().OfType<AssAlignmentPicker>().Any(p=>p.Bounds.Width>=110&&p.Bounds.Height>=80),"Alignment grid must be realized.");
         Require(styles.Preview.Bounds.Width>=400&&styles.Preview.Bounds.Height>=150,"Real Mangetsu preview must have useful bounds.");
     }

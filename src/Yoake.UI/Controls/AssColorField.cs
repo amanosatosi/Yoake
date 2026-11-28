@@ -14,6 +14,17 @@ public sealed class AssColorField : UserControl
     private readonly Border _swatch=new(){Width=24,Height=16,BorderBrush=Brushes.Gray,BorderThickness=new Thickness(1)};
     private readonly TextBox _exact=new(){MinWidth=106,Padding=new Thickness(4,1),FontSize=11};
     private bool _sync;
+    private Button? _button;
+    public bool Compact
+    {
+        get=>!_exact.IsVisible;
+        set
+        {
+            _exact.IsVisible=!value;
+            if(Content is Grid grid)grid.ColumnDefinitions=new(value?"*,Auto":"Auto,*");
+            if(_button is not null)_button.HorizontalAlignment=value?HorizontalAlignment.Stretch:HorizontalAlignment.Left;
+        }
+    }
     public string Value {get=>GetValue(ValueProperty);set=>SetValue(ValueProperty,value);}
     public string? RecentColorsPath {get;set;}
     public Action<Exception>? ReportFailure {get;set;}
@@ -23,7 +34,8 @@ public sealed class AssColorField : UserControl
     {
         var swatch=new Grid{Width=24,Height=16};swatch.Children.Add(new CheckerboardControl());swatch.Children.Add(_swatch);
         var grid=new Grid{ColumnDefinitions=new("Auto,*"),ColumnSpacing=3};var button=new Button{Content=swatch,Padding=new Thickness(3,2),MinHeight=26};
-        ToolTip.SetTip(button,"Choose RGB color and alpha");grid.Children.Add(button);Grid.SetColumn(_exact,1);grid.Children.Add(_exact);Content=grid;
+        _button=button;
+        ToolTip.SetTip(button,"Choose RGB color and alpha (including exact ASS value)");grid.Children.Add(button);Grid.SetColumn(_exact,1);grid.Children.Add(_exact);Content=grid;
         // TextChanged is deferred until rendering. Draft state must be current
         // before a style-selection command can commit and replace its target.
         _exact.PropertyChanged+=(_,e)=>{if(e.Property==TextBox.TextProperty&&!_sync){SetCurrentValue(ValueProperty,_exact.Text??"");ValueChanged?.Invoke(this,EventArgs.Empty);}};
