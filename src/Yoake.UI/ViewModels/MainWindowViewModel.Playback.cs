@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Yoake.Core.Audio;
 using Yoake.Core.Commands;
+using Yoake.Core.Media;
 using Yoake.Core.Subtitles;
 using Yoake.Native;
 
@@ -53,7 +54,9 @@ public sealed partial class MainWindowViewModel
     {if(_activeVideoPlaybackEnd==end)return;_activeVideoPlaybackEnd=end;OnPropertyChanged(nameof(ActiveVideoPlaybackEndSeconds));}
     public Task StartPlaybackAsync(double? endSeconds = null)=>RunPlaybackAsync(endSeconds??(_media?.HasVideo==true?VideoDurationSeconds:null),null,CommandIds.VideoPlay);
 
-    private async Task RunPlaybackAsync(double? endSeconds,AudioPlaybackPlan? range,string commandId)
+    private Task StartLinePlaybackAsync(double endSeconds)=>RunPlaybackAsync(endSeconds,null,CommandIds.VideoPlay,true);
+
+    private async Task RunPlaybackAsync(double? endSeconds,AudioPlaybackPlan? range,string commandId,bool linePlayback=false)
     {
         var session = _media;
         var audio = session?.AudioProvider;
@@ -108,10 +111,19 @@ public sealed partial class MainWindowViewModel
                     token);
             }
 
-            var fps = playbackInfo.FramesPerSecond > 0
-                ? Math.Min(60, playbackInfo.FramesPerSecond)
-                : 30;
-            var delayMs = Math.Clamp((int)Math.Round(1000d / fps), 15, 50);
+            // The media clock chooses frames; don't add a frame period to
+            // the decode/composite cost or decode the same frame repeatedly.
+            var lastRequestedFrame=-1;
+            long lastRequestedRevision=-1;
+            async Task PresentVideoAsync(double seconds)
+            {
+                if(_media?.HasVideo!=true)return;
+                var frame=FrameNavigation.AtTime(FrameTimes,seconds);
+                var revision=PreviewRevision;
+                if(frame==lastRequestedFrame&&revision==lastRequestedRevision)return;
+                await RefreshVideoFrameAsync(seconds,token);
+                lastRequestedFrame=frame;lastRequestedRevision=revision;
+            }
 
             while (!token.IsCancellationRequested &&
                    generation == Volatile.Read(ref _playbackGeneration) &&
@@ -136,7 +148,15 @@ public sealed partial class MainWindowViewModel
                     start + stopwatch.Elapsed.TotalSeconds*speed;
 
                 var stopAt=ActiveAudioPlayback?.EndSeconds??endSeconds;
-                if(stopAt is {} endAt&&seconds>=endAt){SetPlaybackTime(endAt);player?.Stop();break;}
+                if(stopAt is {} endAt&&seconds>=endAt)
+                {
+                    player?.Stop();
+                    var final=linePlayback&&hadVideo&&FrameTimes.Count>0
+                        ?FrameTimes[FrameNavigation.BeforeTime(FrameTimes,endAt)]:endAt;
+                    SetPlaybackTime(final);
+                    if(linePlayback)await PresentVideoAsync(final);
+                    break;
+                }
 
                 if (MediaDurationSeconds > 0 && seconds >= MediaDurationSeconds)
                 {
@@ -148,10 +168,8 @@ public sealed partial class MainWindowViewModel
                 }
 
                 SetPlaybackTime(seconds);
-                if (_media?.HasVideo==true)
-                    await RefreshVideoFrameAsync(seconds);
-
-                await Task.Delay(delayMs, token);
+                if(hadVideo)await PresentVideoAsync(seconds);
+                await Task.Delay(5,token);
             }
 
             if (audioTask is not null && !token.IsCancellationRequested)

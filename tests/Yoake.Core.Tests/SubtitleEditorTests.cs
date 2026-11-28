@@ -45,9 +45,23 @@ public sealed class SubtitleEditorTests
     [Fact] public void ClipboardCarriesUnknownFormatsAndComments()
     {
         var e = Open(); var text = e.Copy(e.Document.Events); var other = new SubtitleEditor(AssDocument.CreateEmpty());
+        Assert.DoesNotContain("[Script Info]",text); Assert.DoesNotContain("[V4+ Styles]",text); Assert.DoesNotContain("[Events]",text);
         other.Paste(text, null); Assert.Equal(e.Document.Events.Select(l=>l.Text), other.Document.Events.Select(l=>l.Text));
         Assert.True(other.Document.Events[1].IsComment); Assert.Equal("raw", other.Document.Events[0].Get("FutureEvent"));
         Assert.Equal(other.Document.Serialize(), AssDocument.Parse(other.Document.Serialize()).Serialize());
+    }
+    [Fact] public void StandardClipboardContainsOnlySelectedEventsInSourceOrder()
+    {
+        var e = new SubtitleEditor(AssDocument.Parse("[Events]\nFormat: "+string.Join(',',AssDocument.EventFormat)+
+            "\nDialogue: 0,0:00:00.00,0:00:01.00,Default,A,0,0,0,,one, two\n"+
+            "Comment: 1,0:00:01.00,0:00:02.00,Default,B,0,0,0,fx,{\\bord2}မြန်မာ\n"+
+            "Dialogue: 0,0:00:02.00,0:00:03.00,Default,C,0,0,0,,not selected\n"));
+        var text=e.Copy([e.Document.Events[1],e.Document.Events[0]]);
+        Assert.Equal("Dialogue: 0,0:00:00.00,0:00:01.00,Default,A,0,0,0,,one, two\r\n"+
+            "Comment: 1,0:00:01.00,0:00:02.00,Default,B,0,0,0,fx,{\\bord2}မြန်မာ",text);
+        var other=new SubtitleEditor(AssDocument.CreateEmpty());
+        Assert.Equal(new[]{"one, two","{\\bord2}မြန်မာ"},other.Paste(text,null).Select(x=>x.Text));
+        Assert.Equal("",e.Copy([]));
     }
     [Fact] public void MoveAcrossFormatsAddsCorrectLocalFormat()
     {

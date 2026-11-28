@@ -8,6 +8,14 @@ public static class FrameNavigation
         while(lo<hi){var mid=lo+(hi-lo)/2;if(times[mid]<=seconds+0.0000001)lo=mid+1;else hi=mid;}
         return Math.Clamp(lo-1,0,times.Count-1);
     }
+    // Exclusive playback end must not select the frame starting at that time.
+    public static int BeforeTime(IReadOnlyList<double> times,double seconds)
+    {
+        if(times.Count==0)return 0;
+        var lo=0;var hi=times.Count;
+        while(lo<hi){var mid=lo+(hi-lo)/2;if(times[mid]<seconds)lo=mid+1;else hi=mid;}
+        return Math.Clamp(lo-1,0,times.Count-1);
+    }
     public static int NearestKeyframe(IReadOnlyList<int> keys,int frame)
     {
         if(keys.Count==0)return frame;var lo=0;var hi=keys.Count;

@@ -182,7 +182,20 @@ public sealed partial class SubtitleEditor(AssDocument document)
     }
     public string Copy(IEnumerable<AssEvent> selection)
     {
-        var doc = AssDocument.CreateEmpty(); foreach (var line in Ordered(selection)) doc.Insert(line.Clone()); return doc.Serialize();
+        // Standard clipboard text contains only events. For custom field
+        // layouts, keep just the Format declaration required to round-trip them.
+        var output = new List<string>();
+        var format = AssDocument.EventFormat;
+        foreach (var line in Ordered(selection))
+        {
+            if (!format.SequenceEqual(line.Format,StringComparer.OrdinalIgnoreCase))
+            {
+                format = line.Format;
+                output.Add("Format: " + string.Join(", ",format));
+            }
+            output.Add(line.Serialize());
+        }
+        return string.Join("\r\n",output);
     }
     public IReadOnlyList<AssEvent> Paste(string text, AssEvent? before)
     {

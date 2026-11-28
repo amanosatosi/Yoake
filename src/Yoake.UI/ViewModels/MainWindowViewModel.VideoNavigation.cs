@@ -71,7 +71,7 @@ public sealed partial class MainWindowViewModel
         Register(CommandIds.VideoStop,"Stop video",(invocation,token)=>{token.ThrowIfCancellationRequested();StopPlayback();return ValueTask.CompletedTask;});
         Register("video/play/line","Play current line",(invocation,token)=>
         {
-            token.ThrowIfCancellationRequested();var range=VideoLineRange!.Value;StopPlayback();CurrentTimeSeconds=range.Start;_=StartPlaybackAsync(range.End);return ValueTask.CompletedTask;
+            token.ThrowIfCancellationRequested();var range=VideoLineRange!.Value;StopPlayback();SetPlaybackTime(range.Start);_=StartLinePlaybackAsync(range.End);return ValueTask.CompletedTask;
         },()=>!HasGesture&&VideoLineRange is not null);
         foreach(var delta in new[]{-1,1})
         {

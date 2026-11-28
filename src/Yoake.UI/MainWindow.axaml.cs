@@ -45,6 +45,10 @@ public partial class MainWindow : Window, IEditorDialogs
         SubtitleRows.LayoutUpdated+=(_,_)=>ApplyRowWidths();
         SubtitleRows.PropertyChanged+=(_,e)=>{if(e.Property==ItemsControl.ItemsSourceProperty)Dispatcher.UIThread.Post(SyncSelection);};
         SubtitleRows.AddHandler(PointerPressedEvent,GridDoubleClick,RoutingStrategies.Bubble,handledEventsToo:true);
+        SubtitleRows.AddHandler(PointerPressedEvent,GridDragPressed,RoutingStrategies.Tunnel,handledEventsToo:true);
+        SubtitleRows.AddHandler(PointerMovedEvent,GridDragMoved,RoutingStrategies.Tunnel,handledEventsToo:true);
+        SubtitleRows.AddHandler(PointerReleasedEvent,GridDragReleased,RoutingStrategies.Tunnel,handledEventsToo:true);
+        SubtitleRows.AddHandler(PointerCaptureLostEvent,GridDragCaptureLost,RoutingStrategies.Bubble,handledEventsToo:true);
         ConfigureVideoReadouts();
         DataContextChanged+=(_,_)=>AttachModel();
         AddHandler(KeyDownEvent,HandleKey,RoutingStrategies.Tunnel);
@@ -483,6 +487,69 @@ public partial class MainWindow : Window, IEditorDialogs
             _model.SetSelectedEvents(selected);
         }
         finally{_selectionSync=false;}
+    }
+    private IPointer? _gridDragPointer;
+    private AssEvent? _gridDragAnchor;
+    private Guid? _gridDragDocument;
+    private Point _gridDragOrigin;
+    private int _gridDragEnd=-1;
+    private bool _gridDragging;
+    private void GridDragPressed(object? sender,PointerPressedEventArgs e)
+    {
+        ClearGridDrag();
+        if(e.Pointer.Type!=PointerType.Mouse||e.ClickCount!=1||e.KeyModifiers!=Avalonia.Input.KeyModifiers.None||
+            !e.GetCurrentPoint(SubtitleRows).Properties.IsLeftButtonPressed||_model is not {} model||e.Source is not Visual source)return;
+        var item=source as ListBoxItem??source.GetVisualAncestors().OfType<ListBoxItem>().FirstOrDefault();
+        if(item?.DataContext is not AssEvent line||!model.Events.Contains(line))return;
+        _gridDragPointer=e.Pointer;_gridDragAnchor=line;_gridDragDocument=model.ActiveDocumentId;
+        _gridDragOrigin=e.GetPosition(SubtitleRows);
+    }
+    private void GridDragMoved(object? sender,PointerEventArgs e)
+    {
+        if(!ReferenceEquals(e.Pointer,_gridDragPointer)||_model is not {} model||_gridDragAnchor is not {} anchor)return;
+        if(!e.GetCurrentPoint(SubtitleRows).Properties.IsLeftButtonPressed||model.ActiveDocumentId!=_gridDragDocument||
+            !ReferenceEquals(SubtitleRows.ItemsSource,model.Events)){ClearGridDrag();return;}
+        var point=e.GetPosition(SubtitleRows);
+        if(!_gridDragging)
+        {
+            if(Math.Abs(point.Y-_gridDragOrigin.Y)<3&&Math.Abs(point.X-_gridDragOrigin.X)<3)return;
+            model.SelectedEvent=anchor;
+            if(!ReferenceEquals(model.SelectedEvent,anchor)){ClearGridDrag();return;}
+            _gridDragging=true;e.Pointer.Capture(SubtitleRows);
+        }
+        e.Handled=true;
+        var start=anchor.Number-1;
+        if(start<0||start>=model.Events.Count||!ReferenceEquals(model.Events[start],anchor)){ClearGridDrag();return;}
+        // Hit-test realized rows by vertical position, even when the pointer
+        // is captured by the list rather than the original item.
+        var rows=SubtitleRows.GetVisualDescendants().OfType<ListBoxItem>()
+            .Where(row=>row.DataContext is AssEvent)
+            .Select(row=>(Row:row,Position:row.TranslatePoint(default,SubtitleRows)))
+            .Where(row=>row.Position.HasValue&&row.Row.Bounds.Height>0)
+            .OrderBy(row=>row.Position!.Value.Y).ToArray();
+        if(rows.Length==0)return;
+        var hit=rows.FirstOrDefault(row=>point.Y<row.Position!.Value.Y+row.Row.Bounds.Height);
+        var target=(AssEvent)(hit.Row??rows[^1].Row).DataContext!;
+        var end=target.Number-1;
+        if(end<0||end>=model.Events.Count||!ReferenceEquals(model.Events[end],target)||end==_gridDragEnd)return;
+        _gridDragEnd=end;
+        model.SetSelectedEvents(model.Events.Skip(Math.Min(start,end)).Take(Math.Abs(end-start)+1));
+    }
+    private void GridDragReleased(object? sender,PointerReleasedEventArgs e)
+    {
+        if(!ReferenceEquals(e.Pointer,_gridDragPointer))return;
+        if(_gridDragging)e.Handled=true;
+        ClearGridDrag();
+    }
+    private void GridDragCaptureLost(object? sender,PointerCaptureLostEventArgs e)
+    {
+        if(_gridDragging&&ReferenceEquals(e.Pointer,_gridDragPointer)&&!ReferenceEquals(e.Pointer.Captured,SubtitleRows))ClearGridDrag();
+    }
+    private void ClearGridDrag()
+    {
+        var pointer=_gridDragPointer;var captured=_gridDragging;
+        _gridDragPointer=null;_gridDragAnchor=null;_gridDragging=false;_gridDragEnd=-1;
+        if(captured&&ReferenceEquals(pointer?.Captured,SubtitleRows))pointer!.Capture(null);
     }
     private async void GridDoubleClick(object? sender,PointerPressedEventArgs e)
     {

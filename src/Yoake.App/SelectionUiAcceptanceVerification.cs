@@ -164,9 +164,26 @@ internal sealed class SelectionUiAcceptanceVerification(IClassicDesktopStyleAppl
             case 4:
                 Require(model.SelectedEvents.ToHashSet().SetEquals(_rows)&&Grid.SelectedItems!.Cast<AssEvent>().ToHashSet().SetEquals(_rows),"Shift-click must select the full contiguous range in the actual grid and document selection.");
                 VerifyGridPaint();ClickRow(0,Avalonia.Input.KeyModifiers.None);return false;
+            case 5:
+                DragRows(0,2);return false;
+            case 6:
+                Require(model.SelectedEvents.SequenceEqual(_rows)&&ReferenceEquals(model.SelectedEvent,_rows[0]),"Drag down selects the full range, keeping its anchor active.");
+                VerifyGridPaint();DragRows(2,0);return false;
+            case 7:
+                Require(model.SelectedEvents.SequenceEqual(_rows)&&ReferenceEquals(model.SelectedEvent,_rows[2]),"Drag up selects the full range, keeping its anchor active.");
+                VerifyGridPaint();ClickRow(0,Avalonia.Input.KeyModifiers.None);return false;
             default:
                 Require(model.SelectedEvents.SequenceEqual(new[]{_rows[0]})&&ReferenceEquals(model.SelectedEvent,_rows[0]),"Plain click must restore single-row selection and activate the clicked row.");return true;
         }
+    }
+    private void DragRows(int from,int to)
+    {
+        var a=(ListBoxItem)Grid.ContainerFromIndex(from)!;var b=(ListBoxItem)Grid.ContainerFromIndex(to)!;
+        var start=a.TranslatePoint(new Point(20,a.Bounds.Height/2),window)!.Value;
+        var end=b.TranslatePoint(new Point(20,b.Bounds.Height/2),window)!.Value;
+        a.RaiseEvent(new PointerPressedEventArgs(a,_gridPointer,window,start,0,new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),Avalonia.Input.KeyModifiers.None));
+        b.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent,b,_gridPointer,window,end,0,new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.Other),Avalonia.Input.KeyModifiers.None));
+        Grid.RaiseEvent(new PointerReleasedEventArgs(Grid,_gridPointer,window,end,0,new(RawInputModifiers.None,PointerUpdateKind.LeftButtonReleased),Avalonia.Input.KeyModifiers.None,MouseButton.Left));
     }
     private void ClickRow(int index,Avalonia.Input.KeyModifiers modifiers)
     {
