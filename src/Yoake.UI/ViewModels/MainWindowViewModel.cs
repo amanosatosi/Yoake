@@ -197,6 +197,10 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     public event Action? GridColumnContentChanged;
     public IReadOnlyList<AssEvent> Events => _activeSubtitleDocument?.Events ?? (IReadOnlyList<AssEvent>)Array.Empty<AssEvent>();
     public IReadOnlyList<string> StyleNames => _activeId is {} id&&_documents.TryGetValue(id,out var state)?state.StyleNames:[];
+    // A deleted style remains a valid reference in ASS. Keep the selected
+    // line's literal name visible without pretending the definition exists.
+    public IReadOnlyList<string> LineStyleChoices=>SelectedEvent?.Style is {} name&&!StyleNames.Contains(name)
+        ?[..StyleNames,name]:StyleNames;
     // Toshi-ban lists dialogue actors case-insensitively; retain Yoake's
     // useful Mangetsu actor declarations but omit internal applied-style targets.
     public IReadOnlyList<string> ActorNames => Events.Where(line=>!line.IsComment||MangetsuMetadata.Kind(line)==MangetsuMetadataKind.Actor)
@@ -323,6 +327,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     private void ReloadDraft()
     {
         _editBurstDelay?.Cancel();_editBurstDelay?.Dispose();_editBurstDelay=null;
+        OnPropertyChanged(nameof(LineStyleChoices));
         SelectedEvent?.ShowDraft(null);Draft=SelectedEvent is {} line?new EventEditDraft(line):null;
         RestoreTextPosition();
         RefreshOriginalText();

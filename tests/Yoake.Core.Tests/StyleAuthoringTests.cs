@@ -31,6 +31,22 @@ public sealed class StyleAuthoringTests
     {
         var editor=new SubtitleEditor(AssDocument.CreateEmpty());var first=editor.Document.Styles[0];var second=editor.AddStyle();var line=editor.Insert(null,false);editor.DeleteStyle(first,second.Name);Assert.Equal(second.Name,line.Style);editor.Undo.Undo();Assert.Equal(first.Name,line.Style);
     }
+    [Theory] [InlineData(false)] [InlineData(true)]
+    public void DeleteWithoutReplacementPreservesEventNamesAndResetsAndAllowsRename(bool multiple)
+    {
+        var editor=new SubtitleEditor(AssDocument.CreateEmpty());var original=editor.Document.Styles[0];
+        var incoming=editor.AddStyle();var line=editor.Insert(null,false);
+        editor.SetField(line,"Text",@"{\rDefault}text","Setup");
+        var source=editor.Document.Serialize();var name=original.Name;
+        if(multiple)editor.DeleteStyles([original]);else editor.DeleteStyle(original);
+        Assert.Equal(name,line.Style);Assert.Equal(@"{\rDefault}text",line.Text);
+        Assert.DoesNotContain(original,editor.Document.Styles);
+        editor.Undo.Undo();Assert.Equal(source,editor.Document.Serialize());
+        editor.Undo.Redo();
+        editor.EditStyle(incoming,new Dictionary<string,string>{{"Name",name}});
+        Assert.Equal(name,line.Style);Assert.Equal(@"{\rDefault}text",line.Text);
+        Assert.Equal(name,Assert.Single(editor.Document.Styles).Name);
+    }
     [Fact] public void LibraryCopiesArePersistentAndIndependent()
     {
         var root=Path.Combine(Path.GetTempPath(),"Yoake-library-"+Guid.NewGuid());var path=Path.Combine(root,"styles.json");

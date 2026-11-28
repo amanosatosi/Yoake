@@ -223,11 +223,12 @@ public sealed partial class SubtitleEditor(AssDocument document)
     public void DeleteStyle(AssStyle style, string? replacement = null)
     {
         Require(style);
-        var references = Document.Events.Where(l => l.Style == style.Name || AssStyleReferences.Uses(l.Text, style.Name)).ToArray();
-        if (references.Length > 0 && !Document.Styles.Any(s => s != style && s.Name == replacement))
-            throw new ArgumentException("This style is used by subtitles. Choose a different replacement style before deleting.");
+        // An absent replacement means delete the definition only, just as in
+        // Aegisub. Keep event style names and explicit resets for the renderer.
+        if (replacement is not null && !Document.Styles.Any(s => s != style && s.Name == replacement))
+            throw new ArgumentException("Choose a surviving replacement style.");
         using var transaction = Undo.BeginTransaction("Delete style");
-        if (references.Length > 0) ReplaceStyleReferences(style.Name, replacement!);
+        if (replacement is not null) ReplaceStyleReferences(style.Name, replacement);
         Structure("Delete style", () => Document.Remove(style)); transaction.Commit();
     }
     public void MoveStyle(AssStyle style, int direction) { Require(style); var i = Document.Styles.IndexOf(style) + Math.Sign(direction); if (i >= 0 && i < Document.Styles.Count) Structure("Reorder styles", () => Document.Swap(style, Document.Styles[i])); }
@@ -235,10 +236,9 @@ public sealed partial class SubtitleEditor(AssDocument document)
     {
         var set=selection.ToHashSet();foreach(var style in set)Require(style);if(set.Count==0)return;
         var names=set.Select(s=>s.Name).ToHashSet(StringComparer.Ordinal);
-        var used=Document.Events.Any(e=>names.Contains(e.Style)||names.Any(n=>AssStyleReferences.Uses(e.Text,n)));
-        if(used&&!Document.Styles.Any(s=>!set.Contains(s)&&s.Name==replacement))throw new ArgumentException("Choose a surviving replacement style.");
+        if(replacement is not null&&!Document.Styles.Any(s=>!set.Contains(s)&&s.Name==replacement))throw new ArgumentException("Choose a surviving replacement style.");
         using var transaction=Undo.BeginTransaction("Delete styles");
-        if(used)foreach(var name in names)ReplaceStyleReferences(name,replacement!);
+        if(replacement is not null)foreach(var name in names)ReplaceStyleReferences(name,replacement);
         Structure("Delete styles",()=>{foreach(var style in set)Document.Remove(style);});transaction.Commit();
     }
     private void ReplaceStyleReferences(string oldName, string newName)

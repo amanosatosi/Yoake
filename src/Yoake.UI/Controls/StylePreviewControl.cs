@@ -13,12 +13,13 @@ namespace Yoake.UI.Controls;
 // Actual Mangetsu output over a checkerboard destination; rendering stays off UI.
 public sealed class StylePreviewControl : UserControl, IDisposable
 {
-    internal const int WidthPixels=640,HeightPixels=300;
     private readonly BackgroundJobService _jobs=new();
     private readonly SemaphoreSlim _gate=new(1,1);
-    private readonly Image _image=new(){Stretch=Stretch.Uniform};
+    private readonly Image _image=new(){Stretch=Stretch.None,ClipToBounds=true};
     private readonly TextBlock _status=new(){FontSize=10,TextWrapping=TextWrapping.Wrap,IsVisible=false};
-    private readonly byte[] _pixels=new byte[WidthPixels*HeightPixels*4];
+    private byte[] _pixels=[];
+    private Func<int,int,string>? _source;
+    private Window? _owner;
     private BackgroundJobHandle? _job;
     private MangetsuSubtitleRenderer? _renderer;
     private WriteableBitmap? _bitmap;
@@ -31,17 +32,31 @@ public sealed class StylePreviewControl : UserControl, IDisposable
     public string? LastError {get;private set;}
     public StylePreviewControl()
     {
-        var grid=new Grid{RowDefinitions=new("*,Auto"),MinHeight=150};grid.Children.Add(new CheckerboardControl());grid.Children.Add(_image);Grid.SetRow(_status,1);grid.Children.Add(_status);Content=grid;
+        var grid=new Grid{RowDefinitions=new("*,Auto"),MinHeight=150,ClipToBounds=true};grid.Children.Add(new CheckerboardControl());grid.Children.Add(_image);Grid.SetRow(_status,1);grid.Children.Add(_status);Content=grid;
+        _image.SizeChanged+=(_,_)=>RenderPreview();
+        Loaded+=(_,_)=>{if(_owner is null&&TopLevel.GetTopLevel(this) is Window owner){_owner=owner;owner.ScalingChanged+=OwnerScalingChanged;}RenderPreview();};
     }
     public void Clear()
     {
         if(_disposed)return;
-        _job?.Cancel();Interlocked.Increment(ref _revision);
+        _source=null;_job?.Cancel();Interlocked.Increment(ref _revision);
         _image.Source=null;HasFrame=false;DisplayedRevision=0;LastError=null;_status.IsVisible=false;
     }
-    public void Update(string assSource)
+    private void OwnerScalingChanged(object? sender,EventArgs e)=>RenderPreview();
+    public void Update(string assSource)=>Update((_,_)=>assSource);
+    public void Update(Func<int,int,string> source)
     {
-        if(_disposed)return;_job?.Cancel();var revision=Interlocked.Increment(ref _revision);LastError=null;
+        if(_disposed)return;_source=source;RenderPreview();
+    }
+    private void RenderPreview()
+    {
+        if(_disposed||_source is not {} source)return;
+        var scale=TopLevel.GetTopLevel(this)?.RenderScaling??1;
+        var width=(int)Math.Round(_image.Bounds.Width*scale);
+        var height=(int)Math.Round(_image.Bounds.Height*scale);
+        if(width<=0||height<=0)return;
+        _job?.Cancel();var revision=Interlocked.Increment(ref _revision);LastError=null;
+        var assSource=source(width,height);
         _job=_jobs.Run("Mangetsu style preview",async token=>
         {
             try
@@ -50,19 +65,25 @@ public sealed class StylePreviewControl : UserControl, IDisposable
                 try
                 {
                     token.ThrowIfCancellationRequested();if(_disposed)return;
-                    if(_renderer is null)_renderer=new MangetsuSubtitleRenderer(assSource,WidthPixels,HeightPixels);else _renderer.UpdateTrack(assSource);
-                    for(var y=0;y<HeightPixels;y++)for(var x=0;x<WidthPixels;x++)
+                    if(_renderer is null)_renderer=new MangetsuSubtitleRenderer(assSource,width,height);else _renderer.UpdateTrack(assSource);
+                    var bytes=checked(width*height*4);if(_pixels.Length!=bytes)_pixels=new byte[bytes];
+                    for(var y=0;y<height;y++)for(var x=0;x<width;x++)
                     {
-                        var i=(y*WidthPixels+x)*4;var value=(byte)((x/10+y/10)%2==0?184:132);
-                        _pixels[i]=_pixels[i+1]=_pixels[i+2]=value;_pixels[i+3]=255;
+                        var i=(y*width+x)*4;var light=(x/10+y/10)%2==0;
+                        _pixels[i]=(byte)(light?65:49);_pixels[i+1]=(byte)(light?53:39);_pixels[i+2]=(byte)(light?43:31);_pixels[i+3]=255;
                     }
-                    _renderer.Composite(new(WidthPixels,HeightPixels,WidthPixels*4,_pixels),0.5);
+                    _renderer.Composite(new(width,height,width*4,_pixels),0.5);
                     token.ThrowIfCancellationRequested();
                     await Dispatcher.UIThread.InvokeAsync(()=>
                     {
                         if(_disposed||revision!=_revision)return;
-                        _bitmap??=new WriteableBitmap(new PixelSize(WidthPixels,HeightPixels),new Vector(96,96),PixelFormat.Bgra8888,AlphaFormat.Unpremul);
-                        using(var framebuffer=_bitmap.Lock())for(var y=0;y<HeightPixels;y++)Marshal.Copy(_pixels,y*WidthPixels*4,framebuffer.Address+y*framebuffer.RowBytes,WidthPixels*4);
+                        var size=new PixelSize(width,height);var dpi=new Vector(96*scale,96*scale);
+                        if(_bitmap is null||_bitmap.PixelSize!=size||_bitmap.Dpi!=dpi)
+                        {
+                            var old=_bitmap;_bitmap=new WriteableBitmap(size,dpi,PixelFormat.Bgra8888,AlphaFormat.Unpremul);
+                            _image.Source=_bitmap;old?.Dispose();
+                        }
+                        using(var framebuffer=_bitmap.Lock())for(var y=0;y<height;y++)Marshal.Copy(_pixels,y*width*4,framebuffer.Address+y*framebuffer.RowBytes,width*4);
                         _image.Source=_bitmap;_image.InvalidateVisual();HasFrame=true;DisplayedRevision=revision;_status.IsVisible=false;
                     });
                 }
@@ -77,7 +98,8 @@ public sealed class StylePreviewControl : UserControl, IDisposable
     }
     public void Dispose()
     {
-        if(_disposed)return;_disposed=true;Interlocked.Increment(ref _revision);_jobs.CancelAll();_image.Source=null;_bitmap?.Dispose();
+        if(_disposed)return;_disposed=true;_source=null;if(_owner is not null)_owner.ScalingChanged-=OwnerScalingChanged;_owner=null;
+        Interlocked.Increment(ref _revision);_jobs.CancelAll();_image.Source=null;_bitmap?.Dispose();
         _=Task.Run(async()=>{await _gate.WaitAsync();try{_renderer?.Dispose();_renderer=null;}finally{_gate.Release();}});
     }
 }

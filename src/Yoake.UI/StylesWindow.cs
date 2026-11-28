@@ -31,7 +31,7 @@ public sealed class StylesWindow : Window
     private Panel? _fieldTarget;
     private readonly TextBlock _status=new(){FontSize=11,TextWrapping=TextWrapping.Wrap};
     private readonly TextBlock _identity=new(){FontSize=12,FontWeight=FontWeight.SemiBold};
-    private readonly TextBox _sample=new(){Name="PreviewSample",Text="Yoake 0123\\N日本語 テスト\\Nမြန်မာ",Padding=new Thickness(4,2),MinHeight=26};
+    private readonly TextBox _sample=new(){Name="PreviewSample",Text="Yoake\\N0123 日本語 မြန်မာ",Padding=new Thickness(4,2),MinHeight=26};
     private readonly ComboBox _previewMode=new(){SelectedIndex=0,ItemsSource=new[]{"Sample text","Current subtitle line"},Padding=new Thickness(4,1),MinHeight=24};
     private StyleCollection? _collection;
     private AssStyle? _scriptSelected,_librarySelected;
@@ -48,7 +48,7 @@ public sealed class StylesWindow : Window
         var libraryFile=libraryPath??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Yoake","style-library.json");
         _library=new(libraryFile);_recentColorsPath=Path.Combine(Path.GetDirectoryName(libraryFile)!,"recent-colors.txt");
         if(_library.Collections.Count==0)_library.Create("Personal");
-        Title="Styles Manager";Width=1180;Height=740;MinWidth=940;MinHeight=570;WindowStartupLocation=WindowStartupLocation.CenterOwner;
+        Title="Styles Manager";ShowInTaskbar=false;Width=1180;Height=740;MinWidth=940;MinHeight=570;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         this.Bind(BackgroundProperty,this.GetResourceObservable("AppBackgroundBrush"));
         var root=new Grid{ColumnDefinitions=new("1*,4,1*,4,3.4*"),RowDefinitions=new("*,Auto"),Margin=new Thickness(8),ColumnSpacing=5,RowSpacing=5};Content=root;
         if(splitWeights is {Length:3})for(var i=0;i<3;i++)root.ColumnDefinitions[i*2].Width=new GridLength(splitWeights[i],GridUnitType.Star);
@@ -163,13 +163,10 @@ public sealed class StylesWindow : Window
         }
         RegisterAsync(prefix+"copy","Copy",bar,async()=>{if(!Commit()||Target() is not {} editor||Clipboard is null)return;var data=new DataTransfer();data.Add(DataTransferItem.CreateText(editor.CopyStyleText(SelectedStyles(library))));await Clipboard.SetDataAsync(data);await Clipboard.FlushAsync();});
         RegisterAsync(prefix+"paste","Paste",bar,async()=>{if(!Commit()||Target() is not {} editor||Clipboard is null)return;using var data=await Clipboard.TryGetDataAsync();var text=data is null?null:await data.TryGetTextAsync();if(string.IsNullOrWhiteSpace(text))return;var added=editor.PasteStyles(text);if(library)_library.Save();RefreshLists();SelectNames(library?_libraryList:_scriptList,added);});
-        RegisterAsync(prefix+"delete","Delete",bar,async()=>
+        Register(prefix+"delete","Delete",bar,()=>
         {
             if(!Commit()||Target() is not {} editor)return;var selected=SelectedStyles(library);if(selected.Length==0)return;
-            string? replacement=null;
-            if(!library&&editor.Document.Events.Any(e=>selected.Any(s=>e.Style==s.Name||AssStyleReferences.Uses(e.Text,s.Name))))
-            {replacement=await ChooseReplacement(selected);if(replacement is null)return;}
-            editor.DeleteStyles(selected,replacement);if(library){_library.Save();_librarySelected=null;}else _scriptSelected=null;
+            editor.DeleteStyles(selected);if(library){_library.Save();_librarySelected=null;}else _scriptSelected=null;
             _session.Select(null,null);RefreshLists();(library?_libraryList:_scriptList).SelectedIndex=0;Select(library);
         });
         RegisterAsync(prefix+"import","Import ASS…",bar,async()=>
@@ -180,13 +177,6 @@ public sealed class StylesWindow : Window
             var imported=await Task.Run(()=>AssDocument.Load(files[0].Path.LocalPath));_library.Import(imported,target);if(library)_library.Save();RefreshLists();
             _status.Text=$"Imported {imported.Styles.Count} styles; duplicate names received a suffix.";
         });
-    }
-    private async Task<string?> ChooseReplacement(AssStyle[] deleting)
-    {
-        var choices=_script.Document.Styles.Except(deleting).Select(s=>s.Name).ToArray();if(choices.Length==0)throw new InvalidOperationException("Referenced styles require a surviving replacement.");
-        var dialog=new Window{Title="Replace style references",Width=360,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner};
-        var panel=new StackPanel{Margin=new Thickness(12),Spacing=6};panel.Children.Add(new TextBlock{Text="Replace event styles and explicit \\r resets with:",TextWrapping=TextWrapping.Wrap});var choice=new ComboBox{ItemsSource=choices,SelectedIndex=0,HorizontalAlignment=HorizontalAlignment.Stretch};panel.Children.Add(choice);
-        var ok=new Button{Content="Replace and delete",IsDefault=true};ok.Click+=(_,_)=>dialog.Close(choice.SelectedItem as string);panel.Children.Add(ok);var cancel=new Button{Content="Cancel",IsCancel=true};cancel.Click+=(_,_)=>dialog.Close();panel.Children.Add(cancel);dialog.Content=panel;return await dialog.ShowDialog<string?>(this);
     }
     private void RefreshCollections()
     {
@@ -313,11 +303,27 @@ public sealed class StylesWindow : Window
         try
         {
             var style=_draft.Preview();var useLine=_previewMode.SelectedIndex==1;
-            var resX=useLine?_script.Document.GetScriptInfo("PlayResX"):StylePreviewControl.WidthPixels.ToString(CultureInfo.InvariantCulture);var resY=useLine?_script.Document.GetScriptInfo("PlayResY"):StylePreviewControl.HeightPixels.ToString(CultureInfo.InvariantCulture);
+            // Match Aegisub's sample: center it without altering the real style.
+            if(!useLine)
+            {
+                if(style.FieldNames.Contains("Alignment",StringComparer.OrdinalIgnoreCase))style.Set("Alignment","5");
+                foreach(var margin in new[]{"MarginL","MarginR","MarginV"})
+                    if(style.FieldNames.Contains(margin,StringComparer.OrdinalIgnoreCase))style.Set(margin,"0");
+            }
+            var resX=useLine?_script.Document.GetScriptInfo("PlayResX"):"640";var resY=useLine?_script.Document.GetScriptInfo("PlayResY"):"300";
             var doc=AssDocument.Parse($"[Script Info]\nScriptType: v4.00+\nPlayResX: {resX}\nPlayResY: {resY}\n[V4+ Styles]\n");var editor=new SubtitleEditor(doc);
             foreach(var other in _script.Document.Styles.Where(s=>s.Name!=_selected!.Name))editor.AddStyle(other);
             var copied=editor.AddStyle(style);var line=editor.Insert(null,false);editor.SetField(line,"Style",copied.Name,"Preview");
-            editor.SetField(line,"Text",useLine?_currentLine?.Text??_sample.Text??"":_sample.Text??"","Preview");Preview.Update(doc.Serialize());
+            editor.SetField(line,"Text",useLine?_currentLine?.Text??_sample.Text??"":@"{\q2}"+(_sample.Text??""),"Preview");
+            Preview.Update((width,height)=>
+            {
+                if(!useLine)editor.SetScriptInfo(new Dictionary<string,string>
+                {
+                    ["PlayResX"]=width.ToString(CultureInfo.InvariantCulture),
+                    ["PlayResY"]=height.ToString(CultureInfo.InvariantCulture)
+                });
+                return doc.Serialize();
+            });
         }
         catch(Exception exception){_status.Text="Draft: "+exception.Message;}
     }
