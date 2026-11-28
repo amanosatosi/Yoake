@@ -13,10 +13,17 @@ public sealed class VisualToolbarGlyph : Control
     public static readonly StyledProperty<IBrush?> AccentProperty = AvaloniaProperty.Register<VisualToolbarGlyph, IBrush?>(nameof(Accent));
     public static readonly StyledProperty<IBrush?> DetailProperty = AvaloniaProperty.Register<VisualToolbarGlyph, IBrush?>(nameof(Detail));
     public static readonly StyledProperty<IBrush?> OutlineProperty = AvaloniaProperty.Register<VisualToolbarGlyph, IBrush?>(nameof(Outline));
+    public static readonly StyledProperty<IBrush?> InkProperty = AvaloniaProperty.Register<VisualToolbarGlyph, IBrush?>(nameof(Ink));
+    public IBrush? Ink { get=>GetValue(InkProperty); set=>SetValue(InkProperty,value); }
     public string Glyph { get=>GetValue(GlyphProperty); set=>SetValue(GlyphProperty,value); }
     public IBrush? Accent { get=>GetValue(AccentProperty); set=>SetValue(AccentProperty,value); }
     public IBrush? Detail { get=>GetValue(DetailProperty); set=>SetValue(DetailProperty,value); }
     public IBrush? Outline { get=>GetValue(OutlineProperty); set=>SetValue(OutlineProperty,value); }
+
+    // Shared letter artwork, clipped to the exact outline of each tool.
+    private static readonly Geometry ClipLetter = Geometry.Parse("F0 M10.5 2 H13.5 L19 19 H15.8 L14.5 15 H9.5 L8.2 19 H5 Z M10.4 12.4 H13.6 L12 7 Z");
+    private static readonly Geometry RectangleMask = Geometry.Parse("M3.5 7 H20.5 V21 H3.5 Z");
+    private static readonly Geometry VectorMask = Geometry.Parse("M3.5 21 C3.5 10 10 4 20.5 4 V21 Z");
 
     private static readonly Dictionary<string, (Geometry Main, Geometry Detail)> Shapes = new()
     {
@@ -25,8 +32,6 @@ public sealed class VisualToolbarGlyph : Control
         ["Rotate"] = (Geometry.Parse("M9 2 A7 7 0 1 1 3 5 M9 2 L5 2 M9 2 L9 6"), Geometry.Parse("M7 7 H11 V11 H7 Z")),
         ["RotateXY"] = (Geometry.Parse("M2 9 C2 3 16 3 16 9 C16 15 2 15 2 9 M13 5 L16 9 L12 11"), Geometry.Parse("M9 2 C4 2 4 16 9 16 C14 16 14 2 9 2 M9 2 L6 5")),
         ["Scale"] = (Geometry.Parse("M3 3 H15 V15 H3 Z M6 12 L12 6"), Geometry.Parse("M1 1 H5 V5 H1 Z M13 13 H17 V17 H13 Z")),
-        ["Clip"] = (Geometry.Parse("M3 3 H15 V15 H3 Z"), Geometry.Parse("M1 1 H5 V5 H1 Z M13 13 H17 V17 H13 Z M6 9 H12")),
-        ["Vector"] = (Geometry.Parse("M3 13 C0 4 12 0 15 5 L15 14 Z"), Geometry.Parse("M1 11 H5 V15 H1 Z M13 3 H17 V7 H13 Z")),
         ["Track"] = (Geometry.Parse("M3 3 H7 M3 3 V7 M15 3 H11 M15 3 V7 M3 15 V11 M3 15 H7 M15 15 H11 M15 15 V11"), Geometry.Parse("M5 12 L9 7 L13 10 M9 5 V9")),
         ["Distort"] = (Geometry.Parse("M5 2 L15 5 L17 15 L2 16 Z"), Geometry.Parse("M3 1 H7 V5 H3 Z M13 3 H17 V7 H13 Z M0.8 14 H4.8 V17 H0.8 Z M14 13 H17 V17 H14 Z")),
         ["Drawing"] = (Geometry.Parse("M2 14 L6 3 C11 1 15 3 16 7 L13 15 Z"), Geometry.Parse("M1 12 H5 V16 H1 Z M4 1 H8 V5 H4 Z M12 13 H16 V17 H12 Z")),
@@ -53,12 +58,17 @@ public sealed class VisualToolbarGlyph : Control
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if(change.Property==GlyphProperty||change.Property==AccentProperty||change.Property==DetailProperty||change.Property==OutlineProperty)InvalidateVisual();
+        if(change.Property==GlyphProperty||change.Property==AccentProperty||change.Property==DetailProperty||change.Property==OutlineProperty||change.Property==InkProperty)InvalidateVisual();
     }
 
     public override void Render(DrawingContext context)
     {
         base.Render(context);
+        if(Glyph is "Clip" or "Vector")
+        {
+            RenderClip(context,Glyph=="Vector");
+            return;
+        }
         if(!Shapes.TryGetValue(Glyph,out var shape))return;
         var outline=Outline??Brushes.Black;
         void Stroke(Geometry geometry,IBrush color,double width)
@@ -68,5 +78,18 @@ public sealed class VisualToolbarGlyph : Control
         }
         Stroke(shape.Main,Accent??Brushes.Orange,1.45);
         Stroke(shape.Detail,Detail??Brushes.DeepSkyBlue,1.25);
+    }
+
+    private void RenderClip(DrawingContext context,bool vector)
+    {
+        var mask=vector?VectorMask:RectangleMask;
+        // The approved 24-unit artwork fits the existing 18-DIP icon area.
+        using var transform=context.PushTransform(Matrix.CreateScale(.75,.75)*Matrix.CreateTranslation(1,1));
+        using(context.PushGeometryClip(mask))
+            context.DrawGeometry(Ink,null,ClipLetter);
+        context.DrawGeometry(null,new Pen(Accent??Brushes.Orange,1.15),mask);
+        var nodes=new Pen(Detail??Brushes.DeepSkyBlue,1);
+        context.DrawRectangle(Outline,nodes,new Rect(2,vector?19.5:5.5,3,3));
+        context.DrawRectangle(Outline,nodes,new Rect(19,vector?2.5:19.5,3,3));
     }
 }
