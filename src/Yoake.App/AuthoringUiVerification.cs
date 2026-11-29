@@ -277,14 +277,21 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
     private void CheckStandardStyleVisibility()
     {
         var scroll=Named<ScrollViewer>(styles,"StyleProperties");
-        Require(scroll.Extent.Height<=scroll.Viewport.Height+1,"All standard style fields must fit without scrolling at ordinary desktop size.");
-        foreach(var name in new[]{"StyleFontsize","StyleScaleX","StyleScaleY","StyleSpacing","StyleAngle","StyleMarginL","StyleMarginR","StyleMarginV","StyleEncoding","StyleAlignment"})
+        Require(scroll.Extent.Height<=scroll.Viewport.Height+1,$"All standard style fields must fit without scrolling at ordinary desktop size (extent {scroll.Extent}, viewport {scroll.Viewport}).");
+        var names=new[]{"StyleName","StyleFont","StyleFontsize","StylePrimaryColour","StyleSecondaryColour","StyleOutlineColour","StyleBackColour","StyleScaleX","StyleScaleY","StyleSpacing","StyleAngle","StyleMarginL","StyleMarginR","StyleMarginV","StyleEncoding","StyleAlignment","StyleOutline","StyleShadow","StyleWrapMode"};
+        var fields=styles.GetVisualDescendants().OfType<Control>().Where(c=>names.Contains(c.Name)||c is Button&&c.Name?.StartsWith("StyleDefaults",StringComparison.Ordinal)==true).ToArray();
+        Require(names.All(name=>fields.Any(c=>c.Name==name))&&fields.Count(c=>c.Name?.StartsWith("StyleDefaults",StringComparison.Ordinal)==true)==6,"All standard controls and six Mangetsu default buttons must be realized.");
+        foreach(var field in fields)
         {
-            var field=styles.GetVisualDescendants().OfType<Control>().Single(c=>c.Name==name);
-            var y=field.TranslatePoint(default,scroll)!.Value.Y;
-            Require(y>=0&&y+field.Bounds.Height<=scroll.Bounds.Height+1,name+" must remain visible with the preview.");
+            var position=field.TranslatePoint(default,scroll)!.Value;
+            Require(position.X>=-1&&position.Y>=-1&&position.X+field.Bounds.Width<=scroll.Viewport.Width+1&&position.Y+field.Bounds.Height<=scroll.Viewport.Height+1,field.Name+" must remain fully visible with the preview.");
         }
-        Require(styles.Preview.Bounds.Height>=150,"Preview must remain visible while standard fields are edited.");
+        var left=Named<TextBox>(styles,"StyleName").TranslatePoint(default,scroll)!.Value;
+        var transform=Named<NumericUpDown>(styles,"StyleEncoding");
+        var right=transform.TranslatePoint(default,scroll)!.Value;
+        var preview=styles.Preview.TranslatePoint(default,scroll)!.Value;
+        Require(preview.X>left.X+100&&preview.Y>=right.Y+transform.Bounds.Height-1,"Normal layout must put the preview beneath the right-hand transformation group, not beneath both columns.");
+        Require(styles.Preview.Bounds.Height>=150&&preview.Y+styles.Preview.Bounds.Height<=scroll.Viewport.Height+1,"Preview must remain visible while standard fields are edited.");
     }
     private void CheckGrid()
     {
@@ -481,7 +488,10 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
 
     private void CheckStyleFields()
     {
-        foreach(var input in styles.GetVisualDescendants().OfType<NumericUpDown>())CheckNumber(input);
+        // Font size and the three side-by-side margins deliberately use the
+        // existing compact numeric contract; all other fields retain full width.
+        foreach(var input in styles.GetVisualDescendants().OfType<NumericUpDown>())
+            CheckNumber(input,input.Name is "StyleFontsize" or "StyleMarginL" or "StyleMarginR" or "StyleMarginV");
         Require(styles.GetVisualDescendants().OfType<FontPicker>().Any(p=>p.Bounds.Width>=120),"Font picker must retain a usable field.");
         Require(styles.GetVisualDescendants().OfType<AssColorField>().Count(p=>p.Compact&&p.Bounds.Width>=38)==4,"Four usable compact color swatches must fit; exact values remain available in their color dialogs.");
         Require(StyleDefaultProperties.Pages.All(page=>styles.GetVisualDescendants().OfType<Button>().Any(b=>Equals(b.Content,page+"…"))),"All six style defaults pages must be directly accessible.");

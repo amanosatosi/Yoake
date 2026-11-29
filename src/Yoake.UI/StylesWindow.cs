@@ -27,7 +27,7 @@ public sealed class StylesWindow : Window
     private readonly ListBox _scriptList=new(){Name="ScriptStyles",SelectionMode=SelectionMode.Multiple},_libraryList=new(){Name="LibraryStyles",SelectionMode=SelectionMode.Multiple};
     private readonly ComboBox _collections=new(){Name="StyleCollections",HorizontalAlignment=HorizontalAlignment.Stretch,Padding=new Thickness(4,1),MinHeight=24};
     private readonly TextBox _collectionName=new(){Name="CollectionName",PlaceholderText="Collection name",Padding=new Thickness(4,1),MinHeight=24};
-    private readonly StackPanel _fields=new(){Spacing=5},_rightFields=new(){Spacing=5};
+    private readonly StackPanel _fields=new(){Spacing=4},_rightFields=new(){Spacing=4};
     private bool _buildingFields;
     private Panel? _fieldTarget;
     private readonly TextBlock _status=new(){FontSize=11,TextWrapping=TextWrapping.Wrap};
@@ -65,24 +65,50 @@ public sealed class StylesWindow : Window
         script.Children.Add(new TextBlock{Text="CURRENT SCRIPT",FontWeight=FontWeight.SemiBold,FontSize=12});
         var copyBar=new StackPanel{Spacing=3};At(script,copyBar,1);At(script,_scriptList,2);var scriptBar=new UniformGrid{Columns=2};At(script,scriptBar,3);
         var pane=new Grid{Name="StyleEditorPane",RowDefinitions=new("24,*,Auto"),RowSpacing=5};Grid.SetColumn(pane,4);root.Children.Add(pane);
-        var form=new Grid{ColumnDefinitions=new("*,1.25*"),RowDefinitions=new("Auto,Auto"),ColumnSpacing=7,RowSpacing=5};
-        form.Children.Add(_fields);Grid.SetColumn(_rightFields,1);form.Children.Add(_rightFields);
+        var form=new Grid{ColumnDefinitions=new("*,1.25*"),RowDefinitions=new("*"),ColumnSpacing=7,RowSpacing=4};
+        var rightEditor=new Grid{RowDefinitions=new("Auto,*"),RowSpacing=4};
+        rightEditor.Children.Add(_rightFields);
+        form.Children.Add(_fields);Grid.SetColumn(rightEditor,1);form.Children.Add(rightEditor);
         var properties=new ScrollViewer{Name="StyleProperties",Content=form,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         pane.Children.Add(_identity);At(pane,properties,1);
         var footer=new Grid{ColumnDefinitions=new("*,Auto")};Grid.SetRow(footer,1);Grid.SetColumnSpan(footer,5);root.Children.Add(footer);footer.Children.Add(_status);
         var editBar=new StackPanel{Orientation=Orientation.Horizontal,Spacing=3,HorizontalAlignment=HorizontalAlignment.Right};Grid.SetColumn(editBar,1);footer.Children.Add(editBar);
         var sampleRow=new Grid{ColumnDefinitions=new("115,*"),ColumnSpacing=4};sampleRow.Children.Add(_previewMode);Grid.SetColumn(_sample,1);sampleRow.Children.Add(_sample);
-        var previewBody=new Grid{RowDefinitions=new("*,Auto"),RowSpacing=4,MinHeight=190};previewBody.Children.Add(Preview);At(previewBody,sampleRow,1);
-        var previewGroup=Group("Preview",previewBody);At(pane,previewGroup,2);
-        pane.SizeChanged+=(_,_)=>
+        var previewBody=new Grid{RowDefinitions=new("*,Auto"),RowSpacing=4,MinHeight=180};previewBody.Children.Add(Preview);At(previewBody,sampleRow,1);
+        var previewGroup=Group("Preview",previewBody);At(rightEditor,previewGroup,1);
+        var wideLayout=true;
+        pane.RowDefinitions[2].Height=new GridLength(0);
+        void ReflowEditor()
         {
-            var wide=pane.Bounds.Width>=640;
-            form.ColumnDefinitions[0].Width=new GridLength(1,GridUnitType.Star);
-            form.ColumnDefinitions[1].Width=wide?new GridLength(1.25,GridUnitType.Star):new GridLength(0);
-            Grid.SetColumn(_rightFields,wide?1:0);Grid.SetRow(_rightFields,wide?0:1);
-            // Keep the real preview visible while the form reflows.
-            pane.RowDefinitions[2].Height=new GridLength(Math.Clamp(pane.Bounds.Height*.36,190,310));
-        };
+            // The two left lists and their splitter weights are independent of
+            // this editor-only layout. At normal size, match the SVG: preview
+            // occupies the spare space under the right-hand property groups.
+            var wide=pane.Bounds.Width>=680&&pane.Bounds.Height>=540;
+            if(wide!=wideLayout)
+            {
+                if(wide)
+                {
+                    pane.Children.Remove(previewGroup);
+                    At(rightEditor,previewGroup,1);
+                }
+                else
+                {
+                    rightEditor.Children.Remove(previewGroup);
+                    At(pane,previewGroup,2);
+                }
+                form.ColumnDefinitions[1].Width=wide?new GridLength(1.25,GridUnitType.Star):new GridLength(0);
+                form.RowDefinitions=new RowDefinitions(wide?"*":"Auto,Auto");
+                Grid.SetColumn(rightEditor,wide?1:0);Grid.SetRow(rightEditor,wide?0:1);
+                wideLayout=wide;
+            }
+            // Narrow windows may scroll properties, but the preview stays pinned
+            // outside that scroller. Wide windows give the right preview the
+            // remaining height without taking a row away from the left fields.
+            pane.RowDefinitions[2].Height=new GridLength(wide?0:Math.Clamp(pane.Bounds.Height*.36,210,310));
+            form.MinHeight=wide?Math.Max(0,properties.Bounds.Height):0;
+        }
+        pane.SizeChanged+=(_,_)=>ReflowEditor();
+        properties.SizeChanged+=(_,_)=>ReflowEditor();
         _commands.CommandFailed+=(_,e)=>{_applyOk=false;_status.Text=e.Exception.Message;};
         Register("styles/apply","Apply",editBar,()=>{var previousName=_selected?.Name;Apply();RefreshLists(previousName);});
         Register("styles/undo","Undo",editBar,()=>{if(!Commit())return;_target?.Undo.Undo();SaveLibrary();Reload();});
@@ -232,19 +258,22 @@ public sealed class StylesWindow : Window
         _librarySelected=null;
         if(!ReferenceEquals(_target,_script)){_session.Select(null,null);BuildFields();}
     }
-    private Border Group(string title,Control body)
+    private Grid Group(string title,Control body)
     {
-        var stack=new StackPanel{Spacing=4};
-        stack.Children.Add(new TextBlock{Text=title,FontWeight=FontWeight.SemiBold,FontSize=12});
-        stack.Children.Add(body);
-        var border=new Border{Child=stack,Padding=new Thickness(6),CornerRadius=new CornerRadius(4),BorderThickness=new Thickness(1)};
+        // A legend sits over the border, not in an extra full-height row.
+        var group=new Grid();
+        var border=new Border{Child=body,Margin=new Thickness(0,7,0,0),Padding=new Thickness(5,10,5,5),CornerRadius=new CornerRadius(4),BorderThickness=new Thickness(1)};
         border.Bind(Border.BorderBrushProperty,this.GetResourceObservable("DividerBrush"));
         border.Bind(Border.BackgroundProperty,this.GetResourceObservable("PanelBrush"));
-        return border;
+        group.Children.Add(border);
+        var legend=new Border{Child=new TextBlock{Text=title,FontWeight=FontWeight.SemiBold,FontSize=12},Padding=new Thickness(3,0),Margin=new Thickness(8,0,0,0),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,IsHitTestVisible=false};
+        legend.Bind(Border.BackgroundProperty,this.GetResourceObservable("AppBackgroundBrush"));
+        group.Children.Add(legend);
+        return group;
     }
     private StackPanel Section(Panel parent,string title)
     {
-        var panel=new StackPanel{Spacing=3};parent.Children.Add(Group(title,panel));return panel;
+        var panel=new StackPanel{Spacing=2};parent.Children.Add(Group(title,panel));return panel;
     }
     private void BuildFields()
     {
@@ -295,10 +324,11 @@ public sealed class StylesWindow : Window
                 var alignment=new AssAlignmentPicker{Name="StyleAlignment",Value=(int)Math.Clamp(_draft.Number("Alignment",2),1,9)};
                 alignment.ValueChanged+=(_,_)=>{Changed("Alignment",alignment.Value.ToString(CultureInfo.InvariantCulture));Invoke("styles/apply");};alignmentSection.Children.Add(alignment);
             }
-            var extensionButtons=new UniformGrid{Columns=2};_fields.Children.Add(extensionButtons);
+            var extensionButtons=new UniformGrid{Columns=3};_fields.Children.Add(extensionButtons);
             foreach(var page in StyleDefaultProperties.Pages)
             {
-                var button=new Button{Content=page+"…",Name="StyleDefaults"+page.Replace(" ","").Replace("-",""),Margin=new Thickness(1),Padding=new Thickness(4,2),FontSize=11,HorizontalAlignment=HorizontalAlignment.Stretch};
+                var button=new Button{Content=page+"…",Name="StyleDefaults"+page.Replace(" ","").Replace("-",""),Margin=new Thickness(1),Padding=new Thickness(2,1),FontSize=10,MinHeight=24,HorizontalAlignment=HorizontalAlignment.Stretch};
+                ToolTip.SetTip(button,page+" defaults");
                 button.Click+=async(_,_)=>await EditDefaultsAsync(page);extensionButtons.Children.Add(button);
             }
             var wrapValue=_target is {} target?StyleDefaultProperties.Read(target.Document,_selected!.Name,"q"):null;
@@ -345,7 +375,9 @@ public sealed class StylesWindow : Window
     }
     private static Grid Row(string label,Control input,int labelWidth=90)
     {
-        var row=new Grid{ColumnDefinitions=new($"{labelWidth},*"),ColumnSpacing=5};row.Children.Add(new TextBlock{Text=label,FontSize=12,VerticalAlignment=VerticalAlignment.Center});Grid.SetColumn(input,1);row.Children.Add(input);return row;
+        var row=new Grid{ColumnDefinitions=new(string.IsNullOrEmpty(label)?"*":$"{labelWidth},*"),ColumnSpacing=4};
+        if(!string.IsNullOrEmpty(label)){row.Children.Add(new TextBlock{Text=label,FontSize=12,VerticalAlignment=VerticalAlignment.Center});Grid.SetColumn(input,1);}
+        row.Children.Add(input);return row;
     }
     private void Heading(string text)=>(_fieldTarget??_fields).Children.Add(new TextBlock{Text=text,FontWeight=FontWeight.SemiBold,FontSize=12,Margin=new Thickness(0,5,0,1)});
     private void Text(string field,string label)
@@ -354,7 +386,7 @@ public sealed class StylesWindow : Window
     }
     private void Numbers(params (string Field,string Label,decimal Minimum,decimal Maximum,decimal Increment)[] values)
     {
-        var group=new WrapPanel();(_fieldTarget??_fields).Children.Add(group);
+        var group=new UniformGrid{Columns=2};(_fieldTarget??_fields).Children.Add(group);
         foreach(var value in values)Number(value.Field,value.Label,value.Minimum,value.Maximum,value.Increment,group);
     }
     private void Number(string field,string label,decimal minimum,decimal maximum,decimal increment,Panel? parent=null)
@@ -362,8 +394,7 @@ public sealed class StylesWindow : Window
         if(_draft?.Has(field)!=true)return;var value=_draft.Number(field);var input=new NumericUpDown{Name="Style"+field,Minimum=Math.Min(minimum,value),Maximum=Math.Max(maximum,value),Value=value,Increment=increment,Padding=new Thickness(4,1),MinHeight=24,FormatString=increment<1?"0.##":"0"};
         input.ValueChanged+=(_,_)=>{if(input.Value is {} number)Changed(field,number.ToString(CultureInfo.InvariantCulture));};FinishOnBlur(input);
         input.HorizontalAlignment=HorizontalAlignment.Stretch;
-        var row=Row(label,input,string.IsNullOrEmpty(label)?0:parent is null?90:58);row.Margin=new Thickness(0,0,3,2);
-        if(parent is WrapPanel)row.Width=150;
+        var row=Row(label,input,string.IsNullOrEmpty(label)?0:parent is null?60:58);row.Margin=string.IsNullOrEmpty(label)?new Thickness(1,0,1,1):new Thickness(0,0,3,2);
         (parent??_fieldTarget??_fields).Children.Add(row);
     }
     private void FinishOnBlur(Control input)
