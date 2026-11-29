@@ -16,6 +16,7 @@ public sealed class StylePreviewControl : UserControl, IDisposable
     private readonly BackgroundJobService _jobs=new();
     private readonly SemaphoreSlim _gate=new(1,1);
     private readonly Image _image=new(){Stretch=Stretch.None,ClipToBounds=true};
+    private readonly Grid _viewport=new(){Name="StylePreviewViewport",ClipToBounds=true};
     private readonly TextBlock _status=new(){FontSize=10,TextWrapping=TextWrapping.Wrap,IsVisible=false};
     private byte[] _pixels=[];
     private Func<int,int,string>? _source;
@@ -32,8 +33,11 @@ public sealed class StylePreviewControl : UserControl, IDisposable
     public string? LastError {get;private set;}
     public StylePreviewControl()
     {
-        var grid=new Grid{RowDefinitions=new("*,Auto"),MinHeight=150,ClipToBounds=true};grid.Children.Add(new CheckerboardControl());grid.Children.Add(_image);Grid.SetRow(_status,1);grid.Children.Add(_status);Content=grid;
-        _image.SizeChanged+=(_,_)=>RenderPreview();
+        // The bitmap is an output, not a sizing input. An empty Image with
+        // Stretch.None can arrange to zero and never request its first frame.
+        _viewport.Children.Add(new CheckerboardControl());_viewport.Children.Add(_image);
+        var grid=new Grid{RowDefinitions=new("*,Auto"),MinHeight=150,ClipToBounds=true};grid.Children.Add(_viewport);Grid.SetRow(_status,1);grid.Children.Add(_status);Content=grid;
+        _viewport.SizeChanged+=(_,_)=>RenderPreview();
         Loaded+=(_,_)=>{if(_owner is null&&TopLevel.GetTopLevel(this) is Window owner){_owner=owner;owner.ScalingChanged+=OwnerScalingChanged;}RenderPreview();};
     }
     public void Clear()
@@ -41,6 +45,12 @@ public sealed class StylePreviewControl : UserControl, IDisposable
         if(_disposed)return;
         _source=null;_job?.Cancel();Interlocked.Increment(ref _revision);
         _image.Source=null;HasFrame=false;DisplayedRevision=0;LastError=null;_status.IsVisible=false;
+    }
+    internal void ReportPreparationError(Exception exception)
+    {
+        if(_disposed)return;
+        _source=null;_job?.Cancel();Interlocked.Increment(ref _revision);
+        LastError=exception.Message;_status.Text="Preview: "+exception.Message;_status.IsVisible=true;
     }
     private void OwnerScalingChanged(object? sender,EventArgs e)=>RenderPreview();
     public void Update(string assSource)=>Update((_,_)=>assSource);
@@ -52,11 +62,13 @@ public sealed class StylePreviewControl : UserControl, IDisposable
     {
         if(_disposed||_source is not {} source)return;
         var scale=TopLevel.GetTopLevel(this)?.RenderScaling??1;
-        var width=(int)Math.Round(_image.Bounds.Width*scale);
-        var height=(int)Math.Round(_image.Bounds.Height*scale);
+        var width=(int)Math.Round(_viewport.Bounds.Width*scale);
+        var height=(int)Math.Round(_viewport.Bounds.Height*scale);
         if(width<=0||height<=0)return;
         _job?.Cancel();var revision=Interlocked.Increment(ref _revision);LastError=null;
-        var assSource=source(width,height);
+        string assSource;
+        try{assSource=source(width,height);}
+        catch(Exception exception){ReportPreparationError(exception);return;}
         _job=_jobs.Run("Mangetsu style preview",async token=>
         {
             try

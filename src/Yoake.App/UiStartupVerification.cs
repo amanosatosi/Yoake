@@ -25,6 +25,7 @@ internal sealed class UiStartupVerification(IClassicDesktopStyleApplicationLifet
     private bool _authoringCompleted;
     private WorkspaceViewVerification? _emptyViews, _loadedViews;
     private bool _emptyViewsCompleted;
+    private long _initialStylePreviewStarted;
 
     public void Start()
     {
@@ -134,22 +135,41 @@ internal sealed class UiStartupVerification(IClassicDesktopStyleApplicationLifet
                 _emptyViews ??= new(window, model, options.VerificationReport!, false);
                 if (!_emptyViews.Tick()) return;
                 _emptyViewsCompleted = true;
+                StartupDiagnostics.Checkpoint("Startup acceptance: empty workspace views verified");
             }
             if (_styles is null)
             {
+                StartupDiagnostics.Checkpoint("Startup acceptance: opening Style Manager");
                 _styles = new StylesWindow(model.ActiveEditor!, model.StyleLibraryPath, model.SelectedEvent);
                 _styles.Show(window);
+                _initialStylePreviewStarted = Environment.TickCount64;
+                StartupDiagnostics.Checkpoint("Startup acceptance: waiting for initial Mangetsu style preview");
                 return; // Exercise the shipping inline style editor and background Mangetsu preview.
             }
             Require(_styles.Preview.LastError is null, "Mangetsu style preview failed: " + _styles.Preview.LastError);
-            if (!_styles.Preview.HasCurrentFrame) return;
-            Require(_styles.GetVisualDescendants().OfType<FontPicker>().Any(), "Style font picker must be realized.");
-            Require(_styles.GetVisualDescendants().OfType<AssColorField>().Any(), "Style color controls must be realized.");
-            Require(_styles.GetVisualDescendants().OfType<AssAlignmentPicker>().Any(), "Style alignment control must be realized.");
-            _authoring??=new(window,model,_styles,options.VerificationReport!,options.VerificationMedia);
+            if (_authoring is null)
+            {
+                // Only the initial authoring entry requires a current frame here.
+                // Authoring owns its own later waits, including Clear/re-render.
+                if (!_styles.Preview.HasCurrentFrame)
+                {
+                    var viewport = _styles.Preview.GetVisualDescendants().OfType<Grid>().SingleOrDefault(g => g.Name == "StylePreviewViewport");
+                    Require(Environment.TickCount64 - _initialStylePreviewStarted < 20000,
+                        $"Initial Mangetsu style preview did not complete: preview {_styles.Preview.Bounds}, viewport {viewport?.Bounds}, requested {_styles.Preview.RequestedRevision}, displayed {_styles.Preview.DisplayedRevision}, has frame {_styles.Preview.HasFrame}.");
+                    return;
+                }
+                var realizedViewport = _styles.Preview.GetVisualDescendants().OfType<Grid>().Single(g => g.Name == "StylePreviewViewport");
+                Require(realizedViewport.Bounds.Width > 0 && realizedViewport.Bounds.Height > 0, "Style preview must render into a nonzero independent viewport.");
+                Require(_styles.GetVisualDescendants().OfType<FontPicker>().Any(), "Style font picker must be realized.");
+                Require(_styles.GetVisualDescendants().OfType<AssColorField>().Any(), "Style color controls must be realized.");
+                Require(_styles.GetVisualDescendants().OfType<AssAlignmentPicker>().Any(), "Style alignment control must be realized.");
+                StartupDiagnostics.Checkpoint("Startup acceptance: initial Mangetsu style preview verified");
+                _authoring=new(window,model,_styles,options.VerificationReport!,options.VerificationMedia);
+            }
             if(!_authoring.Tick())return;
             _styles.Close();
             _authoringCompleted = true;
+            StartupDiagnostics.Checkpoint("Startup acceptance: authoring verified");
             }
             _automation ??= new(window, model, options.VerificationReport!, options.VerificationMedia!);
             if (!_automation.Tick()) return;

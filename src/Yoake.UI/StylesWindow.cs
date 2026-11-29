@@ -409,7 +409,7 @@ public sealed class StylesWindow : Window
                 return doc.Serialize();
             });
         }
-        catch(Exception exception){_status.Text="Draft: "+exception.Message;}
+        catch(Exception exception){_status.Text="Draft: "+exception.Message;Preview.ReportPreparationError(exception);}
     }
     private async Task<bool> ConfirmDeleteCollection()
     {

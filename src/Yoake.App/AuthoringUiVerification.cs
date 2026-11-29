@@ -7,6 +7,7 @@ using Avalonia.Media.TextFormatting;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
 using Yoake.Core.Commands;
+using Yoake.Core.Logging;
 using Yoake.Core.Settings;
 using Yoake.Core.Subtitles;
 using Yoake.UI;
@@ -21,6 +22,7 @@ namespace Yoake.App;
 internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewModel model, StylesWindow styles, string report, string? mediaFixtures)
 {
     private int _stage;
+    private int _lastLoggedStage=-1;
     private VisualUiVerification? _visual;
     private AuthoringInputVerification? _input;
     private MotionInputVerification? _motionInput;
@@ -41,6 +43,12 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
     public bool Tick()
     {
         var text=window.FindControl<AssTextBox>("SubtitleText")!;
+        var loggedStage=Math.Min(_stage,21);
+        if(loggedStage!=_lastLoggedStage)
+        {
+            _lastLoggedStage=loggedStage;
+            StartupDiagnostics.Checkpoint($"Authoring acceptance stage {loggedStage}: preview requested {styles.Preview.RequestedRevision}, displayed {styles.Preview.DisplayedRevision}");
+        }
         switch(_stage++)
         {
             case 0:
