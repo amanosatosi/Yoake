@@ -30,7 +30,7 @@ public sealed partial class MainWindowViewModel
                     try
                     {
                         var controls = await filter.Script.ConfigureFilterAsync(filter.Filter.Index, new(subs, [], 0, services), cancellation.Token);
-                        options.Add(new(filter, controls, null));
+                        options.Add(new(filter, controls, null) { Appearance = GetAutomationDialogAppearance(filter.Script, filter.Filter.Name) });
                     }
                     catch (OperationCanceledException) { throw; }
                     catch (Exception e) { options.Add(new(filter, [], e.Message)); _registry.ReportFailure("automation/export/config", e); }

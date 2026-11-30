@@ -27,7 +27,10 @@ public sealed class AutomationScriptItem(string path, Guid? documentId)
     internal string? StoredReference;
     public override string ToString() => $"{Name} — {Scope} — {Status}";
 }
-public sealed record AutomationMenuEntry(string CommandId, string Name, string Help, ICommand Command, bool Toggle, bool Active);
+public sealed record AutomationMenuEntry(string CommandId, string Name, string Help, ICommand Command, bool Toggle, bool Active)
+{
+    public required IAutomationScript Script { get; init; }
+}
 
 public sealed partial class MainWindowViewModel
 {
@@ -37,6 +40,7 @@ public sealed partial class MainWindowViewModel
     private CancellationTokenSource? _automationValidation;
     private readonly Dictionary<Guid, CancellationTokenSource> _automationRuns = [];
     private bool _automationScanning;
+    private bool _automationLayoutEditing;
     private IAppLog _automationLog = null!;
     private readonly bool _automationDiagnosticsEnabled = Environment.GetEnvironmentVariable("YOAKE_AUTOMATION_DIAGNOSTICS") == "1";
     public IAutomationRuntimeProvider AutomationRuntimeProvider { get; set; } = new LuaAutomationProvider(Path.Combine(AppContext.BaseDirectory, "automation", "host.lua"));
@@ -49,7 +53,8 @@ public sealed partial class MainWindowViewModel
     public IReadOnlyList<AutomationScriptItem> AutomationScripts => _automationEntries.Where(e => e.DocumentId is null || e.DocumentId == _activeId).ToArray();
     public IReadOnlyList<AutomationMenuEntry> AutomationMacros => _activeId is { } id
         ? _automationCatalog.Macros(id).Select(b => new AutomationMenuEntry(b.CommandId, b.Macro.Name, b.Validation.Help ?? b.Macro.Description,
-            new RegistryCommand(_registry, b.CommandId, CurrentContext, hotkeys:()=>HotkeyProfile), b.Macro.HasToggle, b.Validation.Active)).ToArray() : [];
+            new RegistryCommand(_registry, b.CommandId, CurrentContext, hotkeys:()=>HotkeyProfile), b.Macro.HasToggle, b.Validation.Active)
+            { Script = b.Script }).ToArray() : [];
 
     private void InitializeAutomationCommands()
     {
@@ -62,6 +67,53 @@ public sealed partial class MainWindowViewModel
             Actions[id] = new RegistryCommand(_registry, id, CurrentContext, hotkeys:()=>HotkeyProfile);
         }
         Register(CommandIds.AutomationManager, "Automation Manager…", async (_, _) => { if (Dialogs is not null) await Dialogs.ShowAutomationManagerAsync(this); });
+        Register(CommandIds.AutomationLayout, "Customize Layout…", async (_, _) =>
+        {
+            if (Dialogs is null || _automationLayoutEditing) return;
+            _automationLayoutEditing = true;
+            _registry.NotifyStateChanged();
+            try
+            {
+                if (await Dialogs.ShowAutomationLayoutAsync(this) is { } layout)
+                    SaveAutomationPreferences(AutomationPreferences with { Layout = layout });
+            }
+            finally { _automationLayoutEditing = false; _registry.NotifyStateChanged(); }
+        }, _ => !_automationScanning && !_automationLayoutEditing);
+        Register(CommandIds.AutomationCompatibility, "Set Automation compatibility", async (invocation, token) =>
+        {
+            if (invocation.Parameter is not AutomationCompatibilityChoice choice) return;
+            var values = new Dictionary<string, AutomationCompatibility>(AutomationPreferences.CompatibilityOverrides, StringComparer.Ordinal);
+            var key = AutomationScriptIdentity.ForPath(choice.Script.Path);
+            if (choice.Override is { } compatibility) values[key] = compatibility;
+            else values.Remove(key);
+            SaveAutomationPreferences(AutomationPreferences with { CompatibilityOverrides = values });
+            foreach (var item in _automationEntries.Where(item => AutomationScriptIdentity.ForPath(item.Path) == key).ToArray())
+                await ReloadAutomationScriptAsync(item, token);
+        }, _ => !_automationScanning);
+        Register(CommandIds.AutomationSkin, "Select Automation skin", (invocation, _) =>
+        {
+            if (invocation.Parameter is AutomationSkinChoice choice && choice.Script.Script is { } script)
+            {
+                var values = new Dictionary<string, string>(AutomationPreferences.SkinSelections, StringComparer.Ordinal);
+                var key = PresentationIdentity(script);
+                if (choice.SkinId is null) values.Remove(key);
+                else values[key] = choice.SkinId;
+                SaveAutomationPreferences(AutomationPreferences with { SkinSelections = values });
+            }
+            return ValueTask.CompletedTask;
+        });
+        Register(CommandIds.AutomationAppearanceOptions, "Automation appearance options", (invocation, _) =>
+        {
+            if (invocation.Parameter is AutomationAppearanceOptions options)
+                SaveAutomationPreferences(AutomationPreferences with { EmbeddedSkins = options.Embedded, ExternalSkins = options.External,
+                    Decorations = options.Decorations, Compact = options.Compact });
+            return ValueTask.CompletedTask;
+        });
+        Register(CommandIds.AutomationRescanSkins, "Reload skins", async (_, token) =>
+        {
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, _automationLifetime.Token);
+            await ReloadAutomationSkinsAsync(cancellation.Token);
+        }, _ => !_automationScanning);
         Register(CommandIds.AutomationLoad, "Add script…", async (invocation, token) =>
         {
             if (invocation.Context.DocumentId is not { } id || !_documents.ContainsKey(id)) return;
@@ -116,13 +168,13 @@ public sealed partial class MainWindowViewModel
         item.Loading = true;
         item.Lifetime.Cancel(); item.Lifetime.Dispose(); item.Lifetime = new();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, item.Lifetime.Token, _automationLifetime.Token);
-        _automationCatalog.SetScript(item.DocumentId, item.Path, null);
         var old = item.Script; item.Script = null; item.Error = null;
+        _automationCatalog.SetScript(item.DocumentId, item.Path, null);
         OnPropertyChanged(nameof(AutomationScripts));
         try
         {
             if (old is not null) await Task.Run(old.Dispose);
-            var resolver = new AutomationPathResolver(item.Path, AutomationIncludeDirectories, AutomationTokens(item.DocumentId));
+            var resolver = new AutomationPathResolver(item.Path, AutomationIncludeDirectories, AutomationTokens(item.DocumentId), CompatibilityOverride(item));
             var loaded = await AutomationRuntimeProvider.LoadAsync(item.Path, resolver, CreateAutomationPlatformServices(resolver), cancellation.Token);
             if (_disposed || cancellation.IsCancellationRequested || !_automationEntries.Contains(item)) { await Task.Run(loaded.Dispose); return; }
             item.Script = loaded;
@@ -137,8 +189,8 @@ public sealed partial class MainWindowViewModel
     {
         if (!_automationEntries.Remove(item)) return;
         item.Lifetime.Cancel();
-        if (!_disposed) _automationCatalog.SetScript(item.DocumentId, item.Path, null);
         var script = item.Script; item.Script = null;
+        if (!_disposed) _automationCatalog.SetScript(item.DocumentId, item.Path, null);
         OnPropertyChanged(nameof(AutomationScripts));
         if (script is not null) await Task.Run(script.Dispose);
         item.Lifetime.Dispose();
@@ -155,6 +207,7 @@ public sealed partial class MainWindowViewModel
             var paths = new AutomationPathResolver(Path.Combine(AppContext.BaseDirectory, "context.lua"), [], AutomationTokens(null));
             var directories = AutomationAutoloadDirectories.Select(paths.DecodePath).ToArray();
             var files = await Task.Run(() => AutomationPathResolver.Discover(directories, cancellation.Token), cancellation.Token);
+            await ReloadAutomationSkinsAsync(cancellation.Token);
             foreach (var path in files) { cancellation.Token.ThrowIfCancellationRequested(); await LoadAutomationScriptAsync(path, null, cancellation.Token); }
         }
         finally { _automationScanning = false; _registry.NotifyStateChanged(); }
@@ -177,7 +230,7 @@ public sealed partial class MainWindowViewModel
 
     private async ValueTask ExecuteAutomationMacroAsync(AutomationMacroBinding binding, CommandInvocation command, CancellationToken token)
     {
-        if (command.Context.DocumentId is not { } id || !_documents.TryGetValue(id, out var state) || id != _activeId || _automationRuns.ContainsKey(id) || !CommitDraft()) return;
+        if (_automationLayoutEditing || command.Context.DocumentId is not { } id || !_documents.TryGetValue(id, out var state) || id != _activeId || _automationRuns.ContainsKey(id) || !CommitDraft()) return;
         CancelGesture(); StopPlayback();
         CancelAutomationValidation();
         var item = _automationEntries.First(e => ReferenceEquals(e.Script, binding.Script));
@@ -190,7 +243,8 @@ public sealed partial class MainWindowViewModel
         var initialSelection = Selection(); var initialActive = SelectedEvent;
         using var subs = new AutomationSubtitleDocument(state.Editor.Document, diagnostics: diagnostics);
         var context = new AutomationInvocation(subs, subs.SelectionIndexes(initialSelection), initialActive is null ? 0 : subs.IndexOf(initialActive),
-            CreateAutomationServices(id, progress, interactive: true)) { Diagnostics = diagnostics };
+            CreateAutomationServices(id, progress, interactive: true))
+            { Diagnostics = diagnostics, DialogAppearance = GetAutomationDialogAppearance(binding.Script, binding.Macro.Name) };
         diagnostics?.Finish("ui.capture", captureStarted);
         try
         {

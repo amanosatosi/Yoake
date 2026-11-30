@@ -104,6 +104,7 @@ public sealed record AppSettings
     public double[]? StyleSplitWeights {get;init;}
     public string[]? AutomationAutoloadDirectories { get; init; }
     public string[]? AutomationIncludeDirectories { get; init; }
+    public Yoake.Core.Automation.AutomationWorkspacePreferences? AutomationWorkspace { get; init; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? FutureSettings { get; set; }
@@ -147,6 +148,7 @@ public sealed record AppSettings
             ShiftHistory=(ShiftHistory??[]).Where(entry=>entry is not null&&entry.Preferences is not null&&entry.Document is {Length:<=512}&&entry.Rows is {Length:<=4096}).Take(50).Select(entry=>entry with{Preferences=entry.Preferences.Normalize()}).ToArray(),
             AutomationAutoloadDirectories=NormalizePaths(AutomationAutoloadDirectories), AutomationIncludeDirectories=NormalizePaths(AutomationIncludeDirectories),
             GridColumnWidthOverrides=GridColumnWidthOverrides is {Length:10} overrides&&overrides.All(w=>double.IsFinite(w)&&(w==0||w>=24&&w<=600))?overrides:null,
+            AutomationWorkspace=AutomationWorkspace?.Normalize(),
             CompactGridColumnWidths=CompactGridColumnWidths is {Length:7} compact&&compact.All(w=>double.IsFinite(w)&&w>=24&&w<=600)?compact:null,
             StyleSplitWeights=StyleSplitWeights is {Length:3} split&&split.All(w=>double.IsFinite(w)&&w>0)?split.Select(w=>Math.Clamp(w,0.1,10)).ToArray():null,
             PlaybackVolume=PlaybackVolume is {} volume&&double.IsFinite(volume)?Math.Clamp(volume,0,1):0.8,
@@ -204,6 +206,7 @@ public sealed record AppSettings
 [JsonSerializable(typeof(SubtitleSelectionOptions))]
 [JsonSerializable(typeof(SubtitleShiftPreferences))]
 [JsonSerializable(typeof(SubtitleShiftHistoryEntry))]
+[JsonSerializable(typeof(Yoake.Core.Automation.AutomationWorkspacePreferences))]
 internal partial class SettingsJsonContext : JsonSerializerContext
 {
 }

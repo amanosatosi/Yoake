@@ -39,6 +39,11 @@ public sealed class AutomationDialog : Window
         var root = new DockPanel(); DockPanel.SetDock(buttons, Dock.Bottom); root.Children.Add(buttons);
         root.Children.Add(new ScrollViewer { Content = _panel, MaxHeight = 600, MaxWidth = 1080, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto });
         Content = root;
+        AutomationDialogStyling.Attach(this, request.Appearance, brush =>
+        {
+            if (brush is null) ClearValue(BackgroundProperty);
+            else Background = brush;
+        });
         Closing += (_, _) => { if (_result is null && _panel.TryRead(_escape, true, out var result)) _result = result; };
         AddHandler(KeyDownEvent, (_, e) => { if (e.Key == Key.Escape) { if (_panel.TryRead(_escape, true, out var result)) { _result = result; Close(result); } e.Handled = true; } }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
     }

@@ -11,6 +11,12 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
 {
     private readonly AutomationPathResolver _paths;
     private readonly IAutomationHostServices? _platformServices;
+    private readonly AutomationAppearanceReader _appearanceReader;
+    private AutomationStyle? _scriptStyle;
+    private readonly Dictionary<string, AutomationStyle> _macroStyles = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, AutomationStyle> _submenuStyles = new(StringComparer.Ordinal);
+    private bool _collectAppearance;
+    private int _appearanceCalls;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly List<AutomationMacro> _macros = [];
     private readonly List<AutomationExportFilter> _filters = [];
@@ -24,14 +30,18 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
     private CancellationToken _cancellation;
     private bool _disposed;
     private int _nextRead;
+    private string? _initialSource;
     public string Path { get; }
     public AutomationScriptMetadata Metadata { get; private set; }
+    public AutomationCompatibility Compatibility => _paths.Compatibility;
+    public AutomationAppearance? Appearance { get; private set; }
     public IReadOnlyList<AutomationMacro> Macros => _macros;
     public IReadOnlyList<AutomationExportFilter> Filters => _filters;
 
-    public unsafe LuaAutomationScript(string path, AutomationPathResolver paths, IAutomationHostServices? platformServices = null)
+    public unsafe LuaAutomationScript(string path, AutomationPathResolver paths, AutomationArtworkCache artwork, IAutomationHostServices? platformServices = null)
     {
         Path = path; _paths = paths; _platformServices = platformServices;
+        _appearanceReader = new(artwork, paths.IncludeDirectories);
         Metadata = new(System.IO.Path.GetFileName(path), "", "", "");
         _owner = GCHandle.Alloc(this);
         try
@@ -43,18 +53,26 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
         catch { _owner.Free(); throw; }
     }
 
-    public void Initialize(string adapter, CancellationToken cancellationToken)
+    public void Initialize(string adapter, string source, CancellationToken cancellationToken)
     {
         _cancellation = cancellationToken;
         Run(adapter, "@Yoake/automation/host.lua", cancellationToken);
         // The adapter's loader handles Unicode paths and .moon without relying
         // on process CWD or Lua's ANSI filesystem functions.
-        Run($"include({Literal(Path)})", "@" + Path, cancellationToken);
+        _initialSource = source;
+        _collectAppearance = true;
+        try { Run($"include({Literal(Path)})", "@" + Path, cancellationToken); }
+        finally { _initialSource = null; _collectAppearance = false; }
+        if (_scriptStyle is not null || _macroStyles.Count != 0 || _submenuStyles.Count != 0)
+            Appearance = new(_scriptStyle, _macroStyles, _submenuStyles);
         using var result = JsonDocument.Parse(Run("return __yoake_metadata()", "=metadata", cancellationToken) ?? "{}");
         var root = result.RootElement;
         string Field(string key) => root.TryGetProperty(key, out var v) && v.ValueKind is JsonValueKind.String or JsonValueKind.Number ? v.ToString() : "";
         var name = Field("name");
-        Metadata = new(name.Length == 0 ? System.IO.Path.GetFileName(Path) : name, Field("description"), Field("author"), Field("version"));
+        Metadata = new(name.Length == 0 ? System.IO.Path.GetFileName(Path) : name, Field("description"), Field("author"), Field("version"))
+        {
+            PackageId = Field("namespace")
+        };
     }
 
     public async ValueTask<AutomationMacroResult> RunAsync(int macroIndex, AutomationInvocation invocation, CancellationToken cancellationToken)
@@ -230,6 +248,30 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
         if ((op == "dialog" || op.StartsWith("file_dialog_", StringComparison.Ordinal)) && _mode != "run") throw new InvalidOperationException("This Automation invocation cannot open a dialog.");
         switch (op)
         {
+            case "appearance_set":
+                if (!_collectAppearance || ++_appearanceCalls > 128) return [false];
+                try
+                {
+                    var scope = Text(1);
+                    var target = Text(2);
+                    var style = _appearanceReader.ReadStyle(Arg(3));
+                    switch (scope)
+                    {
+                        case "script": _scriptStyle = style; break;
+                        case "macro" when !string.IsNullOrWhiteSpace(target): _macroStyles[target] = style; break;
+                        case "submenu" when !string.IsNullOrWhiteSpace(target): _submenuStyles[target] = style; break;
+                        default: return [false];
+                    }
+                    return [true];
+                }
+                catch (Exception exception) when (exception is FormatException or ArgumentException or IOException or UnauthorizedAccessException or System.Xml.XmlException)
+                {
+                    _platformServices?.Log($"Appearance for '{Path}': {exception.Message}", 1);
+                    return [false];
+                }
+            case "appearance_error":
+                if (_collectAppearance && _appearanceCalls++ < 128) _platformServices?.Log($"Appearance for '{Path}': {Text(1)}", 1);
+                return [];
             case "diagnostics":
                 var samples = Arg(1);
                 foreach (var sample in Arg(1).EnumerateObject())
@@ -237,7 +279,14 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
                         _invocation?.Diagnostics?.Record("lua." + sample.Name, sample.Value.GetDouble(),
                             sample.Name == "compile" ? samples.GetProperty("compilations").GetInt64() : samples.GetProperty("calls").GetInt64());
                 return [];
-            case "read_file": return [File.ReadAllText(Text(1), new UTF8Encoding(false, true)).TrimStart('\uFEFF')];
+            case "read_file":
+                var file = Text(1);
+                if (_initialSource is { } source && string.Equals(file, Path, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                {
+                    _initialSource = null;
+                    return [source];
+                }
+                return [File.ReadAllText(file, new UTF8Encoding(false, true)).TrimStart('\uFEFF')];
             case "include_path": return [_paths.ResolveInclude(Text(1))];
             case "package_path": return [_paths.PackagePath];
             case "module_path": return [_paths.ResolveModule(Text(1), Text(2))];
@@ -311,7 +360,7 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
                 var controls = Values(Arg(1)).Select(v => Line(v, default)).ToArray();
                 var buttons = Arg(2).ValueKind == JsonValueKind.Object ? Values(Arg(2)).Select(v => v.ToString()).ToArray() : null;
                 var ids = Arg(3).ValueKind == JsonValueKind.Object ? Arg(3).EnumerateObject().ToDictionary(p => p.Name, p => p.Value.ToString()) : null;
-                var dialog = services!.DisplayDialog(new(controls, buttons, ids), _cancellation);
+                var dialog = services!.DisplayDialog(new(controls, buttons, ids) { Appearance = _invocation?.DialogAppearance }, _cancellation);
                 return [dialog.Button, dialog.Values];
             default: throw new NotSupportedException($"Automation API '{op}' is not implemented yet.");
         }

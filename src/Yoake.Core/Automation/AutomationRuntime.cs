@@ -2,7 +2,10 @@ using Yoake.Core.Subtitles;
 
 namespace Yoake.Core.Automation;
 
-public sealed record AutomationScriptMetadata(string Name, string Description, string Author, string Version);
+public sealed record AutomationScriptMetadata(string Name, string Description, string Author, string Version)
+{
+    public string? PackageId { get; init; }
+}
 public sealed record AutomationMacro(int Index, string Name, string Description, bool HasValidation, bool HasToggle);
 public sealed record AutomationExportFilter(int Index, string Name, string Description, int Priority, bool HasConfiguration);
 public sealed record AutomationMacroResult(IReadOnlyList<int>? Selection, int? ActiveLine);
@@ -11,10 +14,14 @@ public sealed record AutomationValidation(bool Enabled, string? Help, bool Activ
 public sealed record AutomationInvocation(AutomationSubtitleDocument Subtitles, IReadOnlyList<int> SelectedLines, int ActiveLine, IAutomationHostServices Services)
 {
     public AutomationDiagnostics? Diagnostics { get; init; }
+    public AutomationDialogAppearance? DialogAppearance { get; init; }
 }
 public sealed record AutomationTextMetrics(double Width, double Height, double Descent, double ExternalLeading);
 public sealed record AutomationVideoSize(int Width, int Height, double AspectRatio, int AspectRatioMode);
-public sealed record AutomationDialogRequest(IReadOnlyList<AutomationLine> Controls, IReadOnlyList<string>? Buttons, IReadOnlyDictionary<string, string>? ButtonIds);
+public sealed record AutomationDialogRequest(IReadOnlyList<AutomationLine> Controls, IReadOnlyList<string>? Buttons, IReadOnlyDictionary<string, string>? ButtonIds)
+{
+    public AutomationDialogAppearance? Appearance { get; init; }
+}
 public sealed record AutomationDialogResult(object Button, IReadOnlyDictionary<string, object?> Values);
 public sealed record AutomationFileDialogRequest(string Title, string DefaultDirectory, string DefaultFile, string Wildcards,
     bool Save, bool AllowMultiple, bool MustExist, bool PromptOverwrite);
@@ -49,6 +56,8 @@ public interface IAutomationScript : IDisposable
 {
     string Path { get; }
     AutomationScriptMetadata Metadata { get; }
+    AutomationCompatibility Compatibility => AutomationCompatibility.Aegisub322;
+    AutomationAppearance? Appearance => null;
     IReadOnlyList<AutomationMacro> Macros { get; }
     IReadOnlyList<AutomationExportFilter> Filters { get; }
     ValueTask<AutomationMacroResult> RunAsync(int macroIndex, AutomationInvocation invocation, CancellationToken cancellationToken);

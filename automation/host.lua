@@ -85,6 +85,45 @@ package.loaders[2] = function(name)
 end
 
 local features = {}
+-- Appearance registration is optional for Aegisub scripts and is collected
+-- during master-script load. Only bounded plain data crosses the bridge.
+do
+  local protected, next_entry, value_type = pcall, next, type
+  local function register(scope, name, style)
+    local entries, bytes, seen = 0, 0, {}
+    local function copy(value, depth)
+      local kind = value_type(value)
+      if kind == 'string' then
+        bytes = bytes + #value
+        if bytes > 65536 then error('Appearance exceeds 64 KiB') end
+        return value
+      end
+      if kind == 'number' or kind == 'boolean' then return value end
+      if kind ~= 'table' or depth > 12 or seen[value] then error('Appearance must contain plain acyclic data') end
+      seen[value] = true
+      local result = {}
+      for key, member in next_entry, value do
+        entries = entries + 1
+        if entries > 2048 then error('Appearance exceeds 2,048 fields') end
+        if value_type(key) ~= 'string' and value_type(key) ~= 'number' then error('Invalid appearance field name') end
+        result[copy(key, depth + 1)] = copy(member, depth + 1)
+      end
+      seen[value] = nil
+      return result
+    end
+    local ok, result = protected(function()
+      if value_type(name) ~= 'string' or #name > 512 then error('Invalid appearance scope name') end
+      return host('appearance_set', scope, name, copy(style, 0))
+    end)
+    if not ok then protected(host, 'appearance_error', tostring(result)) end
+    return ok and result == true
+  end
+  yoake = {menu = {
+    set_style = function(style) return register('script', '', style) end,
+    set_macro_style = function(name, style) return register('macro', name, style) end,
+    set_submenu_style = function(name, style) return register('submenu', name, style) end
+  }}
+end
 aegisub = {lua_automation_version=4}
 local function feature(name, help, run, validate, active, filter, priority)
   if type(name) ~= 'string' and type(name) ~= 'number' then error('Feature name must be a string', 3) end
@@ -314,5 +353,6 @@ function __yoake_invoke(index, method, settings, diagnostics, trace)
 end
 function __yoake_metadata()
   if tonumber(version)==3 then error('Automation 3 is no longer supported') end
-  return json({name=script_name,description=script_description,author=script_author,version=script_version})
+  return json({name=script_name,description=script_description,author=script_author,version=script_version,
+    namespace=type(script_namespace)=='string' and script_namespace or nil})
 end

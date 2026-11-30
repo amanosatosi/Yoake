@@ -1,0 +1,180 @@
+# Automation appearances and layout
+
+Open **Automation → Automation Manager…** and select a script to inspect its
+compatibility and available skins. **Automatic** uses the first matching
+external skin. User skins come before bundled skins, with IDs used for order
+within each source. Choose a specific skin or select **Compatibility default**
+for the stock appearance. Invalid files are reported in `automation.log`.
+
+The Manager can disable embedded skins, external skins or decorative artwork.
+Compact menu uses the standard application menu appearance. Windows High
+Contrast uses native menu and dialog colors.
+
+## Embedded skins
+
+Guard appearance registration in the master script so it still runs in Aegisub.
+
+```lua
+if yoake and yoake.menu then
+    yoake.menu.set_style({ background = "#254244", foreground = "#FAFAF0" })
+end
+```
+
+Registration returns true for an accepted definition. A failed call retains
+the previous valid definition.
+
+| Function | Scope |
+|---|---|
+| `yoake.menu.set_style(style)` | All entries and dialogs provided by this script |
+| `yoake.menu.set_submenu_style(path, style)` | Submenu path and its descendants |
+| `yoake.menu.set_macro_style(name, style)` | Full registered macro name, including its slash-separated path |
+
+Save a reusable style as a Lua module in an Automation include directory.
+For example, `collection/appearance.lua` can return this table.
+
+```lua
+return {
+    foreground = "#F1FBF8",
+    background = {
+        type = "linear-gradient",
+        colors = { "#183F40", { color = "#254B4B", offset = 0.64 }, "#17322E" },
+        angle = 0
+    },
+    border = { paint = {type = "linear-gradient", colors = {"#55DED0", "#A7CC7F"}}, width = 1 },
+    geometry = {type = "chamfer", top_left = 7, top_right = 3, bottom_left = 3, bottom_right = 7},
+    padding = { left = 40, right = 100, top = 3, bottom = 3 },
+    icon = {
+        svg = [[
+            <svg viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" fill="#EFD58A"/>
+                <path d="M6 14L10 10L14 14L18 10" stroke="#183F40" stroke-width="1.5" fill="none"/>
+            </svg>
+        ]]
+    },
+    decoration = {file = "collection/trace.svg", anchor = "right", width = 90, height = 20},
+    submenu = {
+        width = 32, background = "#31594B", divider = "#8883D5C0",
+        arrow_color = "#D3F4C3", decoration = {file = "collection/submenu.svg", width = 28}
+    },
+    hover = {background = "#31564B"},
+    pressed = {background = "#243F38"},
+    focused = {border = {color = "#B5E3A8"}},
+    disabled = {foreground = "#C8D9CB"},
+    open = {submenu = {background = "#4E7961"}},
+    dialog = {
+        background = "#203830", foreground = "#F1FBF8", input = "#172D26",
+        button = "#335145", border = "#769884", focus = "#A7CC7F",
+        hover = "#486C56", disabled = "#3A4540", accent = "#80C7AC"
+    },
+    light = {
+        dialog = {background = "#F0F5EC", foreground = "#22352D", input = "#FCFFFA",
+            button = "#D8E6D7", hover = "#C9DCC9", disabled = "#DEE6DD"}
+    }
+}
+```
+
+Call it from the master script alongside the usual macro registrations.
+
+```lua
+if yoake and yoake.menu then
+    yoake.menu.set_style(require("collection.appearance"))
+    yoake.menu.set_submenu_style("Timing", {submenu = {arrow_color = "#FFE2A0"}})
+    yoake.menu.set_macro_style("Timing/Apply", {foreground = "#FFFBE4"})
+end
+```
+
+## External skins
+
+Save a UTF-8 `.json` file in your profile's `automation/appearances` directory.
+The Manager displays the path when no script is selected. Choose **Reload
+skins** after changing JSON or referenced SVGs. Use **Reload** on the script
+after editing embedded assets or included Lua modules.
+
+```json
+{
+  "id": "example.timing",
+  "name": "Timing Tools",
+  "target": { "package_id": "example.timing", "author": "Example" },
+  "style": {
+    "background": "#3D5032",
+    "foreground": "#F2EFD8",
+    "icon": { "file": "timing/mark.svg" },
+    "dialog": { "background": "#283722", "input": "#1F2A1D", "focus": "#E0D39F" }
+  },
+  "submenus": { "Timing": { "submenu": { "divider": "#9AC4AA", "width": 31 } } },
+  "macros": { "Timing/Apply": { "hover": { "background": "#4D623F" } } }
+}
+```
+
+Use `targets` with an array of selectors to share an appearance across scripts.
+Each selector matches all supplied fields. Pair a display `name` with `author`
+or a registered `macro`. `package_id` matches `script_namespace`, including
+DependencyControl package namespaces. A `path` may be absolute or a suffix
+with directory components. A selector matching multiple distinct paths is
+skipped and logged.
+
+An external skin takes precedence over the embedded skin, which takes
+precedence over the compatibility appearance. Within a skin, a macro inherits
+from the script and each applicable submenu. Use `light` or `dark` for
+theme-specific variations.
+
+## Properties
+
+| Field | Values |
+|---|---|
+| `foreground` | `#RRGGBB` or `#AARRGGBB` |
+| `background`, `highlight` | A color or paint object. `solid` uses `color`. `linear-gradient` or `radial-gradient` uses 2–8 `colors`. Stops may be `{color, offset}`. Angle is clockwise in degrees from left to right. |
+| `border` | `color` or `paint`, and `width` of 0–4 DIP |
+| `geometry` | `round` or `chamfer`. Set common `radius` or specify `top_left`, `top_right`, `bottom_left` and `bottom_right` up to 16 DIP. |
+| `shadow`, `glow` | `color`, `radius` up to 8 DIP, and `x` and `y` offsets up to 4 DIP |
+| `padding` | `left`, `right`, `top`, `bottom`. Horizontal padding includes claimed icon or right-side art space. Shortcuts and submenu controls have their own regions. |
+| `icon`, `background_art`, `decoration` | Inline `svg` or relative `file`. Optional `width`, `height`, `anchor` (left, center, right) and `fit` (contain, stretch, tile). |
+| `submenu` | `width`, `background`, `slant`, `inset`, `divider`, `arrow_color`, and `decoration` |
+| `normal`, `hover`, `pressed`, `focused`, `disabled`, `open` | Visual overlays. Normal sets padding and submenu width for all interaction states. |
+| `dialog` | `background`, `foreground`, `input`, `button`, `border`, `focus`, `hover`, `disabled` and `accent`. Colors scope to an invocation or export settings panel. |
+
+SVG files may reside beside the external skin, beside the embedded master or
+under a configured include directory. A file such as `collection/trace.svg`
+can contain:
+
+```xml
+<svg viewBox="0 0 70 18">
+  <path d="M2 15H22L32 5H68M34 15H53L59 9H68" fill="none" stroke="#55DED0"/>
+  <circle cx="2" cy="15" r="2" fill="#A7CC7F"/>
+</svg>
+```
+
+SVG supports basic shapes, paths, groups, bounded translate and scale, fills,
+strokes, opacities and local gradient IDs. Executable and network content,
+XML entities, traversal and symbolic links are rejected. SVGs are limited to
+32,768 characters, 128 drawable shapes and 4,096 numeric path values.
+Embedded registration caps each payload at 64 KiB of string data and 2,048
+fields. External JSON is limited to 256 KiB and 32 targets per skin. Horizontal
+padding is capped at 192 DIP.
+
+## Organize your menu
+
+Open **Automation → Customize Layout…**. Drag a row by its handle. A line
+shows where it will land. Drop in the middle of a group to add it to that
+group. **Move up**, **Move down** and **Move to…** provide keyboard alternatives.
+For example, create a **Karaoke Effects** group, move the templaters into it
+and place a separator before utilities you use less often.
+
+Drag a script-defined submenu as a unit or reorder its children inside it.
+The author and compatibility options group currently ungrouped entries.
+Apply saves the draft. Cancel keeps the previous arrangement. Deleting a
+group returns its entries to the main menu. New entries follow the saved
+order. Temporarily missing items resume their saved positions on return.
+Use **Reset to alphabetical** to restore the original organization.
+
+## Bundled KFX appearances
+
+| Appearance | Script and published identity |
+|---|---|
+| Hex Engine | The0x539's Templater, package `0x.KaraTemplater` and author `The0x539`. [Master source](https://github.com/The0x539/Aegisub-Scripts/blob/trunk/src/0x.KaraTemplater.moon) |
+| Acoustic Signature | karaOK's `Karaoke Templater mod`, author `Niels Martin Hansen, mods by logarithm`, macro `Apply karaoke template (modded)`. [Master source](https://github.com/lost-logarithm/karaOK/blob/master/autoload/ln.kara-templater-mod.lua) |
+| Emerald Alchemy | Kara Effector 3.6, script name `Kara Effector` and author `KaraLaura`. The macro name includes a version and update suffix. [Master source](https://github.com/KaraEffect0r/Kara_Effector/blob/master/Effector-3.6.lua) |
+
+These are unofficial Yoake skins. The palettes, circuit traces, waveform
+and sparkles are examples in `automation/appearances`. Install the scripts
+from their upstream projects.

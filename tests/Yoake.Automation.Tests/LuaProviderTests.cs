@@ -50,7 +50,7 @@ aegisub.register_macro(touched and 'modern' or 'legacy','',function() end)
     [Fact]
     public async Task DependencyControlRegistersAndRunsAModernMacro()
     {
-        var root=Path.Combine(_root,"automation-3.5-above","autoload");Directory.CreateDirectory(root);
+        var root=Path.Combine(_root,"external","autoload");Directory.CreateDirectory(root);
         var modules=Path.Combine(_root,"automation-3.5-above","include","fixture");Directory.CreateDirectory(modules);
         File.WriteAllText(Path.Combine(modules,"helper.lua"),"return { message = 'DependencyControl ran' }");
         var path=Path.Combine(root,"fixture.lua");
@@ -71,12 +71,42 @@ end)
 """);
         var tokens=new Dictionary<string,string>{{"?user",_root},{"?data",AppContext.BaseDirectory},{"?temp",_root}};
         using var script=await _provider.LoadAsync(path,new(path,[],tokens),CancellationToken.None);
+        Assert.Equal(AutomationCompatibility.Aegisub35, script.Compatibility);
         var macro=Assert.Single(script.Macros);var document=Document();var editor=new SubtitleEditor(document);var before=document.Serialize();
         using var subs=new AutomationSubtitleDocument(document);
         var services=new Services(paths:new AutomationPathResolver(Path.Combine(AppContext.BaseDirectory,"context.lua"),[],tokens));
         await script.RunAsync(macro.Index,new AutomationInvocation(subs,[2],2,services),CancellationToken.None);
         subs.Commit(editor,macro.Name);Assert.Equal("DependencyControl ran",Assert.Single(document.Events).Text);
         editor.Undo.Undo();Assert.Equal(before,document.Serialize());
+    }
+
+    [Fact]
+    public async Task RegistersAppearanceDataWithoutChangingRuntimeOrFailingMacroLoad()
+    {
+        File.WriteAllText(Path.Combine(_root, "art.svg"), "<svg viewBox='0 0 24 24'><circle cx='12' cy='12' r='8' fill='#A9935D'/></svg>");
+        File.WriteAllText(Path.Combine(_root, "visuals.lua"),
+            "return {background={type='linear-gradient',colors={'#111111','#282828'}},icon={file='art.svg'},dialog={background='#222222'}}");
+        using var script = await Load("""
+            if yoake and yoake.menu then
+              assert(yoake.menu.set_style(require('visuals')))
+              local malformed = {}
+              malformed.cycle = malformed
+              assert(not yoake.menu.set_style(malformed))
+              assert(not yoake.menu.set_style({icon={svg='<svg><script/></svg>'}}))
+              assert(yoake.menu.set_submenu_style('Timing', {padding={right=95}}))
+              assert(yoake.menu.set_macro_style('Timing/Apply', {foreground='#EEEECC'}))
+            end
+            aegisub.register_macro('Timing/Apply', '', function()
+              assert(not yoake.menu.set_style({background='#AA0000'}))
+            end)
+            """);
+        Assert.Equal(AutomationCompatibility.Aegisub322, script.Compatibility);
+        var appearance = Assert.IsType<AutomationAppearance>(script.Appearance);
+        Assert.Equal("#222222", appearance.Style?.Dialog?.Background);
+        Assert.NotNull(appearance.Style?.Normal.Icon?.Svg);
+        Assert.Equal(new[] { null, null, "#EEEECC" }, appearance.ForEntry("Timing/Apply", false).Select(style => style.Normal.Foreground));
+        using var subs = new AutomationSubtitleDocument(Document());
+        await script.RunAsync(Assert.Single(script.Macros).Index, Context(subs), CancellationToken.None);
     }
 
     [Fact]

@@ -173,6 +173,14 @@ files, and its full text is packaged in `licenses/Aegisub-BSD-3-Clause.txt`.
 
 ## Aegisub 3.2.2 Automation sources
 
+The Aegisub 3.2.2 compatibility appearance displays the upstream application
+emblem from the Aegisub Project. Yoake includes the unmodified
+`docs/art-sources/aegisub-icon-mk2.png` from
+[Aegisub v3.2.2](https://github.com/Aegisub/Aegisub/blob/f743d1411e09cbb2bd34ddd2d4b6738101fab710/docs/art-sources/aegisub-icon-mk2.png)
+as `assets/icons/app/aegisub-3.2.2.png`. Rendering scales it proportionally.
+Copyright (c) 2004-2012, Aegisub Project. The root BSD 3-Clause license applies
+and is included in `licenses/Aegisub-BSD-3-Clause.txt`.
+
 The subsequently integrated include/autoload libraries and LPeg, luabins, regex
 and Unicode sources come from the user's read-only Aegisub 3.2.2 tagged-release
 archive, revision 8635, corresponding to https://github.com/Aegisub/Aegisub.

@@ -4,24 +4,38 @@ public sealed class AutomationPathResolver
 {
     private readonly string _masterDirectory;
     private readonly IReadOnlyDictionary<string, string> _tokens;
+    private readonly string[] _configuredIncludes;
+    private readonly bool _modernDirectory;
     private readonly bool _modern;
     public bool IsModern => _modern;
+    public AutomationCompatibility Compatibility { get; }
+    private AutomationCompatibility? CompatibilityOverride { get; }
     public IReadOnlyList<string> IncludeDirectories { get; }
     public string PackagePath => string.Join(';', IncludeDirectories.SelectMany(p => new[] { Path.Combine(p, "?.lua"), Path.Combine(p, "?", "init.lua") })) + ";";
 
     public AutomationPathResolver(string masterScript, IEnumerable<string> configuredIncludes,
-        IReadOnlyDictionary<string, string>? tokens = null)
+        IReadOnlyDictionary<string, string>? tokens = null, AutomationCompatibility? compatibilityOverride = null)
     {
         if (!Path.IsPathFullyQualified(masterScript)) throw new ArgumentException("Master script path must be absolute.");
         _masterDirectory = Path.GetDirectoryName(Path.GetFullPath(masterScript))!;
         _tokens = tokens ?? new Dictionary<string, string>();
+        _configuredIncludes = configuredIncludes.ToArray();
+        CompatibilityOverride = compatibilityOverride;
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var modernRoots = new[] { "?user", "?data" }.Where(_tokens.ContainsKey)
             .Select(key=>Path.Combine(_tokens[key],"automation-3.5-above")).ToArray();
-        _modern = modernRoots.Any(root=>IsWithin(masterScript,root));
-        var includes = _modern ? modernRoots.Select(root=>Path.Combine(root,"include")).Concat(configuredIncludes.Select(DecodePath)) : configuredIncludes.Select(DecodePath);
+        _modernDirectory = modernRoots.Any(root => IsWithin(masterScript, root));
+        Compatibility = compatibilityOverride ?? (_modernDirectory ? AutomationCompatibility.Aegisub35 : AutomationCompatibility.Aegisub322);
+        _modern = Compatibility != AutomationCompatibility.Aegisub322;
+        var includes = _modern ? modernRoots.Select(root => Path.Combine(root, "include")).Concat(_configuredIncludes.Select(DecodePath)) : _configuredIncludes.Select(DecodePath);
         IncludeDirectories = new[] { _masterDirectory }.Concat(includes
             .Where(p => Path.IsPathFullyQualified(p) && Directory.Exists(p)).Select(Path.GetFullPath)).Distinct(comparer).ToArray();
+    }
+
+    public AutomationPathResolver ForScriptSource(string masterScript, string source)
+    {
+        var compatibility = AutomationCompatibilityClassifier.Classify(source, _modernDirectory, CompatibilityOverride);
+        return compatibility == Compatibility ? this : new(masterScript, _configuredIncludes, _tokens, compatibility);
     }
 
     private static bool IsWithin(string path,string root)

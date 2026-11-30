@@ -1,5 +1,32 @@
 # Automation 4 implementation contract
 
+## Compatibility and appearance
+
+The provider classifies the master source before creating its LuaJIT state. It
+uses a user override, an explicit declaration, then the modern installation
+root or recognized imports. The default is Aegisub 3.2.2. Yoake Native selects
+the modern interpreter and reserves a category for future functional APIs.
+The provider reuses the source for the master load and retains classification
+for that interpreter's lifetime. Reload uses current source and settings.
+
+Lua registers bounded appearance data through the protected host transport
+during load. The Core reader validates both Lua data and external JSON. It
+produces typed paint, corner, spacing, artwork and dialog descriptors. Core
+validates SVG and resolves assets. Avalonia compiles the paths and paints
+independent measured regions of a native MenuItem. The menu retains native
+selection, popup placement, focus, accessibility peers and command routing.
+
+The workspace owns the external-skin catalog and organization preferences.
+Package IDs and metadata identify scripts across file updates. Layout IDs
+include the registered macro path. The layout window edits a draft. The
+registry command persists it on Apply. Missing entries retain their saved
+positions and groups. Settings use the NativeAOT source-generated JSON context.
+
+Macro execution snapshots dialog colors into its invocation. The UI applies
+these resources to that dialog or to its export settings panel. The existing
+typed controls keep their focus, validation and results. See the
+[authoring guide](../automation-appearances.md).
+
 Status: implemented on `automation-4-layer`, with explicit compatibility gaps.
 The final submission requires green CI on its exact revision.
 Acceptance is meaningful old 3.2.2 macro/KFX work in the packaged NativeAOT app,

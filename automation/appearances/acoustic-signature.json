@@ -1,0 +1,26 @@
+{
+  "id": "yoake.acoustic-signature",
+  "name": "Acoustic Signature",
+  "target": { "name": "Karaoke Templater mod", "author": "Niels Martin Hansen, mods by logarithm", "macro": "Apply karaoke template (modded)" },
+  "style": {
+    "foreground": "#FAF4E7",
+    "background": { "type": "linear-gradient", "colors": ["#483F31", "#312C27", "#42484A"] },
+    "border": { "paint": { "type": "linear-gradient", "colors": ["#A88B60", "#6D5C42", "#C4CED0"] } },
+    "geometry": { "radius": 8 },
+    "padding": { "left": 39, "right": 101, "top": 3, "bottom": 3 },
+    "icon": {
+      "svg": "<svg viewBox='0 0 24 24'><circle cx='12' cy='12' r='10' fill='#3B342E' stroke='#A88B60'/><path d='M9 16V7L17 5V13M9 10L17 8' fill='none' stroke='#D7C5A6' stroke-width='1.4' stroke-linecap='round'/><ellipse cx='7.5' cy='16.5' rx='2.3' ry='1.6' fill='#D7C5A6'/><ellipse cx='15.5' cy='13.5' rx='2.3' ry='1.6' fill='#C4CED0'/></svg>"
+    },
+    "decoration": {
+      "width": 92,
+      "height": 22,
+      "svg": "<svg viewBox='0 0 92 22'><path d='M3 11H89' fill='none' stroke='#A88B60' stroke-opacity='.68'/><path d='M8 9V13M14 6V16M20 3V19M26 7V15M32 5V17M38 8V14M44 2V20M50 6V16M56 4V18M62 9V13M68 5V17M74 3V19M80 7V15M86 9V13' fill='none' stroke='#C4CED0' stroke-width='2' stroke-linecap='round'/></svg>"
+    },
+    "submenu": { "width": 32, "background": "#4A4944", "divider": "#809F9788", "arrow_color": "#D7CDB9" },
+    "hover": { "background": { "type": "linear-gradient", "colors": ["#554834", "#39332B", "#4C5455"] } },
+    "dialog": {
+      "background": "#302C28", "foreground": "#FAF4E7", "input": "#242222", "button": "#484037",
+      "border": "#A88B60", "focus": "#C4CED0", "hover": "#544A40", "disabled": "#3D3934", "accent": "#BAA884"
+    }
+  }
+}

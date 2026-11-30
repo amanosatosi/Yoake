@@ -8,6 +8,11 @@ public static class CommandIds
     public const string ViewVideo = "view/video";
     public const string ViewAudioVideo = "view/audio-video";
     public const string AutomationManager = "automation/manager";
+    public const string AutomationLayout = "automation/layout";
+    public const string AutomationCompatibility = "automation/compatibility";
+    public const string AutomationSkin = "automation/skin";
+    public const string AutomationAppearanceOptions = "automation/appearance-options";
+    public const string AutomationRescanSkins = "automation/rescan-skins";
     public const string AutomationLoad = "automation/load";
     public const string AutomationRemove = "automation/remove";
     public const string AutomationReload = "automation/reload";

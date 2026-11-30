@@ -331,6 +331,28 @@ jobs:
         run: python ci/create_myanmar_font_fixtures.py artifacts/editor-fixtures
       - name: Configure desktop for default workspace verification
         run: .\ci\set_ui_verification_display.ps1
+      - name: Verify packaged Automation appearances and capture visual states
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path artifacts/Yoake/Yoake.exe).Path
+          $output = New-Item -ItemType Directory -Force -Path artifacts/automation-appearance-verification
+          $report = Join-Path $output.FullName 'verification.txt'
+          $profile = Join-Path $output.FullName 'profile'
+          $env:YOAKE_AUTOMATION_DIAGNOSTICS = '1'
+          $arguments = '--verify-ui-automation-appearance "{0}" --profile-directory "{1}" --diagnostics-directory "{2}"' -f $report, $profile, $output.FullName
+          $process = Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Hidden -PassThru
+          if (-not $process.WaitForExit(60000)) { $process.Kill(); throw 'Packaged Automation appearance verification timed out.' }
+          if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
+          if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report) -or
+              (Get-Content -LiteralPath $report -Raw) -notmatch '(?m)^PASS:') {
+            throw "Packaged Automation appearance verification failed: $($process.ExitCode)"
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Yoake-Automation-appearance-verification
+          path: artifacts/automation-appearance-verification
+          if-no-files-found: warn
       - name: Verify real MainWindow startup with clean, legacy and damaged profiles
         shell: pwsh
         run: .\ci\smoke_windows.ps1 -Executable artifacts\Yoake\Yoake.exe -VerificationRoot artifacts\ui-startup-verification -MediaFixturesRoot artifacts\editor-fixtures

@@ -43,6 +43,7 @@ public sealed class AutomationExportWindow : Window
             var item = new StackPanel { Margin = new Thickness(2) }; item.Children.Add(check);
             ToolTip.SetTip(item, error ?? option.Binding.Filter.Description);
             var group = new StackPanel { Spacing = 3, IsVisible = check.IsChecked == true && panel is not null };
+            AutomationDialogStyling.Attach(group, option.Appearance, brush => group.Background = brush);
             group.Children.Add(new TextBlock { Text = option.Binding.Name, FontWeight = FontWeight.SemiBold });
             if (panel is not null) group.Children.Add(panel);
             settings.Children.Add(group);
