@@ -6,7 +6,7 @@ namespace Yoake.Core.Subtitles;
 // source offsets; only the TextBox, clipboard and native caret use display offsets.
 public sealed class AssEditorProjection
 {
-    private const string MotionPlaceholder="{motion tracking}";
+    internal const string MotionPlaceholder = "{motion tracking}";
     private readonly record struct MotionSpan(int SourceStart,int SourceEnd,int DisplayStart,int DisplayEnd);
     private readonly int[] _displayToSource, _sourceToDisplay;
     private readonly List<MotionSpan> _motion=[];
@@ -17,22 +17,10 @@ public sealed class AssEditorProjection
     public AssEditorProjection(string source,bool betterView=true,bool showMotionData=false,IReadOnlySet<int>? expandedMotionBlocks=null)
     {
         Source = source;
-        var breaks = new HashSet<int>();
-        foreach (var token in AssSyntax.Tokenize(source))
-        {
-            if(!betterView)break;
-            if (token.Kind != AssSyntaxKind.Escape) continue;
-            for (var i = token.Start; i < token.Start + token.Length;)
-            {
-                if (source[i + 1] == 'N') breaks.Add(i);
-                i += source[i + 1] == '|' && i + 2 < source.Length && source[i + 2] == '\\' ? 3 : 2;
-            }
-        }
+        var breaks = betterView ? HardBreakPositions(source).ToHashSet() : new HashSet<int>();
         var text = new StringBuilder(source.Length);
         var motionBlocks = betterView
-            ? AssTextOperations.Blocks(source).Where(block=>block.Closed &&
-                (source.AsSpan(block.Start,block.End-block.Start).StartsWith("{[yoake motion position]",StringComparison.Ordinal) ||
-                 source.AsSpan(block.Start,block.End-block.Start).StartsWith("{[toshiban motion track helper]",StringComparison.Ordinal)))
+            ? AssTextOperations.Blocks(source).Where(block => IsMotionBlock(source, block))
                 .ToDictionary(block=>block.Start,block=>block.End)
             : new Dictionary<int,int>();
         List<int> offsets = [0];
@@ -71,6 +59,26 @@ public sealed class AssEditorProjection
     }
     public int ToSource(int display) => _displayToSource[Math.Clamp(display, 0, Display.Length)];
     public int ToDisplay(int source) => _sourceToDisplay[Math.Clamp(source, 0, Source.Length)];
+
+    internal static bool IsMotionBlock(string source, AssOverrideBlock block) =>
+        block.Closed && (source.AsSpan(block.Start, block.End - block.Start).StartsWith("{[yoake motion position]", StringComparison.Ordinal) ||
+            source.AsSpan(block.Start, block.End - block.Start).StartsWith("{[toshiban motion track helper]", StringComparison.Ordinal));
+
+    internal static IEnumerable<int> HardBreakPositions(string source)
+    {
+        if (!source.Contains(@"\N", StringComparison.Ordinal)) yield break;
+        foreach (var token in AssSyntax.Tokenize(source))
+        {
+            if (token.Kind == AssSyntaxKind.Unknown && token.Length == 2 && source[token.Start + 1] == 'N')
+                yield return token.Start;
+            if (token.Kind != AssSyntaxKind.Escape) continue;
+            for (var i = token.Start; i < token.Start + token.Length;)
+            {
+                if (source[i + 1] == 'N') yield return i;
+                i += source[i + 1] == '|' && i + 2 < source.Length && source[i + 2] == '\\' ? 3 : 2;
+            }
+        }
+    }
 
     // Splice only the changed displayed range. Retained source, including
     // escaped literals and unknown extensions, is copied byte for byte.

@@ -57,6 +57,7 @@ public sealed class SettingsStore(string path)
         var theme = defaults.Theme; var schema = defaults.SchemaVersion;
         var viewMode = WorkspaceViewMode.Default;
         GridTagDisplayMode? tagDisplay=null;
+        var gridShowLineBreaks = false;
         SubtitleSearchPreferences? search=null;
         SubtitleSelectionOptions? selection=null;
         bool? videoAutoSeek=null;
@@ -91,6 +92,7 @@ public sealed class SettingsStore(string path)
                 case "recoveryDirectory":if(member.Value.ValueKind==JsonValueKind.String)recoveryDirectory=member.Value.GetString();break;
                 case "toolbarVisible":if(member.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)toolbar=member.Value.GetBoolean();break;
                 case "gridTagDisplay":if(TryReadInt(member.Value,out var tags))tagDisplay=(GridTagDisplayMode)tags;break;
+                case "gridShowLineBreaks":if(member.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)gridShowLineBreaks=member.Value.GetBoolean();break;
                 case "searchPreferences":try{search=JsonSerializer.Deserialize(member.Value,SettingsJsonContext.Default.SubtitleSearchPreferences);}catch(JsonException){}break;
                 case "selectionPreferences":try{selection=JsonSerializer.Deserialize(member.Value,SettingsJsonContext.Default.SubtitleSelectionOptions);}catch(JsonException){}break;
                 case "videoAutoSeek":if(member.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)videoAutoSeek=member.Value.GetBoolean();break;
@@ -151,7 +153,7 @@ public sealed class SettingsStore(string path)
         }
         return new AppSettings { PostprocessPreferences=postprocess,KaraokeAutoCut=karaokeAutoCut,VideoFastJumpStep=videoFastJumpStep,UiFontFamily=uiFontFamily,UiFontSize=uiFontSize,Theme = theme, ViewMode = viewMode, SchemaVersion = schema, MainSplitRatio = ratio, GridHeight = height,
             AutosaveEnabled=autosaveEnabled,AutosaveIntervalSeconds=autosaveInterval,RecoveryDirectory=recoveryDirectory,
-            HotkeyOverrides=hotkeys.ToArray(),AudioStopHotkeysMigrated=audioStopMigrated,GlobalTimingHotkeys=globalTiming,ToolbarVisible=toolbar,GridTagDisplay=tagDisplay,SearchPreferences=search,SelectionPreferences=selection,VideoAutoSeek=videoAutoSeek,VideoOverscan=videoOverscan,LastDummyVideo=lastDummy,ShiftPreferences=shift,ShiftHistory=shiftHistory.ToArray(),
+            HotkeyOverrides=hotkeys.ToArray(),AudioStopHotkeysMigrated=audioStopMigrated,GlobalTimingHotkeys=globalTiming,ToolbarVisible=toolbar,GridTagDisplay=tagDisplay,GridShowLineBreaks=gridShowLineBreaks,SearchPreferences=search,SelectionPreferences=selection,VideoAutoSeek=videoAutoSeek,VideoOverscan=videoOverscan,LastDummyVideo=lastDummy,ShiftPreferences=shift,ShiftHistory=shiftHistory.ToArray(),
             GridColumnWidths = widths!, RecentFiles = recent!, RecentKeyframes=recentKeyframes, RecentTimecodes=recentTimecodes, RecentVideo=recentVideo, RecentAudio=recentAudio, FutureSettings = future,ShowOriginal=showOriginal,BetterView=betterView,PasteOverFields=pasteOverFields,
             PlaybackVolume=volume,PlaybackMuted=muted,AudioDisplayHeight=audioHeight,AudioIntensity=intensity,AudioWindowSeconds=audioSpan,AudioVolumeLinked=linked,AudioSpectrum=audioSpectrum,AudioAutoScroll=audioAutoScroll,
             AudioAutoCommit=audioAutoCommit,AudioAutoNext=audioAutoNext,AudioDefaultDuration=audioDefaultDuration,AudioLeadIn=audioLeadIn,AudioLeadOut=audioLeadOut,

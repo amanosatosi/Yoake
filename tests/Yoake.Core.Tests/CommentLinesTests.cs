@@ -29,6 +29,27 @@ public sealed class CommentLinesTests
     }
 
     [Fact]
+    public void InvertUsesEachLinesStateAndRestoresOriginalPrefixesInOneUndo()
+    {
+        var source = "[Events]\r\nFormat: Start, End, Style, Name, Effect, Text\r\n" +
+            "  dialogue : 0:00:01.00,0:00:02.00,Default,,LOCK,日本語\r\n" +
+            " Comment: 0:00:02.00,0:00:03.00,Default,B,annotation,မြန်မာ\r\n";
+        var editor = new SubtitleEditor(AssDocument.Parse(source));
+        var lines = editor.Document.Events.ToArray();
+        editor.InvertCommentFlags([lines[1], lines[0], lines[0]]);
+        Assert.True(lines[0].IsComment);
+        Assert.False(lines[1].IsComment);
+        Assert.Equal("LOCK", lines[0].Effect);
+        Assert.Equal("မြန်မာ", lines[1].Text);
+        editor.Undo.Undo();
+        Assert.Equal(source, editor.Document.Serialize());
+        Assert.False(editor.Undo.CanUndo);
+        editor.Undo.Redo();
+        Assert.True(lines[0].IsComment);
+        Assert.False(lines[1].IsComment);
+    }
+
+    [Fact]
     public void DefaultAndCustomHotkeysUseExistingCommand()
     {
         var profile = new HotkeyProfile(AegisubHotkeyDefaults.ForYoake());

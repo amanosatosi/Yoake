@@ -14,6 +14,18 @@ public sealed class AssGridTextTests
         Assert.Equal("☀☀end",AssGridText.Project("{}{comment}end",GridTagDisplayMode.Simplified));
         Assert.Throws<ArgumentException>(()=>AssGridText.Project(source,(GridTagDisplayMode)77));
     }
+    [Fact]
+    public void OptionalGridLineBreaksAndNativeMotionProjectionKeepStructuralTagsIntact()
+    {
+        const string source = @"{\future(\N)}日本語{[toshiban motion track helper][toshiban native motion v2]\t(0,40,\pos(~+2,~+3))}\Nမြန်မာ";
+        Assert.Equal("{\\future(\n)}日本語{motion tracking}\nမြန်မာ",
+            AssGridText.Project(source, GridTagDisplayMode.Full, showLineBreaks: true, compactMotion: true));
+        Assert.Equal("☀日本語{motion tracking}\nမြန်မာ",
+            AssGridText.Project(source, GridTagDisplayMode.Simplified, showLineBreaks: true, compactMotion: true));
+        Assert.Equal("日本語\nမြန်မာ", AssGridText.Project(source, GridTagDisplayMode.Hidden, showLineBreaks: true));
+        Assert.Equal(@"a\\Nb", AssGridText.Project(@"a\\Nb", GridTagDisplayMode.Hidden, showLineBreaks: true));
+        Assert.Equal(source, AssGridText.Project(source, GridTagDisplayMode.Full));
+    }
     [Fact] public void ModePersistenceRecoversDamagedMemberWithoutLosingOtherPreferences()
     {
         var root=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString());Directory.CreateDirectory(root);
@@ -21,7 +33,9 @@ public sealed class AssGridTextTests
         {
             var store=new SettingsStore(Path.Combine(root,"settings.json"));
             Assert.Equal(GridTagDisplayMode.Simplified,new AppSettings().Normalize().GridTagDisplay);
-            store.Save(new AppSettings{GridTagDisplay=GridTagDisplayMode.Hidden});Assert.Equal(GridTagDisplayMode.Hidden,store.Load().GridTagDisplay);
+            store.Save(new AppSettings{GridTagDisplay=GridTagDisplayMode.Hidden,GridShowLineBreaks=true});
+            Assert.Equal(GridTagDisplayMode.Hidden,store.Load().GridTagDisplay);
+            Assert.True(store.Load().GridShowLineBreaks);
             foreach(var value in new[]{"99","null","\"bad\"","{}"})
             {
                 File.WriteAllText(store.Path,"{\"gridTagDisplay\":"+value+",\"toolbarVisible\":false,\"viewMode\":2}");

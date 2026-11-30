@@ -104,6 +104,44 @@ internal sealed class AuthoringInputVerification(MainWindow window,MainWindowVie
                 model.Actions["edit/better-view"].Execute(null);
                 Require(Text.Text==_stable&&Text.SourceText==_stable,"Disabling Better View must show raw ASS without mutation.");
                 model.Actions["edit/better-view"].Execute(null);model.Actions["edit/show-motion-data"].Execute(null);
+                model.CommitDraft();model.Actions["grid/display/line-breaks"].Execute(null);
+                return false;
+            case 9:
+                var grid=window.FindControl<ListBox>("SubtitleRows")!;
+                var cell=grid.GetVisualDescendants().OfType<SubtitleGridText>()
+                    .FirstOrDefault(row=>row.IsVisible&&ReferenceEquals(row.DataContext,model.SelectedEvent)&&row.Bounds.Height>0);
+                Require(cell is { MaxLines:0 }&&cell.Text=="日本語{motion tracking}\nမြန်မာ",
+                    "The realized grid cell must display native line breaks and collapsed motion data.");
+                model.Actions["grid/display/line-breaks"].Execute(null);
+                window.Activate();
+                Text.Focus();
+                Text.SetCurrentValue(AssTextBox.SourceTextProperty,@"{\future(1)\t(0,100,\an3)}日本語\Nမြန်မာ");
+                model.CommitDraft();
+                _stable=model.SelectedEvent!.Text;
+                Caret(Text.Text!.IndexOf("日本語",StringComparison.Ordinal),Text.Text.IndexOf("日本語",StringComparison.Ordinal)+3);
+                var chord=KeyModifiers.Control|KeyModifiers.Alt;
+                PressKey(Key.Up,chord);PressKey(Key.Left,chord);
+                Require(model.SelectedEvent.Text==_stable && window.FindControl<Avalonia.Controls.Primitives.Popup>("AlignmentShortcutPopup")!.IsOpen,
+                    "Arrow alignment must preview without modifying text before releasing the modifiers.");
+                ReleaseKey(Key.LeftAlt,KeyModifiers.Control);
+                Require(model.SelectedEvent.Text.Contains(@"\an7\future(1)\t(0,100,\an3)",StringComparison.Ordinal) &&
+                    Text.IsKeyboardFocusWithin && Text.SelectedText=="日本語","Modifier release must align top-left and retain the selected text.");
+                PressKey(Key.NumPad6,chord);Require(model.SelectedEvent.Text.StartsWith(@"{\an6",StringComparison.Ordinal),"Numpad alignment must route to the focused editor.");
+                PressKey(Key.Enter,chord);Require(model.SelectedEvent.Text.StartsWith(@"{\an5",StringComparison.Ordinal),"Ctrl+Alt+Enter must center the event.");
+                PressKey(Key.RightAlt,chord);PressKey(Key.D8,chord);ReleaseKey(Key.RightAlt,KeyModifiers.None);
+                Require(model.SelectedEvent.Text.StartsWith(@"{\an5",StringComparison.Ordinal),"AltGr must retain its text-entry role.");
+                model.HotkeyProfile.Set(Yoake.Core.Hotkeys.HotkeyContext.SubtitleEdit,"edit/bracket",["F9"]);
+                Caret(Text.Text!.Length,Text.Text.Length);PressKey(Key.F9);return false;
+            case 10:
+                _dialog=window.OwnedWindows.OfType<Window>().Single(w=>w.Name=="BracketPicker");
+                var choices=_dialog.FindControl<ListBox>("BracketPickerChoices")!;
+                choices.RaiseEvent(new KeyEventArgs { RoutedEvent=InputElement.KeyDownEvent, Source=choices, Key=Key.Left });
+                Require(choices.SelectedItem?.ToString()=="<T|>","Left must switch the keyboard picker to furigana delimiters.");
+                choices.RaiseEvent(new KeyEventArgs { RoutedEvent=InputElement.KeyDownEvent, Source=choices, Key=Key.Enter });return false;
+            case 11:
+                Require(model.SelectedEvent!.Text.EndsWith("<|>",StringComparison.Ordinal)&&Text.IsKeyboardFocusWithin&&
+                    Text.CaretIndex==Text.Text!.Length-1,"Furigana template insertion must restore focus at the reading delimiter.");
+                model.HotkeyProfile.ResetCommand(Yoake.Core.Hotkeys.HotkeyContext.SubtitleEdit,"edit/bracket");
                 Text.SetCurrentValue(AssTextBox.SourceTextProperty,_original);model.CommitDraft();return true;
             default:return true;
         }
@@ -116,5 +154,6 @@ internal sealed class AuthoringInputVerification(MainWindow window,MainWindowVie
         row!.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Source=row,Key=key});
     }
     private void PressKey(Key key,KeyModifiers modifiers=KeyModifiers.None)=>Text.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Source=Text,Key=key,KeyModifiers=modifiers});
+    private void ReleaseKey(Key key,KeyModifiers modifiers)=>Text.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyUpEvent,Source=Text,Key=key,KeyModifiers=modifiers});
     private static void Require(bool condition,string message){if(!condition)throw new InvalidOperationException(message);}
 }

@@ -38,8 +38,11 @@ public sealed partial class EditorWorkflowTests
         _model.Draft!.Actor="Bob";await Command("actor/fast/accept");
         Assert.Equal(new[]{"Bob","Alice"},_model.FastActorRecent);
         await Command("actor/fast/step",1);Assert.Equal("Alice",_model.Draft!.Actor);
+        var cleared = _model.SelectedEvent!;
         _model.Draft.Actor="";Assert.Equal(-1,_model.FastActorSelectedIndex);
         await Command("actor/fast/accept");Assert.Equal("",_model.SelectedEvent!.Actor);
+        Assert.Equal("",cleared.Actor);
+        Assert.Contains("Bob",_model.FastActorRecent);
         Assert.False(await _model.Registry.InvokeAsync("actor/fast/accept",new(Guid.NewGuid())));
     }
 

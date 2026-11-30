@@ -282,6 +282,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         RegisterUiFontCommands();
         RegisterEditorCommands();
         RegisterInlineInsertionCommands();
+        RegisterAlignmentCommands();
         RegisterFastActorCommands();
         RegisterAssistantCommands();
         RegisterKanjiTimingCommands();
@@ -573,6 +574,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             _selectedEvent=state?.Selected ?? _activeSubtitleDocument?.Events.FirstOrDefault(); SetSelectedEvents(_selectedEvent is null?Array.Empty<AssEvent>():new[]{_selectedEvent});
             NotifyFastActor();
             OnPropertyChanged(nameof(ShowMotionData));
+            OnPropertyChanged(nameof(GridCompactMotion));
             _activeSubtitleDocument?.UpdateCurrentEvent(_selectedEvent); ReloadDraft();
             if(state?.RetainedDraft is {} retained&&ReferenceEquals(retained.Line,_selectedEvent)){Draft=retained;PresentRecoveredDraft();}
             EnsureKaraokeSafe();NotifyKaraoke();

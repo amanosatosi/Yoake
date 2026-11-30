@@ -59,6 +59,7 @@ public sealed partial class MainWindowViewModel
             BetterView=Pick(baseline.BetterView, edited.BetterView, _settings.BetterView),
             ShowOriginal=Pick(baseline.ShowOriginal, edited.ShowOriginal, _settings.ShowOriginal),
             GridTagDisplay=Pick(baseline.GridTagDisplay, edited.GridTagDisplay, _settings.GridTagDisplay),
+            GridShowLineBreaks=Pick(baseline.GridShowLineBreaks, edited.GridShowLineBreaks, _settings.GridShowLineBreaks),
             AudioSpectrum=Pick(baseline.AudioSpectrum, edited.AudioSpectrum, _settings.AudioSpectrum),
             AudioSnap=Pick(baseline.AudioSnap,edited.AudioSnap,_settings.AudioSnap),
             AudioSnapDistance=Pick(baseline.AudioSnapDistance,edited.AudioSnapDistance,_settings.AudioSnapDistance),
@@ -128,7 +129,7 @@ public sealed partial class MainWindowViewModel
             ConfigureRecoveryTimer();
         }
         foreach (var name in new[] { nameof(UiFontFamily), nameof(UiFontSize), nameof(ToolbarVisible), nameof(ToolbarRowHeight),
-            nameof(BetterView), nameof(ShowOriginal), nameof(GridTagDisplay), nameof(IsAudioSpectrum), nameof(AudioDisplayModeIndex),
+            nameof(BetterView), nameof(ShowOriginal), nameof(GridTagDisplay), nameof(GridShowLineBreaks), nameof(GridCompactMotion), nameof(IsAudioSpectrum), nameof(AudioDisplayModeIndex),
             nameof(AudioAutoScroll), nameof(AudioAutoCommit), nameof(AudioAutoNext), nameof(AudioTimingDefaultDuration),
             nameof(AudioVolumeLinked),nameof(IsVolumeIndependent),nameof(PlaybackVolume),nameof(PlaybackMuted),nameof(KaraokeAutoCut),
             nameof(AudioSnap),nameof(AudioSnapDistance),nameof(AudioLabelFont),nameof(SpectrumQuality),nameof(SpectrumFrequency),nameof(SpectrumCacheMiB),nameof(VideoSliderKeyframes),nameof(VideoVisualAutohide),nameof(VideoScroll),nameof(VideoCtrlScroll),nameof(VideoShiftScroll),

@@ -137,9 +137,21 @@ public sealed partial class SubtitleEditor(AssDocument document)
     {
         var lines = Ordered(selection); if (lines.Length == 0) return;
         var comment = !lines.All(line => line.IsComment);
+        SetCommentFlags(lines.Where(line => line.IsComment != comment), _ => comment, "Comment / Uncomment Lines");
+    }
+    public void InvertCommentFlags(IEnumerable<AssEvent> selection) =>
+        SetCommentFlags(Ordered(selection), line => !line.IsComment, "Invert Comment Flags");
+
+    private void SetCommentFlags(IEnumerable<AssEvent> lines, Func<AssEvent, bool> desiredState, string name)
+    {
         using var update = Document.BeginUpdate();
-        using var transaction = Undo.BeginTransaction("Comment / Uncomment Lines");
-        foreach (var line in lines.Where(line => line.IsComment != comment)) { var prefix=line.Prefix; Undo.Execute(new DelegateUndoOperation("Comment / Uncomment Lines", () => line.RestorePrefix(prefix), () => line.SetKind(comment))); }
+        using var transaction = Undo.BeginTransaction(name);
+        foreach (var line in lines)
+        {
+            var prefix = line.Prefix;
+            var comment = desiredState(line);
+            Undo.Execute(new DelegateUndoOperation(name, () => line.RestorePrefix(prefix), () => line.SetKind(comment)));
+        }
         transaction.Commit();
     }
     public void Move(IEnumerable<AssEvent> selection, int direction)

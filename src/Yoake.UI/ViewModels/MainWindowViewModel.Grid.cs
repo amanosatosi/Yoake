@@ -11,16 +11,28 @@ public sealed partial class MainWindowViewModel
     public event Action<int>? MotionBlockToggleRequested;
     public bool HasEditOperation=>_activeId is {} id&&_documents.TryGetValue(id,out var state)&&state.Editing is not null;
     public GridTagDisplayMode GridTagDisplay=>_settings.GridTagDisplay??GridTagDisplayMode.Simplified;
+    public bool GridShowLineBreaks => _settings.GridShowLineBreaks;
+    public bool GridCompactMotion => BetterView && !ShowMotionData;
     public bool BetterView=>_settings.BetterView??true;
     public bool ShowMotionData=>_activeId is {} id&&_documents.TryGetValue(id,out var state)&&state.ShowMotionData;
     private void RegisterGridCommands()
     {
         bool Applies(CommandContext context)=>context.DocumentId is null||context.DocumentId==_activeId;
         _registry.Register(new(new("edit/better-view","Better View","Show line breaks and compact motion data in the edit box","Edit"),
-            (_,_)=>{_settings=_settings with{BetterView=!BetterView};OnPropertyChanged(nameof(BetterView));_settingsStore.Save(_settings);_registry.NotifyStateChanged();return ValueTask.CompletedTask;},isChecked:_=>BetterView));
+            (_,_)=>{_settings=_settings with{BetterView=!BetterView};OnPropertyChanged(nameof(BetterView));OnPropertyChanged(nameof(GridCompactMotion));_settingsStore.Save(_settings);_registry.NotifyStateChanged();return ValueTask.CompletedTask;},isChecked:_=>BetterView));
         Actions["edit/better-view"]=new RegistryCommand(_registry,"edit/better-view",CurrentContext,hotkeys:()=>HotkeyProfile);
         _registry.Register(new(new("edit/show-motion-data","Show motion data","Show the full motion tracking tags in the edit box","Edit"),
-            (_,_)=>{if(_activeId is {} id&&_documents.TryGetValue(id,out var state)){state.ShowMotionData=!state.ShowMotionData;OnPropertyChanged(nameof(ShowMotionData));_registry.NotifyStateChanged();}return ValueTask.CompletedTask;},context=>Applies(context)&&BetterView&&_activeId is not null,isChecked:_=>ShowMotionData));
+            (_,_)=>{if(_activeId is {} id&&_documents.TryGetValue(id,out var state)){state.ShowMotionData=!state.ShowMotionData;OnPropertyChanged(nameof(ShowMotionData));OnPropertyChanged(nameof(GridCompactMotion));_registry.NotifyStateChanged();}return ValueTask.CompletedTask;},context=>Applies(context)&&BetterView&&_activeId is not null,isChecked:_=>ShowMotionData));
+        const string lineBreaks = "grid/display/line-breaks";
+        _registry.Register(new(new(lineBreaks, "Show Grid Line Breaks", "Display ASS hard breaks in subtitle grid cells", "Grid"),
+            (_, _) =>
+            {
+                _settings = _settings with { GridShowLineBreaks = !GridShowLineBreaks };
+                _settingsStore.Save(_settings);
+                OnPropertyChanged(nameof(GridShowLineBreaks));
+                return ValueTask.CompletedTask;
+            }, isChecked: _ => GridShowLineBreaks));
+        Actions[lineBreaks] = new RegistryCommand(_registry, lineBreaks, CurrentContext, hotkeys: () => HotkeyProfile);
         Actions["edit/show-motion-data"]=new RegistryCommand(_registry,"edit/show-motion-data",CurrentContext,hotkeys:()=>HotkeyProfile);
         bool CurrentMotionBlock(MotionBlockRequest request) => Draft?.Text is { } text && request.Start>=0 &&
             request.Start<=text.Length-request.Source.Length && text.AsSpan(request.Start,request.Source.Length).SequenceEqual(request.Source.AsSpan());

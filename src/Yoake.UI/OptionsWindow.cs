@@ -70,6 +70,8 @@ public sealed partial class OptionsWindow : Window
         Toggle("Editor", "Better View", "Show hard line breaks and compact motion data in the subtitle editor.", "BetterView", s=>s.BetterView==true,(s,v)=>s with { BetterView=v }, defaults);
         Toggle("Editor", "Show Original", "Display the original line text beside translation controls.", "ShowOriginal", s=>s.ShowOriginal,(s,v)=>s with { ShowOriginal=v }, defaults);
         ChoiceSetting("Subtitle grid", "Override tag display", "Show full tags, simplified tags or hide tags in the grid. Source is preserved.", "GridTagDisplay", Enum.GetValues<GridTagDisplayMode>(),s=>s.GridTagDisplay!.Value,(s,v)=>s with { GridTagDisplay=v }, defaults);
+        Toggle("Subtitle grid", "Show line breaks", "Display ASS hard breaks as new rows of text within a subtitle cell.", "GridShowLineBreaks",
+            s => s.GridShowLineBreaks, (s, v) => s with { GridShowLineBreaks = v }, defaults);
         Toggle("Audio", "Default mouse wheel to zoom", "Zoom with the wheel; Control reverses the wheel action.", "AudioWheelZoom", s=>s.AudioWheelZoom??false,(s,v)=>s with { AudioWheelZoom=v }, defaults);
         Toggle("Audio", "Lock scroll on cursor", "Follow the playback cursor near the display edges.", "AudioLockScroll", s=>s.AudioLockScroll??false,(s,v)=>s with { AudioLockScroll=v }, defaults);
         Toggle("Audio", "Auto-focus on mouse over", "Give audio keyboard focus when the pointer enters.", "AudioAutoFocus", s=>s.AudioAutoFocus??false,(s,v)=>s with { AudioAutoFocus=v }, defaults);

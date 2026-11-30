@@ -8,26 +8,46 @@ public static class AssGridText
 {
     // A projection only. The exact event text, escapes, drawing and Mangetsu
     // syntax remain untouched. Incomplete blocks remain visible for repair.
-    public static string Project(string source,GridTagDisplayMode mode)
+    public static string Project(string source, GridTagDisplayMode mode, bool showLineBreaks = false, bool compactMotion = false)
     {
         ArgumentNullException.ThrowIfNull(source);
         if(!Enum.IsDefined(mode))throw new ArgumentException("Unknown tag display mode.",nameof(mode));
-        if(mode==GridTagDisplayMode.Full)return source;
-        StringBuilder? result=null;var previous=0;var opening=-1;
-        foreach(var token in AssSyntax.Tokenize(source))
+        StringBuilder? result = null;
+        var previous = 0;
+        using var breaks = showLineBreaks ? AssEditorProjection.HardBreakPositions(source).GetEnumerator() : null;
+        var hasBreak = breaks?.MoveNext() == true;
+        void Append(int end)
         {
-            if(token.Kind!=AssSyntaxKind.Brace)continue;
-            // The syntax cache coalesces adjacent braces into one token.
-            for(var index=token.Start;index<token.Start+token.Length;index++)
+            while (hasBreak && breaks!.Current < end)
             {
-                if(source[index]=='{'){opening=index;continue;}
-                if(opening<0)continue;
-                result??=new StringBuilder(source.Length);
-                result.Append(source,previous,opening-previous);
-                if(mode==GridTagDisplayMode.Simplified)result.Append('☀');
-                previous=index+1;opening=-1;
+                var offset = breaks.Current;
+                hasBreak = breaks.MoveNext();
+                if (offset < previous) continue;
+                result ??= new StringBuilder(source.Length);
+                result.Append(source, previous, offset - previous).Append('\n');
+                previous = offset + 2;
+            }
+            if (result is not null)
+            {
+                result.Append(source, previous, end - previous);
+                previous = end;
             }
         }
-        return result is null?source:result.Append(source,previous,source.Length-previous).ToString();
+        if (mode != GridTagDisplayMode.Full || compactMotion && source.Contains("{[", StringComparison.Ordinal))
+        {
+            foreach (var block in AssTextOperations.Blocks(source))
+            {
+                if (!block.Closed) break;
+                var motion = compactMotion && mode != GridTagDisplayMode.Hidden && AssEditorProjection.IsMotionBlock(source, block);
+                if (mode == GridTagDisplayMode.Full && !motion) continue;
+                result ??= new StringBuilder(source.Length);
+                Append(block.Start);
+                if (motion) result.Append(AssEditorProjection.MotionPlaceholder);
+                else if (mode == GridTagDisplayMode.Simplified) result.Append('☀');
+                previous = block.End;
+            }
+        }
+        Append(source.Length);
+        return result?.ToString() ?? source;
     }
 }

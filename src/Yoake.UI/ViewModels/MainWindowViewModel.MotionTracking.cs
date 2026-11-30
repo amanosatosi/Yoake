@@ -28,8 +28,8 @@ public sealed partial class MainWindowViewModel
         }
         Register("video/motion-track", "Track motion…", async (_, token) =>
         {
-            if (!CommitDraft() || Dialogs is null || _media is null || SelectedEvent is not {} line) return;
-            var targets = SelectedEvents.Where(item => !item.IsComment).ToArray();
+            if (!CommitDraft() || Dialogs is null || _media is null || SelectedEvent is not { IsVisualLocked: false } line) return;
+            var targets = SelectedEvents.Where(item => !item.IsComment && !item.IsVisualLocked).ToArray();
             if (!targets.Contains(line)) targets = [line];
             if (targets.Any(item => item.StartMilliseconds is not {} start || item.EndMilliseconds is not {} end || end <= start))
                 throw new InvalidOperationException("Every selected dialogue needs a valid start and end time before tracking.");
@@ -54,7 +54,7 @@ public sealed partial class MainWindowViewModel
                 try { await session.CloseAsync(); }
                 finally { MotionTracking = null; _motionOwner = null; _motionLine = null; _motionTargets = []; _motionProvider = null; _motionFrameTimes = null; _registry.NotifyStateChanged(); }
             }
-        }, () => MotionTracking is null && Dialogs is not null && !HasGesture && !IsKaraokeMode && _media?.VideoProvider is { HasVideo: true } && FrameTimes.Count > 1 && SelectedEvent is { IsComment: false, StartMilliseconds: {} start, EndMilliseconds: {} end } && end > start);
+        }, () => MotionTracking is null && Dialogs is not null && !HasGesture && !IsKaraokeMode && _media?.VideoProvider is { HasVideo: true } && FrameTimes.Count > 1 && SelectedEvent is { IsComment: false, IsVisualLocked: false, StartMilliseconds: {} start, EndMilliseconds: {} end } && end > start);
         bool Idle() => MotionOwnerCurrent && MotionTracking is { Busy: false };
         Register("motion-track/frame", "Inspect tracking frame", async (invocation, _) => { if (invocation.Parameter is int frame) await MotionTracking!.NavigateAsync(frame); }, Idle);
         Register("motion-track/pattern", "Adjust tracking pattern and search area", (invocation, _) =>
@@ -101,7 +101,7 @@ public sealed partial class MainWindowViewModel
                         applyClip: clip, applyX: options.X, applyY: options.Y, optimize: options.Optimize))).ToArray(), cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
                 if (!MotionOwnerCurrent || !ReferenceEquals(ActiveEditor, editor) || editor.Document.Revision != _motionRevision || Draft?.IsChanged == true ||
-                    !SelectedEvents.Where(item => !item.IsComment).SequenceEqual(targets.Select(item => item.Line)))
+                    !SelectedEvents.Where(item => !item.IsComment && !item.IsVisualLocked).SequenceEqual(targets.Select(item => item.Line)))
                     throw new InvalidOperationException("The subtitle document or video changed while preparing motion. Reopen motion tracking before applying.");
                 editor.ApplyMotionPlans(plans, cancellation.Token);
                 ReloadDraft(); MotionApplied?.Invoke(this, EventArgs.Empty);

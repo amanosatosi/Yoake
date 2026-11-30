@@ -46,6 +46,7 @@ public sealed record AppSettings
     public bool GlobalTimingHotkeys { get; init; }
     public bool? ToolbarVisible { get; init; }
     public GridTagDisplayMode? GridTagDisplay { get; init; }
+    public bool GridShowLineBreaks { get; init; }
     public SubtitleSearchPreferences? SearchPreferences {get;init;}
     public SubtitleSelectionOptions? SelectionPreferences {get;init;}
     public bool? VideoAutoSeek {get;init;}

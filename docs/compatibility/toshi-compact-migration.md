@@ -37,4 +37,12 @@ The reference's `LICENCE` supplies the three-clause BSD terms for files without 
 
 The initial audit introduced this ledger. The baseline passed [GitHub Actions run 46494409936](https://github.com/amanosatosi/Yoake/actions/runs/46494409936). That run verifies the pre-migration state. Add each migration checkpoint, its implementation paths, test evidence and unresolved behavior below as work lands.
 
+### Daily editing
+
+- `AssAlignmentEditing` and the main editor use configurable event-alignment commands. Ctrl+Alt+arrow previews a direction and commits on modifier release. Number keys, keypad keys and Ctrl+Alt+Enter apply a specific alignment immediately. Three or opposite directions choose the center. The Mangetsu Text Alignment command edits `\ta` in the logical line at the selection start and can restore inheritance. Event alignment preserves selected text and transform payloads.
+- `edit/bracket` is an opt-in shortcut with native keyboard navigation between Japanese brackets and two furigana delimiter templates. The existing button and reading dialog keep their workflows.
+- The visual overlay, gesture update commands and motion publication filter or reject trimmed, case-sensitive `LOCK` effects. Ordinary text and timing still use the normal editor. Invert Comment Flags is a separate command from Comment / Uncomment Lines and applies each row's own state inside one undo operation.
+- Better View projects a recognized `\N` inside overrides while preserving escaped and longer unknown tokens. Settings and View expose optional multiline subtitle grid cells. The grid projects native motion helpers through existing virtualized row controls.
+- Core cases cover selection, unmapped tags, transforms, furigana templates, configurable shortcuts, Unicode, grid projection, and lossless undo. UI tests exercise mixed selections and visual LOCK with ordinary editing, and keep explicit blank actor input covered. Packaged input acceptance exercises alignment, AltGr, the keyboard picker and grid realization. CI evidence is recorded after the migration branch run.
+
 OCR, region detection, PaddleOCR, 39/Miku K-Timing, application-specific packaging and unrelated dependency upgrades are outside this migration.

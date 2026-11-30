@@ -1,10 +1,23 @@
 using Avalonia.Controls;
+using Avalonia.Threading;
+using Yoake.UI.Controls;
 using Yoake.UI.ViewModels;
 
 namespace Yoake.UI;
 
 public partial class MainWindow
 {
+    private string? _lastJapaneseBracket;
+    public async Task<string?> ChooseBracketPairAsync(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var dialog = new BracketPickerWindow(_lastJapaneseBracket);
+        using var registration = token.Register(() => Dispatcher.UIThread.Post(() => { if (dialog.IsVisible) dialog.Close(null); }));
+        var choice = await dialog.ShowDialog<string?>(this);
+        if (choice is not null and not ("ruby-reading" or "ruby-base")) _lastJapaneseBracket = choice;
+        return choice;
+    }
+
     private void RefreshJapaneseBrackets()
     {
         var flyout=new Avalonia.Controls.MenuFlyout();

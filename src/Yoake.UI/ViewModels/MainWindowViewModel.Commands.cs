@@ -62,12 +62,12 @@ public sealed partial class MainWindowViewModel
     }
     private void UpdatePositionGestureCore(double x,double y)
     {
-        if (_gesture is null || _gestureEditor is null || _gestureLine is null) return;
+        if (_gesture is null || _gestureEditor is null || _gestureLine is null || _gestureLine.IsVisualLocked) return;
         _gestureEditor.SetField(_gestureLine,"Text",AssVisualTags.SetPosition(_gestureText,new(x,y)),"Position subtitle");GestureChanged();
     }
     private void UpdateClipGestureCore(int pointIndex,AssPoint point,AssPoint anchor)
     {
-        if (_gesture is null || _gestureEditor is null || _gestureLine is null) return;
+        if (_gesture is null || _gestureEditor is null || _gestureLine is null || _gestureLine.IsVisualLocked) return;
         var text=pointIndex==-2 ? AssVisualTags.TranslateClip(_gestureText,new(point.X-anchor.X,point.Y-anchor.Y)) : pointIndex>=0 ? AssVisualTags.MoveClipPoint(_gestureText,pointIndex,point) : AssVisualTags.SetRectangle(_gestureText,InverseClip,anchor,point);
         _gestureEditor.SetField(_gestureLine,"Text",text,"Edit subtitle clip");GestureChanged();
     }
@@ -176,6 +176,12 @@ public sealed partial class MainWindowViewModel
         S(CommandIds.GridDuplicate,"Duplicate",()=>RunEdit(e=>{var copies=e.Duplicate(Selection()); SelectCopies(copies);}),HasLine);
         S(CommandIds.GridDelete,"Delete selected",()=>RunEdit(e=>{var index=SelectedEvent is null?0:Events.ToList().IndexOf(SelectedEvent); e.Delete(Selection());Select(Events.ElementAtOrDefault(Math.Min(index,Events.Count-1)));}),HasLine);
         S(CommandIds.GridToggleComment,"Comment / Uncomment Lines",()=>RunEdit(e=>e.ToggleComment(Selection())),HasLine);
+        R(CommandIds.GridInvertComment, "Invert Comment Flags", invocation =>
+        {
+            if (invocation.Context.DocumentId is null || invocation.Context.DocumentId == _activeId)
+                RunEdit(editor => editor.InvertCommentFlags(Selection()));
+            return ValueTask.CompletedTask;
+        }, HasLine);
         S(CommandIds.GridSplit,"Split at cursor",()=>RunEdit(e=>Select(e.Split(SelectedEvent!,TextCursor))),HasLine);
         S(CommandIds.GridJoin,"Join selected lines",()=>RunEdit(e=>e.Join(Selection())),HasLine);
         S(CommandIds.GridMoveUp,"Move up",()=>RunEdit(e=>e.Move(Selection(),-1)),HasLine);

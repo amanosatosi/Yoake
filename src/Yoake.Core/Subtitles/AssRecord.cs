@@ -50,6 +50,7 @@ public sealed class AssEvent : AssRecord
     public string MarginR { get => Get("MarginR"); set => Set("MarginR", value); }
     public string MarginV { get => Get("MarginV"); set => Set("MarginV", value); }
     public string Effect { get => Get("Effect"); set => Set("Effect", value); }
+    public bool IsVisualLocked => Effect.AsSpan().Trim().SequenceEqual("LOCK");
     public string Text { get => Get("Text"); set => Set("Text", value); }
     private AssEvent? _display;
     public string DisplayText=>(_display??this).Text.Replace("\r", " ").Replace("\n", " ");

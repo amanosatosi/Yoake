@@ -7,7 +7,8 @@ public sealed class AssEditorProjectionTests
     [Theory]
     [InlineData(@"Hello\NWorld", "Hello\nWorld")]
     [InlineData(@"a\\Nb", @"a\\Nb")]
-    [InlineData(@"{\future(\N)}a\Nb", "{\\future(\\N)}a\nb")]
+    [InlineData(@"{\future(\N)}a\Nb", "{\\future(\n)}a\nb")]
+    [InlineData(@"{\future(\Next)\N\bord2}日本語\Nမြန်မာ", "{\\future(\\Next)\n\\bord2}日本語\nမြန်မာ")]
     [InlineData(@"a\n\h\N日本語 é", "a\\n\\h\n日本語 é")]
     [InlineData(@"{\furi0}a\\Nb", "{\\furi0}a\\\nb")]
     public void ProjectionRoundTripsWithoutChangingOtherSyntax(string source, string display)

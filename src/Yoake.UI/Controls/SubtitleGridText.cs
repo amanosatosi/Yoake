@@ -14,9 +14,24 @@ public sealed class SubtitleGridText : TextBlock
     public static void SetTagDisplayMode(AvaloniaObject control,GridTagDisplayMode value)=>control.SetValue(TagDisplayModeProperty,value);
     public string? SourceText {get=>GetValue(SourceTextProperty);set=>SetValue(SourceTextProperty,value);}
     public GridTagDisplayMode TagDisplayMode {get=>GetValue(TagDisplayModeProperty);set=>SetValue(TagDisplayModeProperty,value);}
+    public static readonly AttachedProperty<bool> ShowLineBreaksProperty =
+        AvaloniaProperty.RegisterAttached<SubtitleGridText, Control, bool>(nameof(ShowLineBreaks), inherits: true);
+    public static bool GetShowLineBreaks(AvaloniaObject control) => control.GetValue(ShowLineBreaksProperty);
+    public static void SetShowLineBreaks(AvaloniaObject control, bool value) => control.SetValue(ShowLineBreaksProperty, value);
+    public bool ShowLineBreaks => GetValue(ShowLineBreaksProperty);
+    public static readonly AttachedProperty<bool> CompactMotionProperty =
+        AvaloniaProperty.RegisterAttached<SubtitleGridText, Control, bool>(nameof(CompactMotion), inherits: true);
+    public static bool GetCompactMotion(AvaloniaObject control) => control.GetValue(CompactMotionProperty);
+    public static void SetCompactMotion(AvaloniaObject control, bool value) => control.SetValue(CompactMotionProperty, value);
+    public bool CompactMotion => GetValue(CompactMotionProperty);
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if(change.Property==SourceTextProperty||change.Property==TagDisplayModeProperty)Text=AssGridText.Project(SourceText??"",TagDisplayMode);
+        if (change.Property == ShowLineBreaksProperty) MaxLines = ShowLineBreaks ? 0 : 1;
+        if (change.Property == SourceTextProperty || change.Property == TagDisplayModeProperty ||
+            change.Property == ShowLineBreaksProperty || change.Property == CompactMotionProperty)
+            Text = AssGridText.Project(SourceText ?? "", TagDisplayMode, ShowLineBreaks, CompactMotion);
     }
+
+    public SubtitleGridText() => MaxLines = ShowLineBreaks ? 0 : 1;
 }

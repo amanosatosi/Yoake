@@ -127,7 +127,9 @@ public sealed partial class MainWindowViewModel
             return(line.StartMilliseconds??0,line.EndMilliseconds??0);
         }
         var visible=(includeUnselected?Events:Selection()).Select(line=>(Line:line,Timing:Range(line)))
-            .Where(entry=>!entry.Line.IsComment&&time>=entry.Timing.Start&&time<entry.Timing.End).ToArray();
+            .Where(entry=>!entry.Line.IsComment&&!entry.Line.IsVisualLocked&&
+                (!ReferenceEquals(entry.Line,SelectedEvent)||Draft?.Effect.Trim()!="LOCK")&&
+                time>=entry.Timing.Start&&time<entry.Timing.End).ToArray();
         var primary=visible.FirstOrDefault(entry=>ReferenceEquals(entry.Line,SelectedEvent)).Line??visible.FirstOrDefault().Line;
         return visible.Select(entry=>
         {
@@ -142,6 +144,7 @@ public sealed partial class MainWindowViewModel
     }
     public bool SelectVisualLine(AssEvent line)
     {
+        if (line.IsVisualLocked) return false;
         var suppress=_suppressSelectionSeek;_suppressSelectionSeek=true;
         try { SelectedEvent=line; return ReferenceEquals(SelectedEvent,line); }
         finally { _suppressSelectionSeek=suppress; }
@@ -153,7 +156,7 @@ public sealed partial class MainWindowViewModel
         if(_gesture is null||_gestureEditor is null)return;
         // Compute the complete batch before mutating. Any parse failure rolls
         // back the transaction, including edits to earlier selected lines.
-        var changes=_visualBaseline.Select(line=>(line.Line,Text:edit(line)))
+        var changes=_visualBaseline.Where(line=>!line.Line.IsVisualLocked).Select(line=>(line.Line,Text:edit(line)))
             .Where(change=>change.Line.Text!=change.Text).ToArray();
         if(changes.Length==0)return;
         foreach(var change in changes)_gestureEditor.SetField(change.Line,"Text",change.Text,"Visual typesetting");

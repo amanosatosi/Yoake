@@ -53,6 +53,8 @@ public partial class MainWindow : Window, IEditorDialogs
         DataContextChanged+=(_,_)=>AttachModel();
         AddHandler(KeyDownEvent,HandleKey,RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent,HandleFastActorKeyUp,RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent,HandleAlignmentKeyUp,RoutingStrategies.Tunnel);
+        AddHandler(PointerPressedEvent,(_,_)=>CancelAlignmentPicker(),RoutingStrategies.Tunnel);
         RegisterFileDropHost(this);
         Opened+=(_,_)=>{UpdateChrome();UpdateEmbeddedVideoHost();};
         Loaded+=(_,_)=>SyncSelection();
@@ -102,7 +104,7 @@ public partial class MainWindow : Window, IEditorDialogs
         SubtitleText.PropertyChanged+=(_,e)=>{if(_model is not null&&!SubtitleText.IsProjecting&&(e.Property==TextBox.CaretIndexProperty||e.Property==TextBox.SelectionStartProperty||e.Property==TextBox.SelectionEndProperty)){_textSelectionGeneration++;_model.TextCursor=SubtitleText.SourceIndex(SubtitleText.CaretIndex);_model.TextSelectionStart=SubtitleText.SourceIndex(SubtitleText.SelectionStart);_model.TextSelectionEnd=SubtitleText.SourceIndex(SubtitleText.SelectionEnd);}};
         Closing+=HandleClosing;
         Deactivated+=VideoHostDeactivated;
-        Deactivated+=(_,_)=>ClearFastActorModifier();
+        Deactivated+=(_,_)=>{ClearFastActorModifier();CancelAlignmentPicker();_alignmentRightAlt=false;};
         Closed+=(_,_)=>{MoveVideoHost(false);AudioDisplay.Model=null;_model?.Dispose();};
     }
     // Avalonia's DragEnter, DragOver and Drop events are Bubble-only.
@@ -416,6 +418,7 @@ public partial class MainWindow : Window, IEditorDialogs
     }
     private void ModelChanged(object? sender,PropertyChangedEventArgs e)
     {
+        if(e.PropertyName is nameof(MainWindowViewModel.SelectedEvent) or nameof(MainWindowViewModel.ActiveDocumentId))CancelAlignmentPicker();
         if(e.PropertyName==nameof(MainWindowViewModel.Events)){RevealActiveDocumentTab();QueueGridColumnLayout();}
         if(e.PropertyName is nameof(MainWindowViewModel.UiFontFamily) or nameof(MainWindowViewModel.UiFontSize))QueueGridColumnLayout();
         if(e.PropertyName==nameof(MainWindowViewModel.FastActorEnabled))Dispatcher.UIThread.Post(UpdateFastActorPopup);
@@ -564,6 +567,8 @@ public partial class MainWindow : Window, IEditorDialogs
     {
         TrackFastActorModifier(e);
         if(_model is null||e.Handled)return;
+        if(e.Key==Key.RightAlt)_alignmentRightAlt=true;
+        if(e.Key==Key.Escape&&AlignmentShortcutPopup.IsOpen){CancelAlignmentPicker();e.Handled=true;return;}
         var control=e.Source as Control;var context=HotkeyContext.Default;
         var ancestors=control is null?Array.Empty<Control>():control.GetVisualAncestors().OfType<Control>().Prepend(control).ToArray();
         if(e.Key is Key.Enter or Key.Escape && ancestors.Any(input=>input is VideoZoomControl))return;
@@ -613,15 +618,20 @@ public partial class MainWindow : Window, IEditorDialogs
         // Enter in metadata commits, without advancing while a dropdown is open.
         var gesture=new HotkeyGesture(Yoake.UI.Commands.EditorKeyNames.FromEvent(e),modifiers);
         var binding=_model.Hotkeys.Resolve(gesture,[HotkeyContext.Default,context],_model.GlobalTimingHotkeys);
-        if(binding is not null&&!HotkeyInputPolicy.MayRoute(binding,gesture,ancestors.Any(input=>input is TextBox or AutoCompleteBox)))return;
+        var alignmentArrow=binding?.CommandId.StartsWith("subtitle/alignment/picker/",StringComparison.Ordinal)==true;
+        var alignmentShortcut=alignmentArrow||binding?.CommandId.StartsWith("subtitle/set_alignment/an",StringComparison.Ordinal)==true;
+        if(alignmentShortcut&&_alignmentRightAlt)return;
+        if(binding is not null&&!(alignmentShortcut&&SubtitleText.IsKeyboardFocusWithin)&&
+            !HotkeyInputPolicy.MayRoute(binding,gesture,ancestors.Any(input=>input is TextBox or AutoCompleteBox)))return;
         var commandId=e.Key==Key.Escape&&_model.HasGesture?CommandIds.EditCancel:binding?.CommandId;
         if(commandId is null)return;
         if(commandId==CommandIds.TextHardNewline&&!SubtitleText.IsKeyboardFocusWithin)return;
         if(commandId==CommandIds.EditCommitNext && context==HotkeyContext.SubtitleEdit && !SubtitleText.IsKeyboardFocusWithin)commandId=CommandIds.EditCommit;
         _model.TextCursor=SubtitleText.SourceIndex(SubtitleText.CaretIndex);
         _model.TextSelectionStart=SubtitleText.SourceIndex(SubtitleText.SelectionStart);_model.TextSelectionEnd=SubtitleText.SourceIndex(SubtitleText.SelectionEnd);
+        if(!alignmentArrow)CancelAlignmentPicker();
         e.Handled=true;
-        await _model.Registry.InvokeAsync(commandId,new(_model.ActiveDocumentId,FocusContext:context.ToString()));
+        await _model.Registry.InvokeAsync(commandId,new(_model.ActiveDocumentId,FocusContext:context.ToString()),alignmentArrow?modifiers:null);
     }
     private void ClearFastActorModifier(){_fastActorModifier=Key.None;_fastActorModifierDocument=null;_fastActorModifierLine=null;}
     private bool ActorHasPreedit()=>LineActor.GetVisualDescendants().OfType<TextPresenter>().Any(p=>!string.IsNullOrEmpty(p.PreeditText));

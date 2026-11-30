@@ -9,6 +9,54 @@ namespace Yoake.UI.Tests;
 
 public sealed partial class EditorWorkflowTests
 {
+    [Fact]
+    public async Task VisualLockFiltersSelectedAndUnselectedTargetsButAllowsTextAndTiming()
+    {
+        var rows = await TimingRows();
+        var editor = _model.ActiveEditor!;
+        editor.ToggleComment([rows[1]]);
+        editor.SetTiming(rows[1], 300, 1400);
+        editor.SetField(rows[1], "Effect", " LOCK ", "Fixture");
+        _model.SelectedEvent = rows[0];
+        _model.SetSelectedEvents(rows);
+        _model.CurrentTimeSeconds = .5;
+        Assert.Same(rows[0], Assert.Single(_model.VisibleVisualLines(true)).Line);
+        Assert.False(_model.SelectVisualLine(rows[1]));
+        Assert.True(_model.BeginGesture("Visual lock test"));
+        _model.UpdateVisualGesture(target => AssVisualTags.SetPosition(target.Text, new(20, 30)));
+        _model.EndGesture();
+        Assert.Equal(new AssPoint(20, 30), AssVisualTags.Position(rows[0].Text));
+        Assert.Null(AssVisualTags.Position(rows[1].Text));
+        _model.SelectedEvent = rows[1];
+        Assert.True(_model.BeginGesture("Ordinary timing edit"));
+        _model.UpdatePositionGesture(20, 30);
+        _model.UpdateClipGesture(-1, new(10, 10), new(0, 0));
+        _model.UpdateTimingGesture(2, .1);
+        _model.EndGesture();
+        Assert.Equal(400, rows[1].StartMilliseconds);
+        Assert.Null(AssVisualTags.Position(rows[1].Text));
+        Assert.Null(AssVisualTags.Clip(rows[1].Text));
+        _model.Draft!.Text = "日本語 မြန်မာ";
+        await Command(CommandIds.EditCommit);
+        Assert.Equal("日本語 မြန်မာ", rows[1].Text);
+    }
+
+    [Fact]
+    public async Task InvertCommentCommandRetainsActiveLineAndMixedSelection()
+    {
+        var rows = await TimingRows();
+        var active = _model.SelectedEvent;
+        _model.SetSelectedEvents(rows);
+        await Command(CommandIds.GridInvertComment);
+        Assert.True(rows[0].IsComment);
+        Assert.False(rows[1].IsComment);
+        Assert.Same(active, _model.SelectedEvent);
+        Assert.Equal(rows, _model.SelectedEvents);
+        await Command(CommandIds.EditUndo);
+        Assert.False(rows[0].IsComment);
+        Assert.True(rows[1].IsComment);
+    }
+
     [Fact] public async Task PositionToolSelectsAndMovesAnotherVisibleLineWithoutSeeking()
     {
         var rows=await TimingRows();var editor=_model.ActiveEditor!;

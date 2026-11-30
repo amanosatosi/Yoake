@@ -56,6 +56,7 @@ public static class CommandIds
     public const string GridDuplicate = "grid/duplicate";
     public const string GridDelete = "grid/delete";
     public const string GridToggleComment = "grid/toggle-comment";
+    public const string GridInvertComment = "edit/line/comment/invert";
     public const string GridSplit = "grid/split";
     public const string GridJoin = "grid/join";
     public const string GridMoveUp = "grid/move/up";

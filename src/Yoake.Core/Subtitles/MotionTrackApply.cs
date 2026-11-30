@@ -163,6 +163,8 @@ public sealed partial class SubtitleEditor
         foreach (var plan in plans)
         {
             Require(plan.Line);
+            if (plan.Line.IsVisualLocked)
+                throw new InvalidOperationException("A LOCK event cannot be changed by motion tracking.");
             if (!unique.Add(plan.Line) || plan.Line.Text != plan.ExpectedSource)
                 throw new InvalidOperationException("The subtitle selection changed while preparing motion. Reopen motion tracking before applying.");
         }

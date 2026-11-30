@@ -48,6 +48,15 @@ public static class AssInlineInsertion
         return new(text,left+pair.Left.Length,right+pair.Left.Length);
     }
 
+    public static AssTextEdit FuriganaDelimiter(string source, int start, int end, bool inputReading)
+    {
+        var (left, right) = Range(source, start, end);
+        var prefix = inputReading ? "<" : "<|";
+        var suffix = inputReading ? "|>" : ">";
+        var caret = inputReading ? right + 2 : left + 1;
+        return new(source[..left] + prefix + source[left..right] + suffix + source[right..], caret, caret);
+    }
+
     public static string FuriganaBase(string source,int start,int end)
     {
         var (left,right) = Range(source,start,end);

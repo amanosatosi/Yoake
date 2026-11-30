@@ -28,6 +28,9 @@ public interface IEditorDialogs
     Task<IReadOnlyList<string>?> ShowAutomationFileDialogAsync(Yoake.Core.Automation.AutomationFileDialogRequest request, CancellationToken token) => throw new NotSupportedException("Automation file dialogs are unavailable.");
     Task<AutomationExportChoice?> ShowAutomationExportAsync(IReadOnlyList<AutomationExportOption> options, IReadOnlyList<string> selected, string encoding, CancellationToken token) => throw new NotSupportedException("Automation export is unavailable.");
     Task<FuriganaReading?> ChooseFuriganaAsync(string source,int start,int end,CancellationToken token=default)=>Task.FromResult<FuriganaReading?>(null);
+    Task<string?> ChooseBracketPairAsync(CancellationToken token) => Task.FromResult<string?>(null);
+    Task<int?> ChooseLogicalAlignmentAsync(int explicitValue, int inherited, CancellationToken token) => Task.FromResult<int?>(null);
+    void PreviewAlignmentDirection(AlignmentDirections direction, Yoake.Core.Hotkeys.KeyModifiers modifiers) { }
     Task<FontChoice?> ChooseFontAsync(string family,string size,CancellationToken token=default)=>Task.FromResult<FontChoice?>(null);
     Task<AssColor?> ChooseColorAsync(AssColor color,CancellationToken token=default)=>Task.FromResult<AssColor?>(null);
     Task<ulong?> ChooseSubtitleTrackAsync(IReadOnlyList<Yoake.Core.Media.MatroskaSubtitleTrack> tracks,CancellationToken token=default)=>Task.FromResult<ulong?>(null);

@@ -1,4 +1,5 @@
 using Yoake.Core.Subtitles;
+using Yoake.Core.Commands;
 using Yoake.UI.Commands;
 
 namespace Yoake.UI.ViewModels;
@@ -11,7 +12,7 @@ public sealed partial class MainWindowViewModel
     }
     private void RegisterInlineInsertionCommands()
     {
-        bool Applies(Yoake.Core.Commands.CommandContext context) => !_disposed && _activeId is {} owner &&
+        bool Applies(CommandContext context) => !_disposed && _activeId is {} owner &&
             (context.DocumentId is null || context.DocumentId==owner) && HasSelectedEvent && !HasGesture;
         foreach (var pair in AssInlineInsertion.Brackets)
         {
@@ -20,6 +21,22 @@ public sealed partial class MainWindowViewModel
                 (_,token)=>{token.ThrowIfCancellationRequested();if(Draft is null)return ValueTask.CompletedTask;AssInlineInsertion.Bracket(Draft.Text,TextSelectionStart,TextSelectionEnd,pair.Id);FormatText("Insert Japanese brackets",(text,start,end,_)=>AssInlineInsertion.Bracket(text,start,end,pair.Id));return ValueTask.CompletedTask;},Applies));
             Actions[id]=new RegistryCommand(_registry,id,CurrentContext,hotkeys:()=>HotkeyProfile);
         }
+        const string picker = "edit/bracket";
+        _registry.Register(new(new(picker, "Brackets and Furigana…", "Choose a bracket pair or furigana delimiter at the caret", "Edit"),
+            async (_, token) =>
+            {
+                if (Dialogs is null || CaptureFormattingTarget() is not { } current) return;
+                var choice = await Dialogs.ChooseBracketPairAsync(token);
+                token.ThrowIfCancellationRequested();
+                if (choice is null || !current()) return;
+                FormatText("Insert brackets or furigana delimiters", (text, start, end, _) =>
+                {
+                    if (choice is "ruby-reading" or "ruby-base") return AssInlineInsertion.FuriganaDelimiter(text, start, end, choice == "ruby-reading");
+                    var edit = AssInlineInsertion.Bracket(text, start, end, choice);
+                    return edit with { SelectionStart = edit.SelectionEnd };
+                });
+            }, context => Applies(context) && Dialogs is not null));
+        Actions[picker] = new RegistryCommand(_registry, picker, CurrentContext, hotkeys: () => HotkeyProfile);
         const string furigana="text/insert/furigana";
         _registry.Register(new(new(furigana,"Insert furigana…","Add Mangetsu reading and opposite-side reading to selected base text","Edit"),
             async (_,token)=>

@@ -66,6 +66,15 @@ public static partial class AegisubHotkeyDefaults
         Add("grid/delete", HotkeyContext.SubtitleGrid, "Delete");
         Add("grid/duplicate", HotkeyContext.Default, "Ctrl-Alt-D");
         Add("grid/toggle-comment", HotkeyContext.Default, "Alt-C");
+        for (var alignment = 1; alignment <= 9; alignment++)
+        {
+            Add("subtitle/set_alignment/an" + alignment, HotkeyContext.Default, "Ctrl-Alt-" + alignment);
+            Add("subtitle/set_alignment/an" + alignment, HotkeyContext.Default, "Ctrl-Alt-KP_" + alignment);
+        }
+        Add("subtitle/set_alignment/an5", HotkeyContext.Default, "Ctrl-Alt-Enter");
+        Add("subtitle/set_alignment/an5", HotkeyContext.Default, "Ctrl-Alt-KP_Enter");
+        foreach (var direction in new[] { "Left", "Right", "Up", "Down" })
+            Add("subtitle/alignment/picker/" + direction.ToLowerInvariant(), HotkeyContext.Default, "Ctrl-Alt-" + direction);
         Add("grid/split", HotkeyContext.Default, "Ctrl-Alt-Shift-D");
         Add("grid/line/next", HotkeyContext.Default, "Alt-PageDown");
         Add("grid/line/previous", HotkeyContext.Default, "Alt-PageUp");
