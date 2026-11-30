@@ -103,7 +103,7 @@ internal sealed class StyleGradientPicker : Window
         if(!corners){root.Children.Add(handles);root.Children.Add(new StackPanel{Orientation=Orientation.Horizontal,Spacing=5,Children={new TextBlock{Text="Position (%)",VerticalAlignment=VerticalAlignment.Center},position,edit}});}
         root.Children.Add(rows);root.Children.Add(ops);if(corners)add.IsVisible=remove.IsVisible=reverse.IsVisible=flat.IsVisible=false;
         root.Children.Add(new TextBlock{Text="Color arguments"});root.Children.Add(exact);root.Children.Add(new TextBlock{Text="Alpha arguments"});root.Children.Add(exactAlpha);root.Children.Add(status);
-        var ok=new Button{Content="OK",IsDefault=true,MinWidth=68};var cancel=new Button{Content="Cancel",IsCancel=true,MinWidth=68};
+        var ok=new Button{Content="OK",IsDefault=true,Width=76,Height=28,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center};var cancel=new Button{Content="Cancel",IsCancel=true,Width=76,Height=28,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center};
         root.Children.Add(new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Spacing=5,Children={ok,cancel}});
         handles.SizeChanged+=(_,_)=>Refresh();
         exact.PropertyChanged+=(_,e)=>{if(e.Property==TextBox.TextProperty)Read();};exactAlpha.PropertyChanged+=(_,e)=>{if(e.Property==TextBox.TextProperty)Read();};

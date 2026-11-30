@@ -91,11 +91,11 @@ public sealed class AssColorDialog : Window
         var footer=new StackPanel{Spacing=3};Grid.SetRow(footer,1);Grid.SetColumnSpan(footer,2);root.Children.Add(footer);footer.Children.Add(_error);
         _error.IsVisible=false;
         _error.PropertyChanged+=(_,args)=>{if(args.Property==TextBlock.TextProperty)_error.IsVisible=!string.IsNullOrWhiteSpace(_error.Text);};
-        var bar=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=editGradient is null?HorizontalAlignment.Right:HorizontalAlignment.Left,Spacing=5};
-        var footerRow=new Grid{ColumnDefinitions=new("*,Auto"),ColumnSpacing=6};footerRow.Children.Add(bar);footer.Children.Add(footerRow);
+        var bar=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Spacing=5};
+        var footerRow=new Grid{ColumnDefinitions=new("*,Auto"),ColumnSpacing=6};Grid.SetColumn(bar,1);footerRow.Children.Add(bar);footer.Children.Add(footerRow);
         if(editGradient is not null)
         {
-            var gradientBar=new StackPanel{Name="ColorGradientActions",Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Spacing=5};Grid.SetColumn(gradientBar,1);footerRow.Children.Add(gradientBar);
+            var gradientBar=new StackPanel{Name="ColorGradientActions",Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Left,Spacing=5};footerRow.Children.Add(gradientBar);
             ActionButton(gradientBar,"color/gradient","Gradient",async()=>{if(_valid&&await editGradient(this,_color,false))Close((AssColor?)null);});
             ActionButton(gradientBar,"color/vsfilter-gradient","VSFilterMod Gradient",async()=>{if(_valid&&await editGradient(this,_color,true))Close((AssColor?)null);});
         }
@@ -129,7 +129,7 @@ public sealed class AssColorDialog : Window
     private void ActionButton(Panel bar,string id,string text,Func<Task> action,bool enabled=true,bool cancel=false,bool accept=false)
     {
         _commands.Register(new AppCommand(new(id,text,text,"Color"),async(_,_)=>await action(),_=>enabled));
-        bar.Children.Add(new Button{Content=text,IsCancel=cancel,IsDefault=accept,Command=new RegistryCommand(_commands,id,()=>new()),Padding=new Thickness(7,2),MinWidth=accept||cancel?66:0,MinHeight=26,HorizontalContentAlignment=HorizontalAlignment.Center,FontWeight=FontWeight.Normal});
+        bar.Children.Add(new Button{Content=text,IsCancel=cancel,IsDefault=accept,Command=new RegistryCommand(_commands,id,()=>new()),Padding=new Thickness(7,2),Width=accept||cancel?76:double.NaN,Height=28,MinWidth=0,MinHeight=28,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center,FontWeight=FontWeight.Normal});
     }
     private static Grid Field(string label,Control input,double labelWidth)
     {
