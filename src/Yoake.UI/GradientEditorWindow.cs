@@ -265,6 +265,6 @@ internal sealed class GradientEditorWindow : Window
             };
         }
         accept.Click += (_, _) => corners.Close("(" + string.Join(',', parts) + ")");
-        if (await corners.ShowDialog<string?>(this) is { } result) _arguments.Text = result;
+        if (await corners.ShowDialog<string?>(this) is { } cornerArguments) _arguments.Text = cornerArguments;
     }
 }
