@@ -115,7 +115,7 @@ public sealed partial class MainWindowViewModel
         R("styles/layout","Remember style list proportions",i=>
         {
             if(i.Parameter is double[] weights&&weights.Length==3&&weights.All(w=>double.IsFinite(w)&&w>0))
-            {_settings=(_settings with{StyleSplitWeights=(double[])weights.Clone()}).Normalize();_settingsStore.Save(_settings);}
+            {_settings=(_settings with{StylePaneWeights=(double[])weights.Clone()}).Normalize();_settingsStore.Save(_settings);}
             return ValueTask.CompletedTask;
         });
         bool HasLine()=>HasSelectedEvent && !HasGesture;

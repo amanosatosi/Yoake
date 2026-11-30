@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Media.TextFormatting;
@@ -68,7 +69,7 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
                 return false;
             case 1:
                 Capture(styles,"styles-dark-normal",1);
-                CheckGrid();CheckMetadataDropDowns();CheckNavigation(text);CheckStylePaneLayout();CheckStandardStyleVisibility();CheckChrome();
+                CheckGrid();CheckMetadataDropDowns();CheckNavigation(text);CheckStylePaneLayout();VerifyStyleSplitterDrags();CheckStandardStyleVisibility();CheckChrome();
                 Capture(window,"editor-default-1440x900",1);
                 CheckDefaultWorkspace();
                 foreach(var scale in new[]{1d,1.25,1.5,2})Capture(window,$"editor-dark-{scale*100:0}",scale);
@@ -278,14 +279,15 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
     {
         var layout=Named<Grid>(styles,"StyleManagerLayout");
         var columns=layout.ColumnDefinitions;
-        Require(columns[0].Width.IsStar&&columns[2].Width.IsStar&&columns[4].Width.IsStar,
-            "Window resizing must distribute space to all three style content panes.");
-        Require(columns[1].Width.IsAbsolute&&columns[3].Width.IsAbsolute,"Shared toolbar and splitter tracks must stay fixed.");
+        Require(columns.All(c=>c.Width.IsAbsolute),"Style pane widths must be explicit and bounded.");
+        Require(Math.Abs(columns[0].ActualWidth+columns[1].ActualWidth+columns[2].ActualWidth+columns[3].ActualWidth+columns[4].ActualWidth+4*layout.ColumnSpacing-layout.Bounds.Width)<=2,
+            "Style panes must fill the available width without spilling outside the window.");
         foreach(var name in new[]{"StyleLibrarySplitter","StyleEditorSplitter"})
         {
-            var splitter=Named<GridSplitter>(styles,name);
-            Require(splitter.IsEffectivelyVisible&&splitter.IsHitTestVisible&&splitter.Bounds.Width>0&&splitter.Bounds.Height>0&&splitter.ResizeBehavior==GridResizeBehavior.PreviousAndNext,
-                name+" must be a real draggable divider between content panes.");
+            var splitter=Named<Border>(styles,name);
+            var center=splitter.TranslatePoint(new Point(splitter.Bounds.Width/2,splitter.Bounds.Height/2),styles)!.Value;
+            Require(splitter.IsEffectivelyVisible&&splitter.IsHitTestVisible&&splitter.Bounds.Width>0&&splitter.Bounds.Height>0&&ReferenceEquals(styles.InputHitTest(center),splitter),
+                name+" must be a real hit-testable divider between content panes.");
         }
         var library=Named<ListBox>(styles,"LibraryStyles");var script=Named<ListBox>(styles,"ScriptStyles");
         var left=library.TranslatePoint(default,layout)!.Value;var right=script.TranslatePoint(default,layout)!.Value;
@@ -302,34 +304,64 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
         }
     }
 
-    private bool WideStyleEditor()
+    private void VerifyStyleSplitterDrags()
     {
-        var pane=Named<Grid>(styles,"StyleEditorPane");
-        // The runner's actual client size matters: Windows can constrain a
-        // requested window to the desktop work area.
-        return pane.Bounds.Width>=569&&pane.Bounds.Height>=500;
+        var root=Named<Grid>(styles,"StyleManagerLayout");
+        var pointer=new Pointer(913,PointerType.Mouse,true);
+        double[] Widths()=>new[]{root.ColumnDefinitions[0].ActualWidth,root.ColumnDefinitions[2].ActualWidth,root.ColumnDefinitions[4].ActualWidth};
+        double[] minimum=[144,144,570];
+        for(var i=0;i<2;i++)
+        {
+            var name=i==0?"StyleLibrarySplitter":"StyleEditorSplitter";
+            var before=Widths();
+            var delta=before[i+1]-minimum[i+1]>=16?16:before[i]-minimum[i]>=16?-16:0;
+            if(delta==0)continue; // no space to redistribute on a desktop constrained to the minimum
+            void Drag(double amount)
+            {
+                var splitter=Named<Border>(styles,name);
+                var p=splitter.TranslatePoint(new Point(splitter.Bounds.Width/2,splitter.Bounds.Height/2),styles)!.Value;
+                Require(ReferenceEquals(styles.InputHitTest(p),splitter),name+" is covered by another control.");
+                splitter.RaiseEvent(new PointerPressedEventArgs(splitter,pointer,styles,p,0,new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),KeyModifiers.None));
+                Require(ReferenceEquals(pointer.Captured,splitter),name+" must capture pointer immediately.");
+                var end=new Point(p.X+amount,p.Y);
+                splitter.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent,splitter,pointer,styles,end,0,new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.Other),KeyModifiers.None));
+                splitter.RaiseEvent(new PointerReleasedEventArgs(splitter,pointer,styles,end,0,new(RawInputModifiers.None,PointerUpdateKind.LeftButtonReleased),KeyModifiers.None,MouseButton.Left));
+                styles.UpdateLayout();
+            }
+            Drag(delta);
+            var after=Widths();
+            Require(Math.Abs(after[i]-before[i]-delta)<=1&&Math.Abs(after[i+1]-before[i+1]+delta)<=1&&Math.Abs(after[i==0?2:0]-before[i==0?2:0])<=1,
+                $"{name} must redistribute only its two neighbors: before {string.Join(",",before)}, after {string.Join(",",after)}, drag {delta}.");
+            Drag(-delta);
+        }
     }
 
     private void CheckStandardStyleVisibility()
     {
-        var scroll=Named<ScrollViewer>(styles,"StyleProperties");
-        var form=(Control)scroll.Content!;
-        var wide=WideStyleEditor();
+        var leftScroll=Named<ScrollViewer>(styles,"StyleProperties");
+        var rightScroll=Named<ScrollViewer>(styles,"StyleRightProperties");
+        var form=Named<Grid>(styles,"StyleEditorForm");
         var names=new[]{"StyleName","StyleFont","StyleFontsize","StylePrimaryColour","StyleSecondaryColour","StyleOutlineColour","StyleBackColour","StyleScaleX","StyleScaleY","StyleSpacing","StyleAngle","StyleMarginL","StyleMarginR","StyleMarginV","StyleEncoding","StyleAlignment","StyleOutline","StyleShadow","StyleWrapMode","StyleTextAlignment"};
         var fields=styles.GetVisualDescendants().OfType<Control>().Where(c=>names.Contains(c.Name)).ToArray();
         Require(names.All(name=>fields.Any(c=>c.Name==name)),"All standard controls and inline text alignment must be realized.");
-        Require(scroll.Viewport.Width>0&&scroll.Viewport.Height>0,"Style editor must have a usable viewport.");
-        if(wide)
-            Require(scroll.Extent.Height<=scroll.Viewport.Height+2,$"Wide style editor must fit without scrolling (extent {scroll.Extent}, viewport {scroll.Viewport}).");
+        foreach(var scroll in new[]{leftScroll,rightScroll})
+        {
+            Require(scroll.Viewport.Width>0&&scroll.Viewport.Height>0,"Style editor must have a usable property viewport.");
+            if(scroll.Extent.Height>scroll.Viewport.Height+2)
+            {
+                var offset=scroll.Offset;
+                scroll.Offset=new Vector(0,scroll.Extent.Height-scroll.Viewport.Height);
+                Require(scroll.Offset.Y>0,"Overflowing style properties must be scrollable.");
+                scroll.Offset=offset;
+            }
+        }
         foreach(var field in fields)
         {
-            var position=field.TranslatePoint(default,form)!.Value;
+            var scroll=field.GetVisualAncestors().OfType<ScrollViewer>().First(s=>s==leftScroll||s==rightScroll);
+            var position=field.TranslatePoint(default,(Control)scroll.Content!)!.Value;
             var bounds=field.Bounds;
-            var verticalLimit=wide?scroll.Viewport.Height:Math.Max(scroll.Extent.Height,scroll.Viewport.Height);
-            // Content-relative geometry is independent of the scroll offset
-            // and of Fluent's outer ScrollViewer template insets.
-            Require(field.IsEffectivelyVisible&&bounds.Width>0&&bounds.Height>0&&position.X>=-2&&position.Y>=-2&&position.X+bounds.Width<=scroll.Viewport.Width+2&&position.Y+bounds.Height<=verticalLimit+2,
-                $"{field.Name} is clipped or unreachable: content position {position}, bounds {bounds}, viewport {scroll.Viewport}, extent {scroll.Extent}, wide {wide}.");
+            Require(field.IsEffectivelyVisible&&bounds.Width>0&&bounds.Height>0&&position.X>=-2&&position.Y>=-2&&position.X+bounds.Width<=scroll.Viewport.Width+2&&position.Y+bounds.Height<=Math.Max(scroll.Extent.Height,scroll.Viewport.Height)+2,
+                $"{field.Name} is clipped or unreachable: position {position}, bounds {bounds}, viewport {scroll.Viewport}, extent {scroll.Extent}.");
         }
         var margin=Named<NumericUpDown>(styles,"StyleMarginL");
         var marginRight=Named<NumericUpDown>(styles,"StyleMarginR");
@@ -349,17 +381,10 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
         var preview=styles.Preview.TranslatePoint(default,styles)!.Value;
         Require(styles.Preview.Bounds.Width>=200&&styles.Preview.Bounds.Height>=150&&preview.X>=-2&&preview.Y>=-2&&preview.X+styles.Preview.Bounds.Width<=styles.ClientSize.Width+2&&preview.Y+styles.Preview.Bounds.Height<=styles.ClientSize.Height+2,
             $"Preview must remain usable and visible: {preview}, {styles.Preview.Bounds}, client {styles.ClientSize}.");
-        if(wide)
-        {
-            var left=Named<TextBox>(styles,"StyleName").TranslatePoint(default,styles)!.Value;
-            var transform=Named<NumericUpDown>(styles,"StyleEncoding");
-            var right=transform.TranslatePoint(default,styles)!.Value;
-            Require(preview.X>left.X+100&&preview.Y>=right.Y+transform.Bounds.Height-2,"Wide layout must put the preview beneath the right-hand transformation group.");
-        }
-        else
-        {
-            Require(!styles.Preview.GetVisualAncestors().Contains(scroll),"Constrained layout must keep its preview pinned outside the scrollable properties.");
-        }
+        var left=Named<TextBox>(styles,"StyleName").TranslatePoint(default,styles)!.Value;
+        var right=rightScroll.TranslatePoint(default,styles)!.Value;
+        Require(preview.X>left.X+100&&preview.Y>=right.Y+rightScroll.Bounds.Height-2,"Preview must stay below the right properties, not below the left editor.");
+        Require(!styles.Preview.GetVisualAncestors().OfType<ScrollViewer>().Any(),"Preview must remain pinned outside both property scroll surfaces.");
     }
     private void CheckGrid()
     {
@@ -558,9 +583,8 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
     {
         // Compact fields are intentional. In constrained layouts judge the
         // actual editable area rather than requiring the normal-width design.
-        var wide=WideStyleEditor();
         foreach(var input in styles.GetVisualDescendants().OfType<NumericUpDown>())
-            CheckNumber(input,!wide||input.Bounds.Width<86||input.Name is "StyleFontsize" or "StyleMarginL" or "StyleMarginR" or "StyleMarginV");
+            CheckNumber(input,input.Bounds.Width<86||input.Name is "StyleFontsize" or "StyleMarginL" or "StyleMarginR" or "StyleMarginV");
         Require(styles.GetVisualDescendants().OfType<FontPicker>().Any(p=>p.Bounds.Width>=120),"Font picker must retain a usable field.");
         Require(styles.GetVisualDescendants().OfType<AssColorField>().Count(p=>p.Compact&&p.Bounds.Width>=38)==4,"Four usable compact color swatches must fit; exact values remain available in their color dialogs.");
         Require(Named<Avalonia.Controls.Primitives.TabStrip>(styles,"StyleTabs").ItemsSource!.Cast<string>().SequenceEqual(new[]{"Main","Furigana","Vertical","Borders","Box"}),"Five inline style pages must be directly accessible.");

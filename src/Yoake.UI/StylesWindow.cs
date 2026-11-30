@@ -55,38 +55,86 @@ public sealed class StylesWindow : Window
         if(_library.Collections.Count==0)_library.Create("Personal");
         Title="";ShowInTaskbar=false;Width=1320;Height=740;MinWidth=940;MinHeight=570;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         this.Bind(BackgroundProperty,this.GetResourceObservable("AppBackgroundBrush"));
-        // Keep all three content panes star-sized. The middle track contains
-        // the fixed-width toolbar and a separate splitter hit area.
+        // The dividers redistribute only their two adjacent panes. Explicit
+        // widths avoid GridSplitter's star/minimum redistribution involving
+        // the third pane and preserve the fixed toolbar track.
         CanResize=true;
-        var root=new Grid{Name="StyleManagerLayout",ColumnDefinitions=new("1*,40,1*,6,4.8*"),RowDefinitions=new("22,28,Auto,*,Auto,Auto"),Margin=new Thickness(8),ColumnSpacing=5,RowSpacing=3};Content=root;
-        root.ColumnDefinitions[0].MinWidth=144;root.ColumnDefinitions[2].MinWidth=144;root.ColumnDefinitions[4].MinWidth=570;
-        if(splitWeights is {Length:3}&&splitWeights.All(w=>double.IsFinite(w)&&w>0))
-            for(var i=0;i<3;i++)root.ColumnDefinitions[i*2].Width=new GridLength(splitWeights[i],GridUnitType.Star);
-        var layoutChanged=false;
-        foreach(var column in new[]{1,3})
+        var root=new Grid{Name="StyleManagerLayout",ColumnDefinitions=new("144,40,144,6,570"),RowDefinitions=new("22,28,Auto,*,Auto,Auto"),Margin=new Thickness(8),ColumnSpacing=5,RowSpacing=3};Content=root;
+        double[] minimum=[144,144,570];
+        double[] weights=splitWeights is {Length:3}&&splitWeights.All(w=>double.IsFinite(w)&&w>0)?(double[])splitWeights.Clone():[1,1,3.4];
+        double[] widths=[144,144,570];
+        bool layoutChanged=false;
+        const double fixedTracks=66; // toolbar + editor divider + four column gaps
+        void Publish(double[] values)
         {
-            var splitter=new GridSplitter
-            {
-                Name=column==1?"StyleLibrarySplitter":"StyleEditorSplitter",
-                ResizeDirection=GridResizeDirection.Columns,ResizeBehavior=GridResizeBehavior.PreviousAndNext,
-                HorizontalAlignment=column==1?HorizontalAlignment.Left:HorizontalAlignment.Stretch,
-                VerticalAlignment=VerticalAlignment.Stretch,Width=column==1?5:6,
-                Background=new SolidColorBrush(Color.FromArgb(70,128,128,128))
-            };
-            splitter.DragCompleted+=(_,_)=>layoutChanged=true;
-            Grid.SetColumn(splitter,column);Grid.SetRowSpan(splitter,5);root.Children.Add(splitter);
+            widths=values;
+            for(var i=0;i<3;i++)root.ColumnDefinitions[i*2].Width=new GridLength(values[i]);
         }
-        Closed+=(_,_)=>{try
+        void FitPanes()
         {
-            // Only a deliberate divider adjustment changes stored proportions.
-            // Opening or resizing on a smaller screen must not rewrite them.
-            if(layoutChanged)
+            var available=root.Bounds.Width-fixedTracks;
+            if(available<=0)return;
+            var remaining=Math.Max(available,minimum.Sum());
+            var result=new double[3];var free=new List<int>{0,1,2};
+            while(free.Count>0)
             {
-                var weights=new[]{root.ColumnDefinitions[0].Width.Value,root.ColumnDefinitions[2].Width.Value,root.ColumnDefinitions[4].Width.Value};
-                var total=weights.Sum();
-                if(total>0)saveLayout?.Invoke(weights.Select(w=>w*6.8/total).ToArray());
+                var sum=free.Sum(i=>weights[i]);
+                var constrained=free.Where(i=>remaining*weights[i]/sum<minimum[i]).ToArray();
+                if(constrained.Length==0)
+                {foreach(var i in free)result[i]=remaining*weights[i]/sum;break;}
+                foreach(var i in constrained){result[i]=minimum[i];remaining-=minimum[i];free.Remove(i);}
             }
-        }catch(Exception e){_commands.ReportFailure("styles/layout",e);}};
+            Publish(result);
+        }
+        root.SizeChanged+=(_,e)=>{if(Math.Abs(e.NewSize.Width-e.PreviousSize.Width)>.1)FitPanes();};
+        void Adjust(int index,double[] baseline,double delta)
+        {
+            var result=(double[])baseline.Clone();
+            delta=Math.Clamp(delta,minimum[index]-baseline[index],baseline[index+1]-minimum[index+1]);
+            result[index]+=delta;result[index+1]-=delta;
+            if(Math.Abs(widths[index]-result[index])<.01)return;
+            Publish(result);
+            weights=result.Select(w=>w*6.8/result.Sum()).ToArray();
+            layoutChanged=true;
+        }
+        for(var i=0;i<2;i++)
+        {
+            var index=i;IPointer? pointer=null;double startX=0;double[] baseline=[];
+            var splitter=new Border
+            {
+                Name=index==0?"StyleLibrarySplitter":"StyleEditorSplitter",
+                Width=6,HorizontalAlignment=index==0?HorizontalAlignment.Left:HorizontalAlignment.Stretch,
+                VerticalAlignment=VerticalAlignment.Stretch,Focusable=true,
+                Cursor=new Cursor(StandardCursorType.SizeWestEast),
+                Background=new SolidColorBrush(Color.FromArgb(90,128,128,128))
+            };
+            ToolTip.SetTip(splitter,index==0?"Resize library and script lists":"Resize script list and style editor");
+            splitter.PointerPressed+=(_,e)=>
+            {
+                if(!e.GetCurrentPoint(splitter).Properties.IsLeftButtonPressed||pointer is not null)return;
+                startX=e.GetPosition(root).X;baseline=(double[])widths.Clone();
+                pointer=e.Pointer;pointer.Capture(splitter);e.Handled=true;
+            };
+            splitter.PointerMoved+=(_,e)=>
+            {
+                if(!ReferenceEquals(pointer,e.Pointer))return;
+                Adjust(index,baseline,e.GetPosition(root).X-startX);e.Handled=true;
+            };
+            splitter.PointerReleased+=(_,e)=>
+            {
+                if(!ReferenceEquals(pointer,e.Pointer))return;
+                Adjust(index,baseline,e.GetPosition(root).X-startX);
+                pointer=null;e.Pointer.Capture(null);e.Handled=true;
+            };
+            splitter.PointerCaptureLost+=(_,_)=>pointer=null;
+            splitter.KeyDown+=(_,e)=>
+            {
+                if(e.Key is not (Key.Left or Key.Right))return;
+                Adjust(index,(double[])widths.Clone(),e.Key==Key.Left?-12:12);e.Handled=true;
+            };
+            Grid.SetColumn(splitter,index==0?1:3);Grid.SetRowSpan(splitter,5);root.Children.Add(splitter);
+        }
+        Closed+=(_,_)=>{try{if(layoutChanged)saveLayout?.Invoke(weights);}catch(Exception e){_commands.ReportFailure("styles/layout",e);}};
         void Place(Control control,int column,int row){Grid.SetColumn(control,column);At(root,control,row);}
         Place(new TextBlock{Text="STYLE LIBRARY",FontWeight=FontWeight.SemiBold,FontSize=12},0,0);
         Place(new TextBlock{Text="CURRENT SCRIPT",FontWeight=FontWeight.SemiBold,FontSize=12},2,0);
@@ -97,58 +145,26 @@ public sealed class StylesWindow : Window
         var libraryBar=new UniformGrid{Columns=4};Place(libraryBar,0,4);Place(_libraryList,0,3);
         var scriptBar=new UniformGrid{Columns=4};Place(scriptBar,2,4);Place(_scriptList,2,3);
         var copyBar=new StackPanel{Name="StyleSharedToolbar",Spacing=4,Width=30,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center};Place(copyBar,1,3);
-        var pane=new Grid{Name="StyleEditorPane",RowDefinitions=new("30,*,Auto"),RowSpacing=5};Grid.SetColumn(pane,4);Grid.SetRowSpan(pane,5);root.Children.Add(pane);
+        var pane=new Grid{Name="StyleEditorPane",RowDefinitions=new("30,*"),RowSpacing=5};Grid.SetColumn(pane,4);Grid.SetRowSpan(pane,5);root.Children.Add(pane);
         _tabs.Styles.Add(new Style(selector=>selector.OfType<TabStripItem>())
         {
             Setters={new Setter(TabStripItem.FontSizeProperty,12d),new Setter(TabStripItem.PaddingProperty,new Thickness(8,3)),new Setter(TabStripItem.MinWidthProperty,0d),new Setter(TabStripItem.MinHeightProperty,0d)}
         });
-        // The margins/alignment group needs more width than the right-hand
-        // numeric groups. Retain both columns at the supported minimum.
-        var form=new Grid{ColumnDefinitions=new("1.2*,*"),RowDefinitions=new("*"),ColumnSpacing=7,RowSpacing=4};
+        var form=new Grid{Name="StyleEditorForm",ColumnDefinitions=new("1.2*,*"),RowDefinitions=new("*"),ColumnSpacing=7};
+        var properties=new ScrollViewer{Name="StyleProperties",Content=_fields,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        var rightProperties=new ScrollViewer{Name="StyleRightProperties",Content=_rightFields,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=300};
         var rightEditor=new Grid{RowDefinitions=new("Auto,*"),RowSpacing=4};
-        rightEditor.Children.Add(_rightFields);
-        form.Children.Add(_fields);Grid.SetColumn(rightEditor,1);form.Children.Add(rightEditor);
-        var properties=new ScrollViewer{Name="StyleProperties",Content=form,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
-        pane.Children.Add(_tabs);At(pane,properties,1);
+        rightEditor.Children.Add(rightProperties);
+        form.Children.Add(properties);Grid.SetColumn(rightEditor,1);form.Children.Add(rightEditor);
+        pane.Children.Add(_tabs);At(pane,form,1);
         var footer=new Grid{ColumnDefinitions=new("*,Auto")};Grid.SetRow(footer,5);Grid.SetColumnSpan(footer,5);root.Children.Add(footer);footer.Children.Add(_status);
         var editBar=new StackPanel{Orientation=Orientation.Horizontal,Spacing=3,HorizontalAlignment=HorizontalAlignment.Right};Grid.SetColumn(editBar,1);footer.Children.Add(editBar);
         var sampleRow=new Grid{ColumnDefinitions=new("115,*"),ColumnSpacing=4};sampleRow.Children.Add(_previewMode);Grid.SetColumn(_sample,1);sampleRow.Children.Add(_sample);
         var previewBody=new Grid{RowDefinitions=new("*,Auto"),RowSpacing=4,MinHeight=180};previewBody.Children.Add(Preview);At(previewBody,sampleRow,1);
         var previewGroup=Group("Preview",previewBody);At(rightEditor,previewGroup,1);
-        var wideLayout=true;
-        pane.RowDefinitions[2].Height=new GridLength(0);
-        void ReflowEditor()
-        {
-            // The two left lists and their splitter weights are independent of
-            // this editor-only layout. At normal size, match the SVG: preview
-            // occupies the spare space under the right-hand property groups.
-            var wide=pane.Bounds.Width>=569&&pane.Bounds.Height>=500;
-            if(wide!=wideLayout)
-            {
-                if(wide)
-                {
-                    pane.Children.Remove(previewGroup);
-                    At(rightEditor,previewGroup,1);
-                }
-                else
-                {
-                    rightEditor.Children.Remove(previewGroup);
-                    At(pane,previewGroup,2);
-                }
-                form.ColumnDefinitions[0].Width=new GridLength(wide?1.2:1,GridUnitType.Star);
-                form.ColumnDefinitions[1].Width=wide?new GridLength(1,GridUnitType.Star):new GridLength(0);
-                form.RowDefinitions=new RowDefinitions(wide?"*":"Auto,Auto");
-                Grid.SetColumn(rightEditor,wide?1:0);Grid.SetRow(rightEditor,wide?0:1);
-                wideLayout=wide;
-            }
-            // Narrow windows may scroll properties, but the preview stays pinned
-            // outside that scroller. Wide windows give the right preview the
-            // remaining height without taking a row away from the left fields.
-            pane.RowDefinitions[2].Height=new GridLength(wide?0:Math.Clamp(pane.Bounds.Height*.36,210,310));
-            form.MinHeight=wide?Math.Max(0,properties.Bounds.Height):0;
-        }
-        pane.SizeChanged+=(_,_)=>ReflowEditor();
-        properties.SizeChanged+=(_,_)=>ReflowEditor();
+        // Both property columns scroll independently only when necessary.
+        // The preview is never inside a scrollable property surface.
+        form.SizeChanged+=(_,_)=>rightProperties.MaxHeight=Math.Max(80,form.Bounds.Height-215);
         _commands.CommandFailed+=(_,e)=>{_applyOk=false;_status.Text=e.Exception.Message;};
         Register("styles/apply","Apply",editBar,()=>{var previousName=_selected?.Name;Apply();RefreshLists(previousName);});
         Register("styles/undo","Undo",editBar,()=>{if(!Commit())return;_target?.Undo.Undo();SaveLibrary();Reload();});
