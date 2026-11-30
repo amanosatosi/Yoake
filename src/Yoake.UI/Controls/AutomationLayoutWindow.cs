@@ -160,7 +160,7 @@ public sealed class AutomationLayoutWindow : Window
                 cell.Children.Add(handle);
                 Control content;
                 if (_entries.TryGetValue(entry.Id, out var palette) && !_model.AutomationPreferences.Compact &&
-                    PlatformSettings?.GetColorValues().ContrastPreference != Avalonia.Platform.ColorContrastPreference.High)
+                    this.GetPlatformSettings()?.GetColorValues().ContrastPreference != Avalonia.Platform.ColorContrastPreference.High)
                 {
                     var submenu = entry.Kind == AutomationLayoutKind.ScriptSubmenu;
                     if (!_appearances.TryGetValue(entry.Id, out var appearance))

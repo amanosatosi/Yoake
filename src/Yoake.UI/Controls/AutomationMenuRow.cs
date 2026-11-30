@@ -87,10 +87,10 @@ internal sealed class AutomationMenuRow : Panel
     private Rect _iconRect, _artRect, _extensionRect, _checkRect;
     private readonly Dictionary<(Size Size, AutomationVisualState State), (Geometry Frame, Geometry Inner, Geometry? Extension)> _geometry = [];
     private readonly Dictionary<AutomationVisualState, SolidColorBrush> _foregrounds = [];
-    private readonly TopLevel? _window;
+    private readonly Window? _window;
 
     public AutomationMenuRow(string title, AutomationMenuAppearance appearance, bool submenu, bool decorations, MenuItem? item = null,
-        TopLevel? window = null, AutomationVisualState previewState = AutomationVisualState.Normal)
+        Window? window = null, AutomationVisualState previewState = AutomationVisualState.Normal)
     {
         _appearance = appearance;
         _item = item;

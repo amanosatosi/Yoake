@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using Avalonia.Platform;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Yoake.UI.Commands;
 using Yoake.Core.Automation;
 using Yoake.Core.Commands;
@@ -56,7 +57,7 @@ public partial class MainWindow
         var structure = entries.Select(entry => (entry.CommandId, entry.Name, entry.Script)).ToArray();
         var preferences = _model?.AutomationPreferences;
         var revision = _model?.AutomationAppearanceRevision ?? 0;
-        var highContrast = PlatformSettings?.GetColorValues().ContrastPreference == ColorContrastPreference.High;
+        var highContrast = this.GetPlatformSettings()?.GetColorValues().ContrastPreference == ColorContrastPreference.High;
         // Validation updates must not replace the open submenu or keyboard focus.
         // Rebuild only when discovery/reload changes the command hierarchy.
         var rebuild = !_automationMenuInitialized || !_automationMenuStructure.SequenceEqual(structure) ||
@@ -112,7 +113,7 @@ public partial class MainWindow
     {
         if (_automationStarted || _model is null) return;
         _automationStarted = true;
-        if (PlatformSettings is { } settings)
+        if (this.GetPlatformSettings() is { } settings)
         {
             settings.ColorValuesChanged += AutomationPlatformColorsChanged;
             Closed += (_, _) => settings.ColorValuesChanged -= AutomationPlatformColorsChanged;

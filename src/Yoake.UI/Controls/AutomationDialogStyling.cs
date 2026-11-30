@@ -3,6 +3,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 using Yoake.Core.Automation;
 
 namespace Yoake.UI.Controls;
@@ -23,7 +24,7 @@ internal static class AutomationDialogStyling
             installed.Clear();
             scope.ClearValue(TextElement.ForegroundProperty);
             setBackground(null);
-            if ((scope as TopLevel ?? TopLevel.GetTopLevel(scope))?.PlatformSettings?.GetColorValues().ContrastPreference == ColorContrastPreference.High)
+            if (scope.GetPlatformSettings()?.GetColorValues().ContrastPreference == ColorContrastPreference.High)
                 return;
             var light = scope.ActualThemeVariant == ThemeVariant.Light;
             var colors = light ? appearance.Light : appearance.Dark;
