@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
 using Avalonia.VisualTree;
+using Avalonia.Threading;
 using Yoake.UI.Controls;
 
 namespace Yoake.App;
@@ -35,15 +36,36 @@ internal static class ColorInputVerification
         {
             var dropper=Named<ScreenColorDropper>(dialog,"ScreenMagnifier");var button=Named<Button>(dialog,"Eyedropper");
             var color=dialog.SelectedColor;
-            Press(button,new(10,10));Require(dropper.IsSampling&&dropper.SampledColor.HasValue&&TopLevel.GetTopLevel(dropper)==dialog&&dropper.Bounds.Width>=56&&dropper.Bounds.Height>=56,"Eyedropper must realize its magnified grid and sample actual desktop RGB.");
-            capture(dialog,"color-picker-live-magnifier",1);
-            Release(dropper,new(29,29));Require(dropper.IsSampling,"An unmoved click must latch the eyedropper for desktop movement.");
-            pointer.Capture(null);Require(!dropper.IsSampling&&dialog.SelectedColor==color,"Capture loss must cancel sampling without changing the color.");
-            Press(button,new(10,10));Release(dropper,new(29,29));Press(dropper,new(29,29));Release(dropper,new(29,29));
-            Require(!dropper.IsSampling&&dialog.SelectedColor.Transparency==color.Transparency,"Sample acceptance must keep ASS alpha separate.");
-            Require(dialog.SelectedColor==dropper.SampledColor!.Value with{Transparency=color.Transparency},"Accepted RGB must equal the actual center pixel displayed by the magnifier.");
+            var origin=Root(button,new(10,10));
+            void ScreenRelease(Point root)=>dropper.RaiseEvent(new PointerReleasedEventArgs(dropper,pointer,dialog,root,0,new(RawInputModifiers.None,PointerUpdateKind.LeftButtonReleased),KeyModifiers.None,MouseButton.Left));
+            void Latch()
+            {
+                Press(button,new(10,10));
+                Require(dropper.IsSampling&&dropper.SampledColor.HasValue&&ReferenceEquals(pointer.Captured,dropper),"Eyedropper must capture pointer and sample actual desktop RGB.");
+                ScreenRelease(origin);
+                pointer.Capture(null); // reproduce MouseDevice release cleanup
+                Dispatcher.UIThread.RunJobs();
+                Require(dropper.IsSampling&&ReferenceEquals(pointer.Captured,dropper),"Click mode must re-arm capture after button release.");
+            }
+            Latch();capture(dialog,"color-picker-live-magnifier",1);
+            pointer.Capture(null);Require(!dropper.IsSampling&&dialog.SelectedColor==color,"Unexpected capture loss must cancel without changing color.");
+            Latch();
+            var destination=Root(hue,new(12,64));
+            dropper.RaiseEvent(new PointerPressedEventArgs(dropper,pointer,dialog,destination,0,new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),KeyModifiers.None));
+            ScreenRelease(destination);
+            Require(!dropper.IsSampling&&pointer.Captured is null&&dialog.SelectedColor==color,"Desktop click must freeze the magnifier, not change RGB.");
+            var pixels=dropper.SampledPixels!;
+            Press(dropper,new(13,21));
+            Require(dialog.SelectedColor==pixels[15] with{Transparency=color.Transparency},"Noncentral magnified cell must select exact RGB and preserve alpha.");
+            var chosen=dialog.SelectedColor;
+            Press(button,new(10,10));ScreenRelease(destination);
+            Require(!dropper.IsSampling&&dialog.SelectedColor==chosen,"Dragging must freeze without auto-selecting the center.");
+            var center=dropper.SampledColor!.Value;
+            Press(dropper,new(29,29));
+            Require(dialog.SelectedColor==center with{Transparency=color.Transparency},"Center cell must select displayed RGB and preserve alpha.");
+            var beforeEscape=dialog.SelectedColor;
             Press(button,new(10,10));dropper.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Source=dropper,Key=Key.Escape});
-            Require(!dropper.IsSampling&&dialog.IsVisible,"Escape must cancel the magnifier while leaving the color dialog open.");
+            Require(!dropper.IsSampling&&dialog.IsVisible&&dialog.SelectedColor==beforeEscape,"Escape cancels capture, not the dialog or chosen color.");
         }
         Point Root(Control control,Point p)=>control.TranslatePoint(p,dialog)!.Value;
         void Press(Control control,Point p)=>control.RaiseEvent(new PointerPressedEventArgs(control,pointer,dialog,Root(control,p),0,new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),KeyModifiers.None));

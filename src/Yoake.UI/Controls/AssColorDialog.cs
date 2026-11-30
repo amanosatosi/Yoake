@@ -39,7 +39,7 @@ public sealed class AssColorDialog : Window
         Title="Subtitle color";Width=690;SizeToContent=SizeToContent.Height;CanResize=false;WindowStartupLocation=WindowStartupLocation.CenterOwner;FontSize=12;
         var root=new Grid{Margin=new Thickness(10),ColumnDefinitions=new("316,*"),RowDefinitions=new("Auto,Auto,Auto"),ColumnSpacing=12,RowSpacing=8};Content=root;
         var left=new StackPanel{Spacing=6};root.Children.Add(left);
-        left.Children.Add(new TextBlock{Text="Color spectrum · HSV/H",FontWeight=FontWeight.SemiBold});
+        left.Children.Add(new TextBlock{Text="Color spectrum · HSV/H",FontWeight=FontWeight.Normal});
         var spectra=new Grid{ColumnDefinitions=new("*,24,24"),ColumnSpacing=4,Height=256};spectra.Children.Add(_spectrum);
         // Paint gradients separately; dedicated input controls only draw thin markers.
         var hueStrip=new Grid{Name="HueStrip"};var hueGradient=new Border();hueStrip.Children.Add(hueGradient);hueStrip.Children.Add(_hue);Grid.SetColumn(hueStrip,1);spectra.Children.Add(hueStrip);
@@ -52,7 +52,7 @@ public sealed class AssColorDialog : Window
         var right=new StackPanel{Spacing=5};Grid.SetColumn(right,1);root.Children.Add(right);
         for(var space=0;space<3;space++)
         {
-            var index=space;right.Children.Add(new TextBlock{Text=new[]{"RGB · 0–255","HSV · degrees / % / %","HSL · degrees / % / %"}[space],FontWeight=FontWeight.SemiBold});
+            var index=space;right.Children.Add(new TextBlock{Text=new[]{"RGB · 0–255","HSV · degrees / % / %","HSL · degrees / % / %"}[space],FontWeight=FontWeight.Normal});
             var row=new UniformGrid{Columns=3};right.Children.Add(row);
             for(var channel=0;channel<3;channel++)
             {
@@ -77,22 +77,24 @@ public sealed class AssColorDialog : Window
         var footer=new StackPanel{Spacing=5};Grid.SetRow(footer,2);Grid.SetColumnSpan(footer,2);root.Children.Add(footer);footer.Children.Add(_error);
         var bar=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Spacing=5};footer.Children.Add(bar);
         _commands.CommandFailed+=(_,e)=>_error.Text=e.Exception.Message;
-        _commands.Register(new AppCommand(new("color/eyedropper","Sample desktop","Sample desktop","Color"),(i,_)=>{if((i.Parameter as IPointer??_lastPointer) is {} pointer)_dropper.Begin(pointer);return ValueTask.CompletedTask;},_=>OperatingSystem.IsWindows()));
+        _commands.Register(new AppCommand(new("color/eyedropper","Sample desktop","Sample desktop","Color"),(i,_)=>{if(i.Parameter is ValueTuple<IPointer,PixelPoint> press)_dropper.Begin(press.Item1,press.Item2);else if(_lastPointer is {} pointer)_dropper.Begin(pointer);return ValueTask.CompletedTask;},_=>OperatingSystem.IsWindows()));
         _commands.Register(new AppCommand(new("color/eyedropper/select","Choose sampled pixel","Choose sampled pixel","Color"),(i,_)=>{if(i.Parameter is AssColor sample){_color=sample with{Transparency=_color.Transparency};Refresh();}return ValueTask.CompletedTask;}));
         var dropperRow=new StackPanel{Orientation=Orientation.Horizontal,Spacing=7};
-        var dropperButton=new Button{Name="Eyedropper",Content=new PathIcon{Data=IconGeometries.Eyedropper,Width=18,Height=18},Command=new RegistryCommand(_commands,"color/eyedropper",()=>new()),Padding=new Thickness(5)};
+        var dropperIcon=new PathIcon{Data=IconGeometries.Eyedropper,Width=18,Height=18,IsHitTestVisible=false};
+        var dropperButton=new Button{Name="Eyedropper",Content=dropperIcon,Command=new RegistryCommand(_commands,"color/eyedropper",()=>new()),Padding=new Thickness(5),IsEnabled=OperatingSystem.IsWindows()};
+        _dropper.SamplingChanged+=active=>dropperIcon.Opacity=active?0:1;
         ToolTip.SetTip(dropperButton,"Sample desktop · drag or click to activate · Esc cancels");
-        dropperButton.AddHandler(PointerPressedEvent,(_,e)=>{if(!e.GetCurrentPoint(dropperButton).Properties.IsLeftButtonPressed)return;_lastPointer=e.Pointer;_commands.InvokeAsync("color/eyedropper",new(),e.Pointer).GetAwaiter().GetResult();e.Handled=true;},RoutingStrategies.Tunnel);
+        dropperButton.AddHandler(PointerPressedEvent,(_,e)=>{if(!e.GetCurrentPoint(dropperButton).Properties.IsLeftButtonPressed)return;_lastPointer=e.Pointer;_commands.InvokeAsync("color/eyedropper",new(),(e.Pointer,dropperButton.PointToScreen(e.GetPosition(dropperButton)))).GetAwaiter().GetResult();e.Handled=true;},RoutingStrategies.Tunnel);
         PointerMoved+=(_,e)=>_lastPointer=e.Pointer;
         _dropper.ColorPicked+=sample=>_commands.InvokeAsync("color/eyedropper/select",new(),sample).GetAwaiter().GetResult();
         _dropper.SamplingFailed+=e=>_commands.ReportFailure("color/eyedropper",e);
-        dropperRow.Children.Add(dropperButton);dropperRow.Children.Add(_dropper);dropperRow.Children.Add(new TextBlock{Text="Drag to sample pixels\nClick a magnified neighbor\nEsc cancels · alpha stays separate",FontSize=11,VerticalAlignment=VerticalAlignment.Center});left.Children.Add(dropperRow);
+        dropperRow.Children.Add(dropperButton);dropperRow.Children.Add(_dropper);dropperRow.Children.Add(new TextBlock{Text="Drag or click to capture\nThen click a magnified pixel\nEsc cancels · alpha stays separate",FontSize=11,VerticalAlignment=VerticalAlignment.Center});left.Children.Add(dropperRow);
         ActionButton(bar,"color/copy","Copy exact",async()=>{if(Clipboard is null)return;var data=new DataTransfer();data.Add(DataTransferItem.CreateText(_color.StyleValue));await Clipboard.SetDataAsync(data);await Clipboard.FlushAsync();});
         ActionButton(bar,"color/paste","Paste",async()=>{if(Clipboard is null)return;using var data=await Clipboard.TryGetDataAsync();var text=data is null?null:await data.TryGetTextAsync();if(ColorSpace.TryHtml(text,_color.Transparency,out var c)||AssColor.TryParse(text,out c)){_color=c;Refresh();}else Invalid("Clipboard does not contain an ASS or HTML color.");});
         ActionButton(bar,"color/cancel","Cancel",()=>{Close();return Task.CompletedTask;},cancel:true);
         ActionButton(bar,"color/accept","OK",()=>{if(_valid){_recent.Remember(_color);Close((AssColor?)_color);}return Task.CompletedTask;},accept:true);
         AddHandler(KeyDownEvent,(_,e)=>{if(e.Key==Key.Escape&&_dropper.IsSampling){_dropper.Cancel();e.Handled=true;}},RoutingStrategies.Tunnel);
-        Closed+=(_,_)=>_dropper.Cancel();Refresh();
+        Deactivated+=(_,_)=>_dropper.Cancel();Closed+=(_,_)=>_dropper.Cancel();Refresh();
     }
     private void ActionButton(Panel bar,string id,string text,Func<Task> action,bool enabled=true,bool cancel=false,bool accept=false)
     {
@@ -102,7 +104,7 @@ public sealed class AssColorDialog : Window
     private static Grid Preview(AssColor color){var grid=new Grid();grid.Children.Add(new CheckerboardControl());grid.Children.Add(new Border{Background=new SolidColorBrush(Color.FromArgb(color.Opacity,color.Red,color.Green,color.Blue))});return grid;}
     private StackPanel Palette(string label,IEnumerable<AssColor> colors,bool exact)
     {
-        var panel=new StackPanel{Spacing=3};panel.Children.Add(new TextBlock{Text=label,FontWeight=FontWeight.SemiBold});var swatches=new WrapPanel();panel.Children.Add(swatches);
+        var panel=new StackPanel{Spacing=3};panel.Children.Add(new TextBlock{Text=label,FontWeight=FontWeight.Normal});var swatches=new WrapPanel();panel.Children.Add(swatches);
         foreach(var color in colors){var button=new Button{Content=Preview(color),Width=24,Height=24,Padding=new Thickness(1),Margin=new Thickness(1)};ToolTip.SetTip(button,color.StyleValue+" · "+ColorSpace.Html(color));button.Click+=(_,_)=>{_color=exact?color:color with{Transparency=_color.Transparency};Refresh();};swatches.Children.Add(button);}
         if(!swatches.Children.Any())panel.Children.Add(new TextBlock{Text="Accepted colors appear here",FontSize=11});return panel;
     }
