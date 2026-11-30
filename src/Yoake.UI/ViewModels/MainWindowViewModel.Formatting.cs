@@ -176,8 +176,8 @@ public sealed partial class MainWindowViewModel
         // modal picker it replaces Draft and changes the document revision,
         // invalidating an otherwise legitimate color result. Share the
         // document's existing draft-pause counter with media operations.
-        if(_activeId is not {} owner||!_documents.TryGetValue(owner,out var state))return;
-        state.MediaDraftPauses++;
+        if(_activeId is not {} owner||!_documents.TryGetValue(owner,out var documentState))return;
+        documentState.MediaDraftPauses++;
         _editBurstDelay?.Cancel();_editBurstDelay?.Dispose();_editBurstDelay=null;
         try
         {
@@ -191,10 +191,10 @@ public sealed partial class MainWindowViewModel
         }
         finally
         {
-            state.MediaDraftPauses--;
-            if(state.MediaDraftPauses==0&&!_disposed&&_activeId==owner&&
-                _documents.TryGetValue(owner,out var live)&&ReferenceEquals(live,state)&&
-                !state.KaraokeEnabled&&Draft?.IsChanged==true&&_editBurstDelay is null)
+            documentState.MediaDraftPauses--;
+            if(documentState.MediaDraftPauses==0&&!_disposed&&_activeId==owner&&
+                _documents.TryGetValue(owner,out var live)&&ReferenceEquals(live,documentState)&&
+                !documentState.KaraokeEnabled&&Draft?.IsChanged==true&&_editBurstDelay is null)
             {
                 var delay=new CancellationTokenSource();_editBurstDelay=delay;_=FinalizeBurstAsync(delay.Token);
             }
