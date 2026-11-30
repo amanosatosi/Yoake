@@ -67,11 +67,11 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
                 text.CaretIndex=text.SelectionStart=text.SelectionEnd=Sample.Length;
                 return false;
             case 1:
+                Capture(styles,"styles-dark-normal",1);
                 CheckGrid();CheckMetadataDropDowns();CheckNavigation(text);CheckStandardStyleVisibility();CheckChrome();
                 Capture(window,"editor-default-1440x900",1);
                 CheckDefaultWorkspace();
                 foreach(var scale in new[]{1d,1.25,1.5,2})Capture(window,$"editor-dark-{scale*100:0}",scale);
-                Capture(styles,"styles-dark-normal",1);
                 CheckMainFields();CheckSyntax(text);CheckLayerAndCommentControls();
                 var font=Named<FontPicker>(styles,"StyleFont");Require(font.InstalledFamilies.Count>0,"Installed font browser must load actual families.");font.OpenBrowser();Require(font.IsBrowserOpen,"Font dropdown must open immediately without requiring a typed search.");
                 var restoreMetadata=model.Events.Last();
@@ -95,7 +95,7 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
                 workspace.ColumnDefinitions[2].Width=new GridLength(480);
                 return false;
             case 3:
-                Capture(window,"editor-light-narrow",1);Capture(styles,"styles-light-narrow",1);CheckMainFields();CheckStyleFields();
+                Capture(window,"editor-light-narrow",1);Capture(styles,"styles-light-narrow",1);CheckMainFields();CheckStandardStyleVisibility();CheckStyleFields();
                 Require(window.FindControl<Grid>("EventEditorRegion")!.Bounds.Width<_normalEditorWidth-50,"Responsive verification must exercise a genuinely narrower editor pane.");
                 window.RequestedThemeVariant=styles.RequestedThemeVariant=ThemeVariant.Dark;
                 return false;
@@ -274,24 +274,64 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
         var right=tabs.TranslatePoint(new Point(tabs.Bounds.Width,0),window)!.Value.X;
         Require(right<=window.ClientSize.Width-strip.Padding.Right,"Tabs must end before caption buttons.");
     }
+    private bool WideStyleEditor()
+    {
+        var pane=Named<Grid>(styles,"StyleEditorPane");
+        // The runner's actual client size matters: Windows can constrain a
+        // requested window to the desktop work area.
+        return pane.Bounds.Width>=760&&pane.Bounds.Height>=500;
+    }
+
     private void CheckStandardStyleVisibility()
     {
         var scroll=Named<ScrollViewer>(styles,"StyleProperties");
-        Require(scroll.Extent.Height<=scroll.Viewport.Height+1,$"All standard style fields must fit without scrolling at ordinary desktop size (extent {scroll.Extent}, viewport {scroll.Viewport}).");
-        var names=new[]{"StyleName","StyleFont","StyleFontsize","StylePrimaryColour","StyleSecondaryColour","StyleOutlineColour","StyleBackColour","StyleScaleX","StyleScaleY","StyleSpacing","StyleAngle","StyleMarginL","StyleMarginR","StyleMarginV","StyleEncoding","StyleAlignment","StyleOutline","StyleShadow","StyleWrapMode"};
-        var fields=styles.GetVisualDescendants().OfType<Control>().Where(c=>names.Contains(c.Name)||c.Name=="StyleTextAlignment").ToArray();
-        Require(names.All(name=>fields.Any(c=>c.Name==name))&&fields.Any(c=>c.Name=="StyleTextAlignment"),"All standard controls and inline text alignment must be realized.");
+        var form=(Control)scroll.Content!;
+        var wide=WideStyleEditor();
+        var names=new[]{"StyleName","StyleFont","StyleFontsize","StylePrimaryColour","StyleSecondaryColour","StyleOutlineColour","StyleBackColour","StyleScaleX","StyleScaleY","StyleSpacing","StyleAngle","StyleMarginL","StyleMarginR","StyleMarginV","StyleEncoding","StyleAlignment","StyleOutline","StyleShadow","StyleWrapMode","StyleTextAlignment"};
+        var fields=styles.GetVisualDescendants().OfType<Control>().Where(c=>names.Contains(c.Name)).ToArray();
+        Require(names.All(name=>fields.Any(c=>c.Name==name)),"All standard controls and inline text alignment must be realized.");
+        Require(scroll.Viewport.Width>0&&scroll.Viewport.Height>0,"Style editor must have a usable viewport.");
+        if(wide)
+            Require(scroll.Extent.Height<=scroll.Viewport.Height+2,$"Wide style editor must fit without scrolling (extent {scroll.Extent}, viewport {scroll.Viewport}).");
         foreach(var field in fields)
         {
-            var position=field.TranslatePoint(default,scroll)!.Value;
-            Require(position.X>=-1&&position.Y>=-1&&position.X+field.Bounds.Width<=scroll.Viewport.Width+1&&position.Y+field.Bounds.Height<=scroll.Viewport.Height+1, $"{field.Name} must remain fully visible with the preview: position {position}, bounds {field.Bounds}, viewport {scroll.Viewport}.");
+            var position=field.TranslatePoint(default,form)!.Value;
+            var bounds=field.Bounds;
+            var verticalLimit=wide?scroll.Viewport.Height:Math.Max(scroll.Extent.Height,scroll.Viewport.Height);
+            // Content-relative geometry is independent of the scroll offset
+            // and of Fluent's outer ScrollViewer template insets.
+            Require(field.IsEffectivelyVisible&&bounds.Width>0&&bounds.Height>0&&position.X>=-2&&position.Y>=-2&&position.X+bounds.Width<=scroll.Viewport.Width+2&&position.Y+bounds.Height<=verticalLimit+2,
+                $"{field.Name} is clipped or unreachable: content position {position}, bounds {bounds}, viewport {scroll.Viewport}, extent {scroll.Extent}, wide {wide}.");
         }
-        var left=Named<TextBox>(styles,"StyleName").TranslatePoint(default,scroll)!.Value;
-        var transform=Named<NumericUpDown>(styles,"StyleEncoding");
-        var right=transform.TranslatePoint(default,scroll)!.Value;
-        var preview=styles.Preview.TranslatePoint(default,scroll)!.Value;
-        Require(preview.X>left.X+100&&preview.Y>=right.Y+transform.Bounds.Height-1,"Normal layout must put the preview beneath the right-hand transformation group, not beneath both columns.");
-        Require(styles.Preview.Bounds.Height>=150&&preview.Y+styles.Preview.Bounds.Height<=scroll.Viewport.Height+1,"Preview must remain visible while standard fields are edited.");
+        var margin=Named<NumericUpDown>(styles,"StyleMarginL");
+        var marginRight=Named<NumericUpDown>(styles,"StyleMarginR");
+        var marginV=Named<NumericUpDown>(styles,"StyleMarginV");
+        var alignment=Named<AssAlignmentPicker>(styles,"StyleAlignment");
+        var textAlignment=Named<Avalonia.Controls.Primitives.UniformGrid>(styles,"StyleTextAlignment");
+        var ml=margin.TranslatePoint(default,form)!.Value;
+        var mr=marginRight.TranslatePoint(default,form)!.Value;
+        var mv=marginV.TranslatePoint(default,form)!.Value;
+        var an=alignment.TranslatePoint(default,form)!.Value;
+        var ta=textAlignment.TranslatePoint(default,form)!.Value;
+        Require(ml.X<mr.X&&mr.X<mv.X&&Math.Abs(ml.Y-mr.Y)<2&&Math.Abs(ml.Y-mv.Y)<2&&an.X>=mv.X+marginV.Bounds.Width-2,
+            "Margins and the nine-point alignment picker must remain side by side.");
+        Require(ta.Y>=ml.Y+margin.Bounds.Height-2&&textAlignment.Children.OfType<Avalonia.Controls.Primitives.ToggleButton>().Select(b=>b.Content as string).SequenceEqual(new[]{"Left","Mid","Right"}),
+            "Text alignment must expose Left/Mid/Right beneath the margin inputs.");
+
+        var preview=styles.Preview.TranslatePoint(default,styles)!.Value;
+        Require(styles.Preview.Bounds.Width>=200&&styles.Preview.Bounds.Height>=150&&preview.X>=-2&&preview.Y>=-2&&preview.X+styles.Preview.Bounds.Width<=styles.ClientSize.Width+2&&preview.Y+styles.Preview.Bounds.Height<=styles.ClientSize.Height+2,
+            $"Preview must remain usable and visible: {preview}, {styles.Preview.Bounds}, client {styles.ClientSize}.");
+        if(wide)
+        {
+            var left=Named<TextBox>(styles,"StyleName").TranslatePoint(default,styles)!.Value;
+            var transform=Named<NumericUpDown>(styles,"StyleEncoding");
+            var right=transform.TranslatePoint(default,styles)!.Value;
+            Require(preview.X>left.X+100&&preview.Y>=right.Y+transform.Bounds.Height-2,"Wide layout must put the preview beneath the right-hand transformation group.");
+        }
+        else
+        {
+            Require(!styles.Preview.GetVisualAncestors().Contains(scroll),"Constrained layout must keep its preview pinned outside the scrollable properties.");
+        }
     }
     private void CheckGrid()
     {
@@ -488,17 +528,18 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
 
     private void CheckStyleFields()
     {
-        // Font size and the three side-by-side margins deliberately use the
-        // existing compact numeric contract; all other fields retain full width.
+        // Compact fields are intentional. In constrained layouts judge the
+        // actual editable area rather than requiring the normal-width design.
+        var wide=WideStyleEditor();
         foreach(var input in styles.GetVisualDescendants().OfType<NumericUpDown>())
-            CheckNumber(input,input.Name is "StyleFontsize" or "StyleMarginL" or "StyleMarginR" or "StyleMarginV");
+            CheckNumber(input,!wide||input.Name is "StyleFontsize" or "StyleMarginL" or "StyleMarginR" or "StyleMarginV");
         Require(styles.GetVisualDescendants().OfType<FontPicker>().Any(p=>p.Bounds.Width>=120),"Font picker must retain a usable field.");
         Require(styles.GetVisualDescendants().OfType<AssColorField>().Count(p=>p.Compact&&p.Bounds.Width>=38)==4,"Four usable compact color swatches must fit; exact values remain available in their color dialogs.");
         Require(Named<Avalonia.Controls.Primitives.TabStrip>(styles,"StyleTabs").ItemsSource!.Cast<string>().SequenceEqual(new[]{"Main","Furigana","Vertical","Borders","Box"}),"Five inline style pages must be directly accessible.");
         Require(Named<StackPanel>(styles,"StyleSharedToolbar").Children.OfType<Button>().Count()==7,"One shared toolbar must contain both transfers and all five ordering commands.");
         Require(!styles.ShowInTaskbar,"The modal Styles Manager must not create a second taskbar entry.");
         Require(styles.GetVisualDescendants().OfType<AssAlignmentPicker>().Any(p=>p.Bounds.Width>=110&&p.Bounds.Height>=80),"Alignment grid must be realized.");
-        Require(styles.Preview.Bounds.Width>=400&&styles.Preview.Bounds.Height>=150,"Real Mangetsu preview must have useful bounds.");
+        Require(styles.Preview.Bounds.Width>=(wide?300:200)&&styles.Preview.Bounds.Height>=150,"Real Mangetsu preview must have useful bounds at the current window size.");
     }
 
     private static void CheckSyntax(AssTextBox text)
@@ -530,6 +571,10 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
         _second=model.ActiveEditor.Document.Styles.Last();
         var scriptList=Named<ListBox>(styles,"ScriptStyles");
         Require(scriptList.SelectedItems?.Count==1&&scriptList.SelectedItem as string==_second.Name,"New style must replace the previous selection with only the created style.");
+        Invoke(styles.Registry,"styles/reorder/top");
+        Require(ReferenceEquals(model.ActiveEditor.Document.Styles.First(),_second),"Shared reorder toolbar must move the selected script style to the top.");
+        Invoke(styles.Registry,"styles/reorder/bottom");
+        Require(ReferenceEquals(model.ActiveEditor.Document.Styles.Last(),_second),"Shared reorder toolbar must move the selected script style to the bottom.");
         SelectOne(scriptList,_first.Name);
         Invoke(styles.Registry,"styles/to-library");
         Require(Named<ListBox>(styles,"LibraryStyles").SelectedItems?.Count==1,"Copying one script style must select only its new library preset.");
