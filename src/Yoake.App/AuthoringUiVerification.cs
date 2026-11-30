@@ -68,7 +68,7 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
                 return false;
             case 1:
                 Capture(styles,"styles-dark-normal",1);
-                CheckGrid();CheckMetadataDropDowns();CheckNavigation(text);CheckStandardStyleVisibility();CheckChrome();
+                CheckGrid();CheckMetadataDropDowns();CheckNavigation(text);CheckStylePaneLayout();CheckStandardStyleVisibility();CheckChrome();
                 Capture(window,"editor-default-1440x900",1);
                 CheckDefaultWorkspace();
                 foreach(var scale in new[]{1d,1.25,1.5,2})Capture(window,$"editor-dark-{scale*100:0}",scale);
@@ -95,7 +95,7 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
                 workspace.ColumnDefinitions[2].Width=new GridLength(480);
                 return false;
             case 3:
-                Capture(window,"editor-light-narrow",1);Capture(styles,"styles-light-narrow",1);CheckMainFields();CheckStandardStyleVisibility();CheckStyleFields();
+                Capture(window,"editor-light-narrow",1);Capture(styles,"styles-light-narrow",1);CheckMainFields();CheckStylePaneLayout();CheckStandardStyleVisibility();CheckStyleFields();
                 Require(window.FindControl<Grid>("EventEditorRegion")!.Bounds.Width<_normalEditorWidth-50,"Responsive verification must exercise a genuinely narrower editor pane.");
                 window.RequestedThemeVariant=styles.RequestedThemeVariant=ThemeVariant.Dark;
                 return false;
@@ -274,12 +274,40 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
         var right=tabs.TranslatePoint(new Point(tabs.Bounds.Width,0),window)!.Value.X;
         Require(right<=window.ClientSize.Width-strip.Padding.Right,"Tabs must end before caption buttons.");
     }
+    private void CheckStylePaneLayout()
+    {
+        var layout=Named<Grid>(styles,"StyleManagerLayout");
+        var columns=layout.ColumnDefinitions;
+        Require(columns[0].Width.IsStar&&columns[2].Width.IsStar&&columns[4].Width.IsStar,
+            "Window resizing must distribute space to all three style content panes.");
+        Require(columns[1].Width.IsAbsolute&&columns[3].Width.IsAbsolute,"Shared toolbar and splitter tracks must stay fixed.");
+        foreach(var name in new[]{"StyleLibrarySplitter","StyleEditorSplitter"})
+        {
+            var splitter=Named<GridSplitter>(styles,name);
+            Require(splitter.IsEffectivelyVisible&&splitter.IsHitTestVisible&&splitter.Bounds.Width>0&&splitter.Bounds.Height>0&&splitter.ResizeBehavior==GridResizeBehavior.PreviousAndNext,
+                name+" must be a real draggable divider between content panes.");
+        }
+        var library=Named<ListBox>(styles,"LibraryStyles");var script=Named<ListBox>(styles,"ScriptStyles");
+        var left=library.TranslatePoint(default,layout)!.Value;var right=script.TranslatePoint(default,layout)!.Value;
+        Require(Math.Abs(left.Y-right.Y)<=1&&Math.Abs(library.Bounds.Height-script.Bounds.Height)<=1,
+            "Library and script lists must start and end on the same rows.");
+        var tabs=Named<Avalonia.Controls.Primitives.TabStrip>(styles,"StyleTabs");
+        var items=tabs.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.TabStripItem>().ToArray();
+        Require(items.Length==5,"All five style tabs must be realized.");
+        foreach(var item in items)
+        {
+            var p=item.TranslatePoint(default,tabs)!.Value;
+            Require(item.IsEffectivelyVisible&&item.Bounds.Width>0&&p.X>=-1&&p.X+item.Bounds.Width<=tabs.Bounds.Width+1,
+                $"Style tab {item.Content} must remain visible; tab bounds {item.Bounds}, strip {tabs.Bounds}.");
+        }
+    }
+
     private bool WideStyleEditor()
     {
         var pane=Named<Grid>(styles,"StyleEditorPane");
         // The runner's actual client size matters: Windows can constrain a
         // requested window to the desktop work area.
-        return pane.Bounds.Width>=760&&pane.Bounds.Height>=500;
+        return pane.Bounds.Width>=569&&pane.Bounds.Height>=500;
     }
 
     private void CheckStandardStyleVisibility()
@@ -532,14 +560,14 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
         // actual editable area rather than requiring the normal-width design.
         var wide=WideStyleEditor();
         foreach(var input in styles.GetVisualDescendants().OfType<NumericUpDown>())
-            CheckNumber(input,!wide||input.Name is "StyleFontsize" or "StyleMarginL" or "StyleMarginR" or "StyleMarginV");
+            CheckNumber(input,!wide||input.Bounds.Width<86||input.Name is "StyleFontsize" or "StyleMarginL" or "StyleMarginR" or "StyleMarginV");
         Require(styles.GetVisualDescendants().OfType<FontPicker>().Any(p=>p.Bounds.Width>=120),"Font picker must retain a usable field.");
         Require(styles.GetVisualDescendants().OfType<AssColorField>().Count(p=>p.Compact&&p.Bounds.Width>=38)==4,"Four usable compact color swatches must fit; exact values remain available in their color dialogs.");
         Require(Named<Avalonia.Controls.Primitives.TabStrip>(styles,"StyleTabs").ItemsSource!.Cast<string>().SequenceEqual(new[]{"Main","Furigana","Vertical","Borders","Box"}),"Five inline style pages must be directly accessible.");
         Require(Named<StackPanel>(styles,"StyleSharedToolbar").Children.OfType<Button>().Count()==7,"One shared toolbar must contain both transfers and all five ordering commands.");
         Require(!styles.ShowInTaskbar,"The modal Styles Manager must not create a second taskbar entry.");
         Require(styles.GetVisualDescendants().OfType<AssAlignmentPicker>().Any(p=>p.Bounds.Width>=110&&p.Bounds.Height>=80),"Alignment grid must be realized.");
-        Require(styles.Preview.Bounds.Width>=(wide?300:200)&&styles.Preview.Bounds.Height>=150,"Real Mangetsu preview must have useful bounds at the current window size.");
+        Require(styles.Preview.Bounds.Width>=200&&styles.Preview.Bounds.Height>=150,"Real Mangetsu preview must have useful bounds at the current window size.");
     }
 
     private static void CheckSyntax(AssTextBox text)

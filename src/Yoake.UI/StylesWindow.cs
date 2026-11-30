@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.Controls.Primitives;
+using Avalonia.Styling;
 using Yoake.Core.Commands;
 using Yoake.Core.Subtitles;
 using Yoake.UI.Commands;
@@ -31,7 +32,7 @@ public sealed class StylesWindow : Window
     private bool _buildingFields;
     private Panel? _fieldTarget;
     private readonly TextBlock _status=new(){FontSize=11,TextWrapping=TextWrapping.Wrap};
-    private readonly TabStrip _tabs=new(){Name="StyleTabs",ItemsSource=new[]{"Main","Furigana","Vertical","Borders","Box"},SelectedIndex=0};
+    private readonly TabStrip _tabs=new(){Name="StyleTabs",ItemsSource=new[]{"Main","Furigana","Vertical","Borders","Box"},SelectedIndex=0,FontSize=12};
     private readonly Dictionary<string,string?> _defaultChanges=new(StringComparer.Ordinal);
     private bool _activeLibrary;
     private int _borderLayer=1;
@@ -54,28 +55,62 @@ public sealed class StylesWindow : Window
         if(_library.Collections.Count==0)_library.Create("Personal");
         Title="";ShowInTaskbar=false;Width=1320;Height=740;MinWidth=940;MinHeight=570;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         this.Bind(BackgroundProperty,this.GetResourceObservable("AppBackgroundBrush"));
-        var root=new Grid{ColumnDefinitions=new("1*,32,1*,4,4.8*"),RowDefinitions=new("*,Auto"),Margin=new Thickness(8),ColumnSpacing=5,RowSpacing=5};Content=root;
-        if(splitWeights is {Length:3})for(var i=0;i<3;i++)root.ColumnDefinitions[i*2].Width=new GridLength(splitWeights[i],GridUnitType.Star);
-        Closed+=(_,_)=>{try{saveLayout?.Invoke(new[]{root.ColumnDefinitions[0].ActualWidth,root.ColumnDefinitions[2].ActualWidth,root.ColumnDefinitions[4].ActualWidth}.Select(w=>w/200).ToArray());}catch(Exception e){_commands.ReportFailure("styles/layout",e);}};
-        root.ColumnDefinitions[0].MinWidth=168;root.ColumnDefinitions[2].MinWidth=160;root.ColumnDefinitions[4].MinWidth=440;
-        foreach(var column in new[]{3}){var splitter=new GridSplitter{ResizeDirection=GridResizeDirection.Columns,Background=new SolidColorBrush(Color.FromArgb(70,128,128,128))};Grid.SetColumn(splitter,column);root.Children.Add(splitter);}
-        var storage=new Grid{RowDefinitions=new("22,28,Auto,*,Auto"),RowSpacing=3};root.Children.Add(storage);
-        storage.Children.Add(new TextBlock{Text="STYLE LIBRARY",FontWeight=FontWeight.SemiBold,FontSize=12});At(storage,_collections,1);
+        // Keep all three content panes star-sized. The middle track contains
+        // the fixed-width toolbar and a separate splitter hit area.
+        CanResize=true;
+        var root=new Grid{Name="StyleManagerLayout",ColumnDefinitions=new("1*,40,1*,6,4.8*"),RowDefinitions=new("22,28,Auto,*,Auto,Auto"),Margin=new Thickness(8),ColumnSpacing=5,RowSpacing=3};Content=root;
+        root.ColumnDefinitions[0].MinWidth=144;root.ColumnDefinitions[2].MinWidth=144;root.ColumnDefinitions[4].MinWidth=570;
+        if(splitWeights is {Length:3}&&splitWeights.All(w=>double.IsFinite(w)&&w>0))
+            for(var i=0;i<3;i++)root.ColumnDefinitions[i*2].Width=new GridLength(splitWeights[i],GridUnitType.Star);
+        var layoutChanged=false;
+        foreach(var column in new[]{1,3})
+        {
+            var splitter=new GridSplitter
+            {
+                Name=column==1?"StyleLibrarySplitter":"StyleEditorSplitter",
+                ResizeDirection=GridResizeDirection.Columns,ResizeBehavior=GridResizeBehavior.PreviousAndNext,
+                HorizontalAlignment=column==1?HorizontalAlignment.Left:HorizontalAlignment.Stretch,
+                VerticalAlignment=VerticalAlignment.Stretch,Width=column==1?5:6,
+                Background=new SolidColorBrush(Color.FromArgb(70,128,128,128))
+            };
+            splitter.DragCompleted+=(_,_)=>layoutChanged=true;
+            Grid.SetColumn(splitter,column);Grid.SetRowSpan(splitter,5);root.Children.Add(splitter);
+        }
+        Closed+=(_,_)=>{try
+        {
+            // Only a deliberate divider adjustment changes stored proportions.
+            // Opening or resizing on a smaller screen must not rewrite them.
+            if(layoutChanged)
+            {
+                var weights=new[]{root.ColumnDefinitions[0].Width.Value,root.ColumnDefinitions[2].Width.Value,root.ColumnDefinitions[4].Width.Value};
+                var total=weights.Sum();
+                if(total>0)saveLayout?.Invoke(weights.Select(w=>w*6.8/total).ToArray());
+            }
+        }catch(Exception e){_commands.ReportFailure("styles/layout",e);}};
+        void Place(Control control,int column,int row){Grid.SetColumn(control,column);At(root,control,row);}
+        Place(new TextBlock{Text="STYLE LIBRARY",FontWeight=FontWeight.SemiBold,FontSize=12},0,0);
+        Place(new TextBlock{Text="CURRENT SCRIPT",FontWeight=FontWeight.SemiBold,FontSize=12},2,0);
+        Place(_collections,0,1);
         var collectionControls=new StackPanel{Spacing=3};collectionControls.Children.Add(_collectionName);
-        var collectionEdit=new Expander{Header="Manage collections",Content=collectionControls,FontSize=11,Padding=new Thickness(0)};At(storage,collectionEdit,2);
-        var catalogBar=new UniformGrid{Columns=3};collectionControls.Children.Add(catalogBar);var libraryBar=new UniformGrid{Columns=4};At(storage,libraryBar,4);At(storage,_libraryList,3);
-        var script=new Grid{RowDefinitions=new("22,28,*,Auto"),RowSpacing=3};Grid.SetColumn(script,2);root.Children.Add(script);
-        script.Children.Add(new TextBlock{Text="CURRENT SCRIPT",FontWeight=FontWeight.SemiBold,FontSize=12});
-        At(script,_scriptList,2);var scriptBar=new UniformGrid{Columns=4};At(script,scriptBar,3);
-        var copyBar=new StackPanel{Name="StyleSharedToolbar",Spacing=4,VerticalAlignment=VerticalAlignment.Center};Grid.SetColumn(copyBar,1);root.Children.Add(copyBar);
-        var pane=new Grid{Name="StyleEditorPane",RowDefinitions=new("32,*,Auto"),RowSpacing=5};Grid.SetColumn(pane,4);root.Children.Add(pane);
-        var form=new Grid{ColumnDefinitions=new("*,1.25*"),RowDefinitions=new("*"),ColumnSpacing=7,RowSpacing=4};
+        var collectionEdit=new Expander{Header="Manage collections",Content=collectionControls,FontSize=11,Padding=new Thickness(0),HorizontalAlignment=HorizontalAlignment.Stretch};Place(collectionEdit,0,2);
+        var catalogBar=new UniformGrid{Columns=3};collectionControls.Children.Add(catalogBar);
+        var libraryBar=new UniformGrid{Columns=4};Place(libraryBar,0,4);Place(_libraryList,0,3);
+        var scriptBar=new UniformGrid{Columns=4};Place(scriptBar,2,4);Place(_scriptList,2,3);
+        var copyBar=new StackPanel{Name="StyleSharedToolbar",Spacing=4,Width=30,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center};Place(copyBar,1,3);
+        var pane=new Grid{Name="StyleEditorPane",RowDefinitions=new("30,*,Auto"),RowSpacing=5};Grid.SetColumn(pane,4);Grid.SetRowSpan(pane,5);root.Children.Add(pane);
+        _tabs.Styles.Add(new Style(selector=>selector.OfType<TabStripItem>())
+        {
+            Setters={new Setter(TabStripItem.FontSizeProperty,12d),new Setter(TabStripItem.PaddingProperty,new Thickness(8,3)),new Setter(TabStripItem.MinWidthProperty,0d),new Setter(TabStripItem.MinHeightProperty,0d)}
+        });
+        // The margins/alignment group needs more width than the right-hand
+        // numeric groups. Retain both columns at the supported minimum.
+        var form=new Grid{ColumnDefinitions=new("1.2*,*"),RowDefinitions=new("*"),ColumnSpacing=7,RowSpacing=4};
         var rightEditor=new Grid{RowDefinitions=new("Auto,*"),RowSpacing=4};
         rightEditor.Children.Add(_rightFields);
         form.Children.Add(_fields);Grid.SetColumn(rightEditor,1);form.Children.Add(rightEditor);
         var properties=new ScrollViewer{Name="StyleProperties",Content=form,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         pane.Children.Add(_tabs);At(pane,properties,1);
-        var footer=new Grid{ColumnDefinitions=new("*,Auto")};Grid.SetRow(footer,1);Grid.SetColumnSpan(footer,5);root.Children.Add(footer);footer.Children.Add(_status);
+        var footer=new Grid{ColumnDefinitions=new("*,Auto")};Grid.SetRow(footer,5);Grid.SetColumnSpan(footer,5);root.Children.Add(footer);footer.Children.Add(_status);
         var editBar=new StackPanel{Orientation=Orientation.Horizontal,Spacing=3,HorizontalAlignment=HorizontalAlignment.Right};Grid.SetColumn(editBar,1);footer.Children.Add(editBar);
         var sampleRow=new Grid{ColumnDefinitions=new("115,*"),ColumnSpacing=4};sampleRow.Children.Add(_previewMode);Grid.SetColumn(_sample,1);sampleRow.Children.Add(_sample);
         var previewBody=new Grid{RowDefinitions=new("*,Auto"),RowSpacing=4,MinHeight=180};previewBody.Children.Add(Preview);At(previewBody,sampleRow,1);
@@ -87,7 +122,7 @@ public sealed class StylesWindow : Window
             // The two left lists and their splitter weights are independent of
             // this editor-only layout. At normal size, match the SVG: preview
             // occupies the spare space under the right-hand property groups.
-            var wide=pane.Bounds.Width>=760&&pane.Bounds.Height>=500;
+            var wide=pane.Bounds.Width>=569&&pane.Bounds.Height>=500;
             if(wide!=wideLayout)
             {
                 if(wide)
@@ -100,7 +135,8 @@ public sealed class StylesWindow : Window
                     rightEditor.Children.Remove(previewGroup);
                     At(pane,previewGroup,2);
                 }
-                form.ColumnDefinitions[1].Width=wide?new GridLength(1.25,GridUnitType.Star):new GridLength(0);
+                form.ColumnDefinitions[0].Width=new GridLength(wide?1.2:1,GridUnitType.Star);
+                form.ColumnDefinitions[1].Width=wide?new GridLength(1,GridUnitType.Star):new GridLength(0);
                 form.RowDefinitions=new RowDefinitions(wide?"*":"Auto,Auto");
                 Grid.SetColumn(rightEditor,wide?1:0);Grid.SetRow(rightEditor,wide?0:1);
                 wideLayout=wide;
@@ -183,9 +219,10 @@ public sealed class StylesWindow : Window
         {
             var icon=new PathIcon{Width=shared||listAction?19:14,Height=shared||listAction?19:14,Data=geometry};
             icon.Bind(PathIcon.ForegroundProperty,this.GetResourceObservable("IconForegroundBrush"));
-            if(shared||listAction){button.Content=icon;button.Padding=new Thickness(2);button.MinHeight=29;Avalonia.Automation.AutomationProperties.SetName(button,label);}
+            if(shared||listAction){button.Content=icon;button.Padding=new Thickness(2);button.MinWidth=0;button.MinHeight=29;Avalonia.Automation.AutomationProperties.SetName(button,label);}
             else{var content=new StackPanel{Orientation=Orientation.Horizontal,Spacing=4};content.Children.Add(icon);content.Children.Add(new TextBlock{Text=label});button.Content=content;}
         }
+        if(listAction&&operation=="import"){button.MinWidth=0;button.Padding=new Thickness(1);button.HorizontalContentAlignment=HorizontalAlignment.Center;}
         ToolTip.SetTip(button,id=="styles/to-script"?"Copy the selected library preset into the current script; duplicate names get a suffix.":id=="styles/to-library"?"Copy the selected script style into this library collection; duplicate names get a suffix.":label);bar.Children.Add(button);
     }
     private void Invoke(string id)
