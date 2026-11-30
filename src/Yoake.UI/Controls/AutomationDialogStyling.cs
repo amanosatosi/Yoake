@@ -34,13 +34,22 @@ internal static class AutomationDialogStyling
             var foreground = Foreground(colors.Background);
             if (colors.Background is { } background) setBackground(new SolidColorBrush(Color.Parse(background)));
             if (colors.Background is not null || colors.Foreground is not null)
+            {
                 scope.SetValue(TextElement.ForegroundProperty, foreground);
+                var disabled = new SolidColorBrush(foreground.Color, .65);
+                foreach (var state in new[] { "Unchecked", "Checked", "Indeterminate" })
+                {
+                    var key = "CheckBoxForeground" + state;
+                    SetBrush(foreground, key, key + "PointerOver", key + "Pressed");
+                    SetBrush(disabled, key + "Disabled");
+                }
+            }
 
             Set(colors.Input, "TextControlBackground", "TextControlBackgroundFocused", "ComboBoxBackground", "ComboBoxDropDownBackground",
                 "NumericUpDownBackground", "CheckBoxCheckBackgroundFillUnchecked");
             if (colors.Foreground is not null || colors.Input is not null || colors.Background is not null)
                 SetBrush(Foreground(colors.Input), "TextControlForeground", "TextControlForegroundFocused", "TextControlForegroundPointerOver",
-                    "ComboBoxForeground", "NumericUpDownForeground", "CheckBoxForeground", "CheckBoxForegroundPointerOver");
+                    "ComboBoxForeground", "NumericUpDownForeground");
             Set(colors.Button, "ButtonBackground", "ButtonBackgroundPressed");
             if (colors.Foreground is not null || colors.Button is not null || colors.Background is not null)
                 SetBrush(Foreground(colors.Button), "ButtonForeground", "ButtonForegroundPressed");

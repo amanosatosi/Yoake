@@ -101,6 +101,9 @@ internal sealed class AutomationAppearanceAcceptance(IClassicDesktopStyleApplica
             Require(window.Background is not ISolidColorBrush main || main.Color != Color.Parse("#203530"), "The script theme reached the main window.");
             Require(dialog.Resources["ButtonForeground"] is ISolidColorBrush buttonText && buttonText.Color.R > 210,
                 "The button text must remain light over a dark dialog surface.");
+            var follow = Named<CheckBox>(dialog, "AutomationControl_follow");
+            Require(follow.IsChecked == true && follow.Foreground is ISolidColorBrush checkText && checkText.Color.R > 210,
+                "The checked label must remain light over the same dark dialog surface.");
             Capture(dialog, Path.Combine(folder, "automation-dialog.png"));
             Click(Button(dialog, "Cancel"));
         }
@@ -123,7 +126,7 @@ internal sealed class AutomationAppearanceAcceptance(IClassicDesktopStyleApplica
             Click(AutomationButton(first, "AutomationLayoutCancel"));
             Require(await edit && ReferenceEquals(initialLayout, model.AutomationPreferences.Layout), "Cancel must discard the layout draft.");
 
-            const string groupName = "Automation Acceptance Group";
+            const string groupName = "Karaoke Effects · Preview";
             stage = "opening the layout editor for apply";
             existingEditors = desktop.Windows.OfType<AutomationLayoutWindow>().ToHashSet();
             edit = model.Registry.InvokeAsync(CommandIds.AutomationLayout, new()).AsTask();
@@ -137,6 +140,7 @@ internal sealed class AutomationAppearanceAcceptance(IClassicDesktopStyleApplica
             var destinations = Named<ComboBox>(editor, "AutomationLayoutDestinations");
             destinations.SelectedItem = destinations.Items.Cast<object>().Single(item => Equals(item.ToString(), groupName));
             Click(AutomationButton(editor, "AutomationLayoutMove"));
+            if (list.SelectedItem is { } selection) list.ScrollIntoView(selection);
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
             Capture(editor, Path.Combine(folder, "automation-layout.png"));
             stage = "applying the layout draft";
