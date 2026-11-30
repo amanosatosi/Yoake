@@ -21,8 +21,8 @@ public sealed class FontPicker : UserControl
     private bool _sync;
     private bool _browserFocusPending;
     private readonly Button _browse=new(){Name="BrowseFonts",Width=26,Padding=new Thickness(2),MinHeight=26};
-    private readonly ListBox _list=new(){Name="InstalledFonts",MaxHeight=300,MinWidth=260};
-    private readonly Popup _popup=new(){Placement=PlacementMode.Bottom,IsLightDismissEnabled=true};
+    private readonly ListBox _list=new(){Name="InstalledFonts",MaxHeight=300,MinWidth=0};
+    private readonly Popup _popup=new(){Name="FontBrowserPopup",Placement=PlacementMode.BottomEdgeAlignedLeft,IsLightDismissEnabled=true};
     public IReadOnlyList<string> InstalledFamilies=>_fonts;
     public bool IsBrowserOpen=>_popup.IsOpen;
     public string FontName {get=>GetValue(FontNameProperty);set=>SetValue(FontNameProperty,value);}
@@ -32,8 +32,10 @@ public sealed class FontPicker : UserControl
         _list.Styles.Add(new Style(s=>s.OfType<ListBoxItem>()){Setters={new Setter(ListBoxItem.MinHeightProperty,new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("YoakeUiRowHeight")),new Setter(ListBoxItem.PaddingProperty,new Thickness(6,0)),new Setter(ListBoxItem.VerticalContentAlignmentProperty,Avalonia.Layout.VerticalAlignment.Center)}});
         var panel=new StackPanel();var row=new Grid{ColumnDefinitions=new("*,Auto")};row.Children.Add(_entry);Grid.SetColumn(_browse,1);row.Children.Add(_browse);panel.Children.Add(row);panel.Children.Add(_status);Content=panel;
         var arrow=new PathIcon{Width=12,Height=12,Data=IconGeometries.StepDown};arrow.Bind(PathIcon.ForegroundProperty,this.GetResourceObservable("IconForegroundBrush"));_browse.Content=arrow;
-        _popup.PlacementTarget=this;var browser=new Border{Child=_list,BorderThickness=new Thickness(1),BorderBrush=Brushes.Gray};_popup.Child=browser;panel.Children.Add(_popup);
+        _popup.PlacementTarget=row;var browser=new Border{Child=_list,BorderThickness=new Thickness(1),BorderBrush=Brushes.Gray};_popup.Child=browser;panel.Children.Add(_popup);
         browser.Bind(Border.BackgroundProperty,this.GetResourceObservable("AppBackgroundBrush"));
+        browser.Bind(Border.BorderBrushProperty,this.GetResourceObservable("DividerBrush"));
+        row.SizeChanged+=(_,_)=>{if(row.Bounds.Width>0)browser.Width=row.Bounds.Width;};
         _browse.Click+=(_,_)=>{if(_popup.IsOpen)CloseBrowser();else OpenBrowser();};ToolTip.SetTip(_browse,"Browse all installed font families (Alt+Down)");
         _entry.KeyDown+=(_,e)=>{if(e.Key==Key.Down&&(e.KeyModifiers is KeyModifiers.None or KeyModifiers.Alt)){OpenBrowser();_list.Focus();e.Handled=true;}else if(e.Key==Key.Escape)_popup.IsOpen=false;};
         // Avalonia's ListBoxItem consumes Enter for selection during bubbling.
@@ -73,9 +75,9 @@ public sealed class FontPicker : UserControl
         if(!_browserFocusPending||!_popup.IsOpen)return;
         if(_list.ContainerFromIndex(Math.Max(0,_list.SelectedIndex)) is ListBoxItem row&&row.Focus())_browserFocusPending=false;
     }
-    public void OpenBrowser(){_entry.IsDropDownOpen=false;PopulateBrowser();_browserFocusPending=true;_popup.IsOpen=true;Avalonia.Threading.Dispatcher.UIThread.Post(()=>{if(_popup.IsOpen){_browserFocusPending=true;_list.Focus();if(_list.SelectedItem is {} selected)_list.ScrollIntoView(selected);FocusBrowserRow();}});}
+    public void OpenBrowser(){_entry.IsDropDownOpen=false;if(_popup.PlacementTarget is Control target&&_popup.Child is Control child&&target.Bounds.Width>0)child.Width=target.Bounds.Width;PopulateBrowser();_browserFocusPending=true;_popup.IsOpen=true;Avalonia.Threading.Dispatcher.UIThread.Post(()=>{if(_popup.IsOpen){_browserFocusPending=true;_list.Focus();if(_list.SelectedItem is {} selected)_list.ScrollIntoView(selected);FocusBrowserRow();}});}
     public void CloseBrowser(){_browserFocusPending=false;_popup.IsOpen=false;}
-    private void Choose(){if(_fonts.Length==0||_list.SelectedItem is not string family)return;SetCurrentValue(FontNameProperty,family);ValueChanged?.Invoke(this,EventArgs.Empty);CloseBrowser();_entry.Focus();}
+    private void Choose(){if(_fonts.Length==0||_list.SelectedItem is not string family)return;CloseBrowser();SetCurrentValue(FontNameProperty,family);_entry.IsDropDownOpen=false;ValueChanged?.Invoke(this,EventArgs.Empty);_entry.Focus();}
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);

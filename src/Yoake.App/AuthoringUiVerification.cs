@@ -280,8 +280,12 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
         var layout=Named<Grid>(styles,"StyleManagerLayout");
         var columns=layout.ColumnDefinitions;
         Require(columns.All(c=>c.Width.IsAbsolute),"Style pane widths must be explicit and bounded.");
-        Require(Math.Abs(columns[0].ActualWidth+columns[1].ActualWidth+columns[2].ActualWidth+columns[3].ActualWidth+columns[4].ActualWidth+4*layout.ColumnSpacing-layout.Bounds.Width)<=2,
-            "Style panes must fill the available width without spilling outside the window.");
+        Require(Math.Abs(columns.Sum(c=>c.Width.Value)+4*layout.ColumnSpacing-layout.Bounds.Width)<=2,
+            $"Requested pane tracks must fill the available width: tracks {string.Join(",",columns.Select(c=>c.Width.Value))}, spacing {layout.ColumnSpacing}, root {layout.Bounds}, client {styles.ClientSize}.");
+        var editor=Named<Grid>(styles,"StyleEditorPane");var editorRight=editor.TranslatePoint(new Point(editor.Bounds.Width,0),layout)!.Value.X;
+        Require(Math.Abs(editorRight-layout.Bounds.Width)<=2,$"Editor must end at the actual layout boundary: {editorRight}, layout {layout.Bounds}.");
+        var form=Named<Grid>(styles,"StyleEditorForm");
+        Require(form.ColumnDefinitions[0].Width.IsStar&&form.ColumnDefinitions[0].MaxWidth<=340&&form.ColumnDefinitions[1].Width.IsStar,"Standard fields must stay compact; the preview receives surplus horizontal space.");
         foreach(var name in new[]{"StyleLibrarySplitter","StyleEditorSplitter"})
         {
             var splitter=Named<Border>(styles,name);

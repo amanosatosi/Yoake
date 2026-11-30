@@ -61,14 +61,14 @@ public sealed class StylesWindow : Window
         // widths avoid GridSplitter's star/minimum redistribution involving
         // the third pane and preserve the fixed toolbar track.
         CanResize=true;
-        var root=new Grid{Name="StyleManagerLayout",ColumnDefinitions=new("128,40,128,10,570"),RowDefinitions=new("Auto,0,20,*,Auto,Auto"),Margin=new Thickness(8),ColumnSpacing=5,RowSpacing=3,ClipToBounds=true};Content=root;
+        var root=new Grid{Name="StyleManagerLayout",ColumnDefinitions=new("128,40,128,10,570"),RowDefinitions=new("Auto,0,20,*,Auto,Auto"),Margin=new Thickness(8),ColumnSpacing=0,RowSpacing=3,ClipToBounds=true};Content=root;
         // Leave actual resize travel even at the minimum supported window.
         // Previously 144+144+570+66+16=940: every pane was hard locked.
         double[] minimum=[128,128,570];
         double[] weights=splitWeights is {Length:3}&&splitWeights.All(w=>double.IsFinite(w)&&w>0)?(double[])splitWeights.Clone():[1,1,3.4];
         double[] widths=[128,128,570];
         bool layoutChanged=false;
-        const double fixedTracks=70; // toolbar + editor divider + four column gaps
+        const double fixedTracks=50; // toolbar and editor divider; no hidden Grid spacing
         void Publish(double[] values)
         {
             widths=values;
@@ -165,12 +165,13 @@ public sealed class StylesWindow : Window
         var libraryBar=new StackPanel{Orientation=Orientation.Horizontal,Spacing=2};Place(libraryBar,0,4);Place(_libraryList,0,3);
         var scriptBar=new StackPanel{Orientation=Orientation.Horizontal,Spacing=2};Place(scriptBar,2,4);Place(_scriptList,2,3);
         var copyBar=new StackPanel{Name="StyleSharedToolbar",Spacing=4,Width=30,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center};Place(copyBar,1,3);
-        var pane=new Grid{Name="StyleEditorPane",RowDefinitions=new("30,*"),RowSpacing=5};Grid.SetColumn(pane,4);Grid.SetRowSpan(pane,5);root.Children.Add(pane);
+        var pane=new Grid{Name="StyleEditorPane",RowDefinitions=new("30,*"),RowSpacing=5,Margin=new Thickness(4,0,0,0)};Grid.SetColumn(pane,4);Grid.SetRowSpan(pane,5);root.Children.Add(pane);
         _tabs.Styles.Add(new Style(selector=>selector.OfType<TabStripItem>())
         {
             Setters={new Setter(TabStripItem.FontSizeProperty,12d),new Setter(TabStripItem.FontWeightProperty,FontWeight.Normal),new Setter(TabStripItem.PaddingProperty,new Thickness(8,3)),new Setter(TabStripItem.MinWidthProperty,0d),new Setter(TabStripItem.MinHeightProperty,0d)}
         });
-        var form=new Grid{Name="StyleEditorForm",ColumnDefinitions=new("1.2*,*"),RowDefinitions=new("*"),ColumnSpacing=7};
+        var form=new Grid{Name="StyleEditorForm",ColumnDefinitions=new("*,1.25*"),RowDefinitions=new("*"),ColumnSpacing=7};
+        form.ColumnDefinitions[0].MinWidth=300;form.ColumnDefinitions[0].MaxWidth=340;
         var properties=new ScrollViewer{Name="StyleProperties",Content=_fields,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         var rightProperties=new ScrollViewer{Name="StyleRightProperties",Content=_rightFields,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=300};
         var rightEditor=new Grid{RowDefinitions=new("Auto,*"),RowSpacing=4};
@@ -462,7 +463,7 @@ public sealed class StylesWindow : Window
             _fieldTarget=Section(_fields,"Style name");Text("Name","");
             if(_tabs.SelectedIndex>0){BuildExtensionFields();RequestPreview();return;}
             var font=Section(_fields,"Font");_fieldTarget=font;
-            var fontRow=new Grid{ColumnDefinitions=new("*,78"),ColumnSpacing=4};font.Children.Add(fontRow);
+            var fontRow=new Grid{ColumnDefinitions=new("*,72"),ColumnSpacing=4};font.Children.Add(fontRow);
             if(_draft.Has("Fontname"))
             {
                 var picker=new FontPicker{Name="StyleFont",FontName=_draft.Get("Fontname")};
