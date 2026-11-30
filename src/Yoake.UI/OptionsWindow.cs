@@ -105,12 +105,24 @@ public sealed partial class OptionsWindow : Window
         Toggle("Audio", "Toshiki K-Timing auto cut", "Automatically split text into timing slots when beginning a karaoke plan.", "KaraokeAutoCutOption", s=>s.KaraokeAutoCut??true,(s,v)=>s with { KaraokeAutoCut=v }, defaults);
         Toggle("Audio", "Auto-commit timing", "Commit audio marker adjustments automatically.", "AudioAutoCommit", s=>s.AudioAutoCommit==true,(s,v)=>s with { AudioAutoCommit=v }, defaults);
         Toggle("Audio", "Advance after commit", "Move to the next line after committing audio timing.", "AudioAutoNext", s=>s.AudioAutoNext==true,(s,v)=>s with { AudioAutoNext=v }, defaults);
+        ChoiceSetting("Audio", "Drag to move timing range", "Hold this modifier while dragging inside a line's audio range. Shift alone starts Dialog Time Changer.",
+            "AudioRangeMoveGesture", Enum.GetValues<AudioRangeMoveModifier>(), s => s.AudioRangeMoveGesture, (s, v) => s with { AudioRangeMoveGesture = v }, defaults);
+        Toggle("Audio", "Preview after Dialog Time Changer", "Play the result of a completed timing edit.", "DialogTimeAutoPreview",
+            s => s.DialogTimeAutoPreview, (s, v) => s with { DialogTimeAutoPreview = v }, defaults);
+        Toggle("Audio", "Preview after Join Next", "Preview the original time range of the next line after joining.", "JoinNextAutoPreview",
+            s => s.JoinNextAutoPreview, (s, v) => s with { JoinNextAutoPreview = v }, defaults);
         Number("Audio", "Default line duration", "Duration for a new audio timing range, in milliseconds.", "AudioDefaultDuration",10,600000,s=>s.AudioDefaultDuration!.Value,(s,v)=>s with { AudioDefaultDuration=(int)v }, defaults);
         Number("Audio", "Lead-in", "Time added before a line by the lead-in action, in milliseconds.", "AudioLeadIn",0,60000,s=>s.AudioLeadIn!.Value,(s,v)=>s with { AudioLeadIn=(int)v }, defaults);
         Number("Audio", "Lead-out", "Time added after a line by the lead-out action, in milliseconds.", "AudioLeadOut",0,60000,s=>s.AudioLeadOut!.Value,(s,v)=>s with { AudioLeadOut=(int)v }, defaults);
         Toggle("Video", "Seek to selected subtitle", "Jump to the first visible frame when selecting a line.", "VideoAutoSeekOption",s=>s.VideoAutoSeek==true,(s,v)=>s with { VideoAutoSeek=v }, defaults);
         Toggle("Video", "Overscan guides", "Show safe area guides over the video preview.", "VideoOverscan",s=>s.VideoOverscan,(s,v)=>s with { VideoOverscan=v }, defaults);
         Number("Video", "Fast jump (frames)", "Number of frames skipped by fast video navigation.", "VideoFastJumpStep",1,1000000,s=>s.VideoFastJumpStep!.Value,(s,v)=>s with { VideoFastJumpStep=(int)v }, defaults);
+        var videoZoomChoices = Enumerable.Range(1, 24).Select(step => FormattableString.Invariant($"{step * 12.5:0.#}%")).ToArray();
+        ChoiceSetting("Video", "Default video zoom", "Zoom used when Force Default Zoom is enabled.", "VideoDefaultZoom",
+            videoZoomChoices, s => videoZoomChoices[s.VideoDefaultZoomEighths - 1],
+            (s, v) => s with { VideoDefaultZoomEighths = Array.IndexOf(videoZoomChoices, v) + 1 }, defaults);
+        Toggle("Video", "Force default video zoom", "Use the configured zoom when restoring a subtitle project's video view.",
+            "ForceDefaultVideoZoom", s => s.ForceDefaultVideoZoom, (s, v) => s with { ForceDefaultVideoZoom = v }, defaults);
         Paths("Automation", "Autoload directories", "One path per line. Keeps the existing Automation directory structure. Scripts use the Aegisub 3.2.2 API. Applying changed paths reloads scripts.", "AutomationAutoload",s=>s.AutomationAutoloadDirectories??MainWindowViewModel.DefaultAutomationAutoloadDirectories,(s,v)=>s with { AutomationAutoloadDirectories=v });
         Paths("Automation", "Include directories", "One path per line; ?data and ?user aliases are supported.", "AutomationIncludes",s=>s.AutomationIncludeDirectories??MainWindowViewModel.DefaultAutomationIncludeDirectories,(s,v)=>s with { AutomationIncludeDirectories=v });
         AddAutomationAppearanceSettings(defaults);

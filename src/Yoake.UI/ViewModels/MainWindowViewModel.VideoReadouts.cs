@@ -25,9 +25,7 @@ public sealed partial class MainWindowViewModel
         set
         {
             if(string.IsNullOrEmpty(value)||!VideoPlaybackSpeedChoices.Contains(value))return;
-            var speed=double.Parse(value[..^1],CultureInfo.InvariantCulture);if(speed==_videoPlaybackSpeed)return;
-            var resume=IsPlaying&&ActiveVideoPlaybackEndSeconds is not null;var end=ActiveVideoPlaybackEndSeconds;
-            if(resume)StopPlayback();_videoPlaybackSpeed=speed;OnPropertyChanged();if(resume)_=StartPlaybackAsync(end);
+            Actions["video/playback_speed/set"].Execute(double.Parse(value[..^1],CultureInfo.InvariantCulture));
         }
     }
 
@@ -37,6 +35,22 @@ public sealed partial class MainWindowViewModel
 
     private void RegisterVideoReadoutCommands()
     {
+        void SpeedCommand(string suffix, string label, Func<object?, double> calculate)
+        {
+            var speedId = "video/playback_speed/" + suffix;
+            _registry.Register(new(new(speedId, label, label, "Video"), (invocation, token) =>
+            {
+                token.ThrowIfCancellationRequested();
+                var speed = calculate(invocation.Parameter);
+                if (double.IsFinite(speed)) SetPlaybackSpeed(Math.Clamp(speed, .25, 4));
+                return ValueTask.CompletedTask;
+            }, context => _activeId is not null && (context.DocumentId is null || context.DocumentId == _activeId) && _media?.HasVideo == true));
+            Actions[speedId] = new RegistryCommand(_registry, speedId, CurrentContext, hotkeys: () => HotkeyProfile);
+        }
+        SpeedCommand("set", "Set video playback speed", value => value is double rate && rate * 4 == Math.Truncate(rate * 4) ? rate : double.NaN);
+        SpeedCommand("increase", "Increase video playback speed", _ => _videoPlaybackSpeed + .25);
+        SpeedCommand("decrease", "Decrease video playback speed", _ => _videoPlaybackSpeed - .25);
+        SpeedCommand("reset", "Reset video playback speed", _ => 1);
         const string id="video/readout/action";
         _registry.Register(new(new(id,"Video timing readout","Copy, insert or set fade from the current video frame","Video"),
             async(invocation,token)=>
@@ -77,5 +91,16 @@ public sealed partial class MainWindowViewModel
                 TextFormattingApplied?.Invoke(this,EventArgs.Empty);
             },context=>_activeId is not null&&(context.DocumentId is null||context.DocumentId==_activeId)&&FrameTimes.Count>0&&Draft is not null&&!HasGesture));
         Actions[id]=new RegistryCommand(_registry,id,CurrentContext,hotkeys:()=>HotkeyProfile);
+    }
+
+    private void SetPlaybackSpeed(double speed)
+    {
+        if (_videoPlaybackSpeed == speed) return;
+        var end = IsPlaying ? ActiveVideoPlaybackEndSeconds : null;
+        var linePlayback = _isLineVideoPlayback;
+        _videoPlaybackSpeed = speed;
+        OnPropertyChanged(nameof(VideoPlaybackSpeedText));
+        if (end is { } limit)
+            _ = linePlayback ? StartLinePlaybackAsync(limit) : StartPlaybackAsync(limit);
     }
 }

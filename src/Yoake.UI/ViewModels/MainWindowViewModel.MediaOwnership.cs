@@ -43,7 +43,15 @@ public sealed partial class MainWindowViewModel
                     if (!await OpenMediaTrackAsync(path, video, token) &&
                         (video && path.StartsWith("?dummy:", StringComparison.Ordinal) ? !DummyVideoOptions.TrySourceName(path, out _) : !File.Exists(path))) ForgetMedia(path, video);
                 }, Applies));
-            foreach (var command in new[] { name + "/open", "recent/" + name }) Actions[command] = new RegistryCommand(_registry, command, CurrentContext, hotkeys: () => HotkeyProfile);
+            _registry.Register(new(new(name + "/reload", "Reload " + name, "Reload the current " + name + " source and keep the other provider", video ? "Video" : "Audio"),
+                async (_, token) =>
+                {
+                    if ((video ? VideoSourcePath : AudioSourcePath) is not { } path) return;
+                    await OpenMediaTrackAsync(path, video, token, audioTrackIndex: video ? null : AudioTrackIndex,
+                        openEmbeddedAudio: false, reload: true);
+                }, context => Applies(context) && (video ? _media?.HasVideo == true : _media?.HasAudio == true)));
+            foreach (var command in new[] { name + "/open", "recent/" + name, name + "/reload" })
+                Actions[command] = new RegistryCommand(_registry, command, CurrentContext, hotkeys: () => HotkeyProfile);
         }
         _registry.Register(new(new("audio/open/video", "Open audio from video", "Use audio from this document's current video, retaining its video provider", "Audio"),
             async (_, token) => { if (_media?.VideoProvider is { IsDummy: false } video) await OpenMediaTrackAsync(video.SourcePath, false, token); },
@@ -75,7 +83,8 @@ public sealed partial class MainWindowViewModel
     public Task<bool> OpenDummyVideoAsync(DummyVideoOptions options, CancellationToken token = default) => OpenMediaTrackAsync("", true, token, options);
     public Task<bool> SelectAudioTrackAsync(int index, CancellationToken token = default) =>
         AudioSourcePath is { } path ? OpenMediaTrackAsync(path, false, token, audioTrackIndex: index) : Task.FromResult(false);
-    private async Task<bool> OpenMediaTrackAsync(string path, bool video, CancellationToken parent, DummyVideoOptions? dummy = null, int? audioTrackIndex = null, bool openEmbeddedAudio = true)
+    private async Task<bool> OpenMediaTrackAsync(string path, bool video, CancellationToken parent, DummyVideoOptions? dummy = null,
+        int? audioTrackIndex = null, bool openEmbeddedAudio = true, bool reload = false)
     {
         if (_disposed || _activeId is not { } id || !_documents.TryGetValue(id, out var state)) return false;
         parent.ThrowIfCancellationRequested();
@@ -159,8 +168,16 @@ public sealed partial class MainWindowViewModel
             state.Media = replacement; state.MediaLinksChanged = true;
             prepared = null;
             if (ReferenceEquals(replacement, candidate)) candidate = null;
-            if (video) { state.FrameExtraction?.Cancel(); state.VideoProviderRevision++; state.VideoView.ResetContent(); state.VideoAspect = InitialVideoAspect(replacement.VideoProvider);
-                _videoPointer=null; state.ProviderFrameTiming = nativeTiming; state.FrameTiming = external?.Timing ?? nativeTiming; }
+            if (video)
+            {
+                state.FrameExtraction?.Cancel();
+                state.VideoProviderRevision++;
+                if (!reload) state.VideoView.ResetContent();
+                if (!reload || state.VideoAspect.Kind == VideoAspectKind.Default) state.VideoAspect = InitialVideoAspect(replacement.VideoProvider);
+                _videoPointer = null;
+                state.ProviderFrameTiming = nativeTiming;
+                state.FrameTiming = external?.Timing ?? nativeTiming;
+            }
             else state.Waveform = peaks;
             if (video && !oldHadAudio) state.Waveform = replacement.HasAudio ? peaks : null;
             if (_activeId == id) PublishMediaPresentation(state, video, old is null);

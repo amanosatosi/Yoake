@@ -5,6 +5,8 @@ using Yoake.Core.Subtitles;
 
 namespace Yoake.Core.Settings;
 
+public enum AudioRangeMoveModifier { Control, Alt, ControlShift, AltShift }
+
 public enum ThemePreference
 {
     System,
@@ -59,6 +61,8 @@ public sealed record AppSettings
     public PasteOverFields? PasteOverFields { get; init; }
     public Yoake.Core.Media.DummyVideoOptions? LastDummyVideo { get; init; }
     public int? VideoFastJumpStep {get;init;}
+    public bool ForceDefaultVideoZoom { get; init; }
+    public int VideoDefaultZoomEighths { get; init; } = 8;
     public SubtitleShiftPreferences? ShiftPreferences {get;init;}
     public SubtitleShiftHistoryEntry[]? ShiftHistory {get;init;}
     public double MainSplitRatio { get; init; } = 0.5;
@@ -99,6 +103,9 @@ public sealed record AppSettings
     public bool? AudioAutoScroll {get;init;}
     public bool? AudioAutoCommit {get;init;}
     public bool? AudioAutoNext {get;init;}
+    public AudioRangeMoveModifier AudioRangeMoveGesture { get; init; }
+    public bool DialogTimeAutoPreview { get; init; } = true;
+    public bool JoinNextAutoPreview { get; init; } = true;
     public int? AudioDefaultDuration {get;init;}
     public int? AudioLeadIn {get;init;}
     public int? AudioLeadOut {get;init;}
@@ -145,6 +152,7 @@ public sealed record AppSettings
             SearchPreferences=SearchPreferences?.Normalize()??new SubtitleSearchPreferences(),
             SelectionPreferences=SelectionPreferences?.Normalize()??new SubtitleSelectionOptions(),
             VideoAutoSeek=VideoAutoSeek??true,VideoFastJumpStep=VideoFastJumpStep is >=1 and <=1000000?VideoFastJumpStep:10,
+            VideoDefaultZoomEighths=VideoDefaultZoomEighths is >=1 and <=24?VideoDefaultZoomEighths:8,
             ShiftPreferences=ShiftPreferences?.Normalize()??new SubtitleShiftPreferences(),
             ShiftHistory=(ShiftHistory??[]).Where(entry=>entry is not null&&entry.Preferences is not null&&entry.Document is {Length:<=512}&&entry.Rows is {Length:<=4096}).Take(50).Select(entry=>entry with{Preferences=entry.Preferences.Normalize()}).ToArray(),
             AutomationAutoloadDirectories=NormalizePaths(AutomationAutoloadDirectories), AutomationIncludeDirectories=NormalizePaths(AutomationIncludeDirectories),
@@ -182,6 +190,7 @@ public sealed record AppSettings
             VideoCtrlScroll=VideoCtrlScroll is {} valueVideoCtrlScroll&&Enum.IsDefined(valueVideoCtrlScroll)?valueVideoCtrlScroll:VideoScrollAction.Zoom,
             VideoShiftScroll=VideoShiftScroll is {} valueVideoShiftScroll&&Enum.IsDefined(valueVideoShiftScroll)?valueVideoShiftScroll:VideoScrollAction.Resize,
             AudioAutoCommit=AudioAutoCommit??false,AudioAutoNext=AudioAutoNext??true,
+            AudioRangeMoveGesture=Enum.IsDefined(AudioRangeMoveGesture)?AudioRangeMoveGesture:AudioRangeMoveModifier.Control,
             AudioDefaultDuration=AudioDefaultDuration is >=10 and <=600000?AudioDefaultDuration:3000,
             AudioLeadIn=AudioLeadIn is >=0 and <=60000?AudioLeadIn:100,
             AudioLeadOut=AudioLeadOut is >=0 and <=60000?AudioLeadOut:350,

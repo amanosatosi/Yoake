@@ -61,6 +61,8 @@ public sealed class SettingsStore(string path)
         SubtitleSearchPreferences? search=null;
         SubtitleSelectionOptions? selection=null;
         bool? videoAutoSeek=null;
+        var forceDefaultVideoZoom = false;
+        var videoDefaultZoomEighths = defaults.VideoDefaultZoomEighths;
         var videoOverscan=false;Yoake.Core.Media.DummyVideoOptions? lastDummy=null;
         var showOriginal=false;bool? betterView=null;PasteOverFields? pasteOverFields=null;
         bool? autosaveEnabled=null;int? autosaveInterval=null;string? recoveryDirectory=null;
@@ -73,6 +75,9 @@ public sealed class SettingsStore(string path)
         Yoake.Core.Automation.AutomationWorkspacePreferences? automationWorkspace = null;
         bool? audioSpectrum=null,audioAutoScroll=null;
         bool? audioAutoCommit=null,audioAutoNext=null;
+        var rangeMove = AudioRangeMoveModifier.Control;
+        var dialogTimePreview = true;
+        var joinNextPreview = true;
         int? audioDefaultDuration=null,audioLeadIn=null,audioLeadOut=null,videoFastJumpStep=null;
         bool? karaokeAutoCut=null;
         double[]? widths = null; string[]? recent = null;string[]? recentKeyframes=null;string[]? recentTimecodes=null;string[]? recentVideo=null,recentAudio=null;
@@ -90,12 +95,17 @@ public sealed class SettingsStore(string path)
                 case "autosaveEnabled":if(member.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)autosaveEnabled=member.Value.GetBoolean();break;
                 case "autosaveIntervalSeconds":if(TryReadInt(member.Value,out var interval))autosaveInterval=interval;break;
                 case "recoveryDirectory":if(member.Value.ValueKind==JsonValueKind.String)recoveryDirectory=member.Value.GetString();break;
+                case "audioRangeMoveGesture":if(TryReadInt(member.Value,out var gesture))rangeMove=(AudioRangeMoveModifier)gesture;break;
+                case "dialogTimeAutoPreview":if(member.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)dialogTimePreview=member.Value.GetBoolean();break;
+                case "joinNextAutoPreview":if(member.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)joinNextPreview=member.Value.GetBoolean();break;
                 case "toolbarVisible":if(member.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)toolbar=member.Value.GetBoolean();break;
                 case "gridTagDisplay":if(TryReadInt(member.Value,out var tags))tagDisplay=(GridTagDisplayMode)tags;break;
                 case "gridShowLineBreaks":if(member.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)gridShowLineBreaks=member.Value.GetBoolean();break;
                 case "searchPreferences":try{search=JsonSerializer.Deserialize(member.Value,SettingsJsonContext.Default.SubtitleSearchPreferences);}catch(JsonException){}break;
                 case "selectionPreferences":try{selection=JsonSerializer.Deserialize(member.Value,SettingsJsonContext.Default.SubtitleSelectionOptions);}catch(JsonException){}break;
                 case "videoAutoSeek":if(member.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)videoAutoSeek=member.Value.GetBoolean();break;
+                case "forceDefaultVideoZoom":if(member.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)forceDefaultVideoZoom=member.Value.GetBoolean();break;
+                case "videoDefaultZoomEighths":if(TryReadInt(member.Value,out var zoom))videoDefaultZoomEighths=zoom;break;
                 case "videoOverscan":if(member.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)videoOverscan=member.Value.GetBoolean();break;
                 case "showOriginal":if(member.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)showOriginal=member.Value.GetBoolean();break;
                 case "betterView":if(member.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)betterView=member.Value.GetBoolean();break;
@@ -152,11 +162,13 @@ public sealed class SettingsStore(string path)
             }
         }
         return new AppSettings { PostprocessPreferences=postprocess,KaraokeAutoCut=karaokeAutoCut,VideoFastJumpStep=videoFastJumpStep,UiFontFamily=uiFontFamily,UiFontSize=uiFontSize,Theme = theme, ViewMode = viewMode, SchemaVersion = schema, MainSplitRatio = ratio, GridHeight = height,
+            ForceDefaultVideoZoom=forceDefaultVideoZoom,VideoDefaultZoomEighths=videoDefaultZoomEighths,
             AutosaveEnabled=autosaveEnabled,AutosaveIntervalSeconds=autosaveInterval,RecoveryDirectory=recoveryDirectory,
             HotkeyOverrides=hotkeys.ToArray(),AudioStopHotkeysMigrated=audioStopMigrated,GlobalTimingHotkeys=globalTiming,ToolbarVisible=toolbar,GridTagDisplay=tagDisplay,GridShowLineBreaks=gridShowLineBreaks,SearchPreferences=search,SelectionPreferences=selection,VideoAutoSeek=videoAutoSeek,VideoOverscan=videoOverscan,LastDummyVideo=lastDummy,ShiftPreferences=shift,ShiftHistory=shiftHistory.ToArray(),
             GridColumnWidths = widths!, RecentFiles = recent!, RecentKeyframes=recentKeyframes, RecentTimecodes=recentTimecodes, RecentVideo=recentVideo, RecentAudio=recentAudio, FutureSettings = future,ShowOriginal=showOriginal,BetterView=betterView,PasteOverFields=pasteOverFields,
             PlaybackVolume=volume,PlaybackMuted=muted,AudioDisplayHeight=audioHeight,AudioIntensity=intensity,AudioWindowSeconds=audioSpan,AudioVolumeLinked=linked,AudioSpectrum=audioSpectrum,AudioAutoScroll=audioAutoScroll,
             AudioAutoCommit=audioAutoCommit,AudioAutoNext=audioAutoNext,AudioDefaultDuration=audioDefaultDuration,AudioLeadIn=audioLeadIn,AudioLeadOut=audioLeadOut,
+            AudioRangeMoveGesture=rangeMove,DialogTimeAutoPreview=dialogTimePreview,JoinNextAutoPreview=joinNextPreview,
             AutomationAutoloadDirectories=autoload,AutomationIncludeDirectories=includes,AutomationWorkspace=automationWorkspace,CompactGridColumnWidths=compact,GridColumnWidthOverrides=gridOverrides,StyleSplitWeights=styleSplit };
     }
 

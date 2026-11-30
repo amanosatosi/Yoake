@@ -39,6 +39,13 @@ public sealed partial class MainWindowViewModel
         var plan=AudioPlaybackPlan.Create(kind,info.SampleRate,info.AudioSamples,range??new(0,0),CurrentTimeSeconds);
         return plan.IsEmpty?null:plan;
     }
+    private void PreviewCapturedAudio(AudioClipInterval range, string command)
+    {
+        if (_media?.HasAudio != true) return;
+        var info = _media.Info;
+        var plan = AudioPlaybackPlan.Create(AudioPlaybackKind.Current, info.SampleRate, info.AudioSamples, range);
+        if (!plan.IsEmpty) _ = RunPlaybackAsync(null, plan, command);
+    }
     private void UpdateAudioPlaybackEnd()
     {
         if(_publishingAudioTiming)return;

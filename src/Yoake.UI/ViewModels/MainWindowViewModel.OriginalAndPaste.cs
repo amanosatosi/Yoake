@@ -92,6 +92,8 @@ public sealed partial class MainWindowViewModel
             transaction.Commit();
             Select(active);
         });
+        if (direction > 0 && _settings.JoinNextAutoPreview)
+            PreviewCapturedAudio(new(otherStart, otherEnd), "edit/line/join/next");
     }
     private static int OriginalInsertionBoundary(string text,int index)
     {

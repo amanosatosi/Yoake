@@ -177,6 +177,7 @@ public sealed partial class MainWindowViewModel
     }
     private void RegisterAudioTimingCommands()
     {
+        RegisterDialogTimeChanger();
         bool Applies(CommandContext c)=>_activeId is not null&&(c.DocumentId is null||c.DocumentId==_activeId)&&!HasEditOperation;
         bool Available()=>SelectedEvent is not null&&!HasGesture&&PrimaryAudioRange is not null&&ValidAudioTimingDraft();
         void Register(string id,string label,Action<CommandInvocation,CancellationToken> action,Func<bool>? available=null,Func<bool>? check=null,bool gestureInput=false)

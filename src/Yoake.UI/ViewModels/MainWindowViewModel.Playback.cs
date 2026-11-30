@@ -49,6 +49,7 @@ public sealed partial class MainWindowViewModel
     }
 
     private double? _activeVideoPlaybackEnd;
+    private bool _isLineVideoPlayback;
     public double? ActiveVideoPlaybackEndSeconds=>_activeVideoPlaybackEnd;
     private void SetVideoPlaybackEnd(double? end)
     {if(_activeVideoPlaybackEnd==end)return;_activeVideoPlaybackEnd=end;OnPropertyChanged(nameof(ActiveVideoPlaybackEndSeconds));}
@@ -79,6 +80,7 @@ public sealed partial class MainWindowViewModel
         _playbackCancellation = cancellation;
         var token = cancellation.Token;
         ActiveAudioPlayback=range;SetVideoPlaybackEnd(range is null&&hadVideo?endSeconds:null);
+        _isLineVideoPlayback = linePlayback;
         IsPlaying = true;
 
         WindowsWaveOutStream? player = null;

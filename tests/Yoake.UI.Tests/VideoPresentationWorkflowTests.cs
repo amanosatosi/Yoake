@@ -6,6 +6,49 @@ namespace Yoake.UI.Tests;
 
 public sealed partial class EditorWorkflowTests
 {
+    [Theory]
+    [InlineData(false, 1.75)]
+    [InlineData(true, .625)]
+    public async Task ProjectVideoZoomRestoresAccordingToProfilePreference(bool force, double expected)
+    {
+        var baseline = _model.CaptureOptions();
+        await _model.ApplyOptionsAsync(baseline, baseline with { ForceDefaultVideoZoom = force, VideoDefaultZoomEighths = 5 });
+        var path = Path.Combine(_root, "zoom-project.ass");
+        File.WriteAllText(path, "[Script Info]\nScriptType: v4.00+\n[Aegisub Project Garbage]\nVideo Zoom Percent: 1.75\nVideo Position: 5\n");
+        Assert.True(_model.OpenSubtitle(path));
+        await _model.OpenDummyVideoAsync(new() { Width = 160, Height = 90, FrameCount = 20 });
+        await _model.RestoreProjectVideoAsync(_model.ActiveDocumentId);
+        Assert.Equal(expected, _model.VideoWindowZoom);
+        Assert.Equal(5, _model.CurrentFrame);
+        var persisted = new Yoake.Core.Settings.SettingsStore(Path.Combine(_root, "settings.json")).Load();
+        Assert.Equal(force, persisted.ForceDefaultVideoZoom);
+        Assert.Equal(5, persisted.VideoDefaultZoomEighths);
+    }
+
+    [Fact]
+    public async Task PlaybackSpeedCommandsAndVideoReloadKeepDocumentAndView()
+    {
+        await _model.OpenDummyVideoAsync(new() { Width = 160, Height = 90, FrameCount = 100 });
+        var editor = _model.ActiveEditor;
+        var frames = _model.VideoProviderRevision;
+        await Command("video/zoom/200");
+        await Command("video/aspect/wide");
+        await Command("video/playback_speed/set", 3.75d);
+        await Command("video/playback_speed/increase");
+        Assert.Equal("4.00x", _model.VideoPlaybackSpeedText);
+        await Command("video/playback_speed/increase");
+        Assert.Equal("4.00x", _model.VideoPlaybackSpeedText);
+        await Command("video/playback_speed/reset");
+        await Command("video/playback_speed/decrease");
+        Assert.Equal("0.75x", _model.VideoPlaybackSpeedText);
+        await Command("video/reload");
+        Assert.Same(editor, _model.ActiveEditor);
+        Assert.Equal(2, _model.VideoWindowZoom);
+        Assert.Equal(16d / 9, _model.VideoAspectRatio, 8);
+        Assert.True(_model.VideoProviderRevision > frames);
+        Assert.False(_model.Actions["audio/reload"].CanExecute(null));
+    }
+
     [Fact] public async Task VideoTimeInsertionUsesFrameBoundaryAndOneUndoWithoutLeakingMetadata()
     {
         const string before="subtitle/insert/before/videotime", after="subtitle/insert/after/videotime";

@@ -332,6 +332,9 @@ internal sealed class MediaOwnershipUiAcceptanceVerification(IClassicDesktopStyl
         using var second = DocumentMedia.Open(path, tracks: MediaTracks.Audio, audioTrackIndex: 4);
         Require(first.AudioProvider!.AudioTracks.Select(track => track.Index).SequenceEqual(new[] { 3, 4 }) &&
             first.AudioProvider.AudioTrackIndex == 3 && second.AudioProvider!.AudioTrackIndex == 4, "Actual native sources retain stream identity after resource transfer.");
+        Require(first.AudioProvider.AudioTracks.All(track => track.Codec == "pcm_s16le" && track.Channels == 1) &&
+            first.AudioProvider.AudioTracks[0].ToString().Contains("Track 3", StringComparison.Ordinal),
+            "The chooser must display the original stream index, real codec and channel count for both streams.");
         static int Crossings(FfmsMediaSession source)
         {
             var samples = source.ReadAudioFrames(source.TimeToAudioFrame(.5), 2000).Samples;

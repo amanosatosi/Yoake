@@ -1,0 +1,9 @@
+diff --git a/src/core/indexing.h b/src/core/indexing.h
+--- a/src/core/indexing.h
++++ b/src/core/indexing.h
+@@ -101,4 +101,5 @@ struct FFMS_Indexer {
+     FFMS_TrackType GetTrackType(int Track);
+     const char *GetTrackCodec(int Track);
+     const char *GetFormatName();
++    const AVStream *GetFormatTrack(unsigned int Track) const;
+ };

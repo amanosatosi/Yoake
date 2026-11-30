@@ -195,6 +195,7 @@
 <MenuItem Name="VideoMenu" Header="Video">
 <MenuItem Name="OpenVideoMenu" Header="Open video…" InputGesture="{Binding Actions[video/open].InputGesture}" Command="{Binding Actions[video/open]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoOpen}" /></MenuItem.Icon></MenuItem>
 <MenuItem Name="CloseVideoMenu" Header="Close video" InputGesture="{Binding Actions[video/close].InputGesture}" Command="{Binding Actions[video/close]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoClose}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Reload video" Command="{Binding Actions[video/reload]}" InputGesture="{Binding Actions[video/reload].InputGesture}" />
 <MenuItem Name="RecentVideoMenu" Header="Recent video" />
 <MenuItem Name="OpenDummyVideoMenu" Header="Use dummy video…" Command="{Binding Actions[video/open/dummy]}" InputGesture="{Binding Actions[video/open/dummy].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoDummy}" /></MenuItem.Icon></MenuItem>
 <MenuItem Name="VideoDetailsMenu" Header="Show video details" Command="{Binding Actions[video/details]}" InputGesture="{Binding Actions[video/details].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoDetails}" /></MenuItem.Icon></MenuItem>
@@ -214,6 +215,11 @@
 <MenuItem Name="VideoZoomOutMenu" Header="Zoom Out" Command="{Binding Actions[video/zoom/out]}" InputGesture="{Binding Actions[video/zoom/out].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ZoomOut}" /></MenuItem.Icon></MenuItem>
 </MenuItem>
 <MenuItem Name="VideoResetPanMenu" Header="Reset Video Pan" Command="{Binding Actions[video/reset_pan]}" InputGesture="{Binding Actions[video/reset_pan].InputGesture}" />
+<MenuItem Header="Playback speed">
+  <MenuItem Header="Increase speed" Command="{Binding Actions[video/playback_speed/increase]}" InputGesture="{Binding Actions[video/playback_speed/increase].InputGesture}" />
+  <MenuItem Header="Decrease speed" Command="{Binding Actions[video/playback_speed/decrease]}" InputGesture="{Binding Actions[video/playback_speed/decrease].InputGesture}" />
+  <MenuItem Header="Reset to 1×" Command="{Binding Actions[video/playback_speed/reset]}" InputGesture="{Binding Actions[video/playback_speed/reset].InputGesture}" />
+</MenuItem>
 <MenuItem Name="VideoDetachMenu" Header="Detach Video" ToggleType="CheckBox" IsChecked="{Binding Actions[video/detach].IsChecked, Mode=OneWay}" Command="{Binding Actions[video/detach]}" InputGesture="{Binding Actions[video/detach].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoDetach}" /></MenuItem.Icon></MenuItem>
 <MenuItem Name="VideoFrameImageMenu" Header="Frame images">
 <MenuItem Name="FramecopyMenu" Header="copy: Full frame" Command="{Binding Actions[video/frame/copy]}" InputGesture="{Binding Actions[video/frame/copy].InputGesture}" />
@@ -281,6 +287,7 @@
 <MenuItem Name="AudioFromVideoMenu" Header="Open audio from video" Command="{Binding Actions[audio/open/video]}" InputGesture="{Binding Actions[audio/open/video].InputGesture}" />
 <MenuItem Name="AudioStreamMenu" Header="Select audio stream…" Command="{Binding Actions[audio/stream]}" InputGesture="{Binding Actions[audio/stream].InputGesture}" />
 <MenuItem Name="CloseAudioMenu" Header="Close audio" InputGesture="{Binding Actions[audio/close].InputGesture}" Command="{Binding Actions[audio/close]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioClose}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Reload audio" Command="{Binding Actions[audio/reload]}" InputGesture="{Binding Actions[audio/reload].InputGesture}" />
 <MenuItem Name="RecentAudioMenu" Header="Recent audio" />
 <MenuItem Name="KaraokeMenu" Header="Toshiki K-Timing" ToggleType="CheckBox" IsChecked="{Binding Actions[audio/karaoke].IsChecked, Mode=OneWay}" Command="{Binding Actions[audio/karaoke]}" InputGesture="{Binding Actions[audio/karaoke].InputGesture}" />
 <MenuItem Name="KaraokeCancelMenu" Header="Cancel pending karaoke edits" Command="{Binding Actions[karaoke/cancel]}" InputGesture="{Binding Actions[karaoke/cancel].InputGesture}"><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.KaraokeCancel}" /></MenuItem.Icon></MenuItem>

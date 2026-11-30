@@ -34,6 +34,7 @@ public sealed class AudioWaveformControl : Control
     private int _part;
     private bool _drag;
     private bool _karaokeDrag;
+    private bool _dialogTimeDrag;
     private IPointer? _timingPointer;
     private AssEvent? _lastLine;
     private Guid? _lastDocument;private bool _restoringDocument;
@@ -105,7 +106,7 @@ public sealed class AudioWaveformControl : Control
     }
     private double? _zoomAnchor;
     private void TimingGestureEnded(object? sender,EventArgs args)
-    {if(!_drag)return;_drag=false;var pointer=_timingPointer;_timingPointer=null;pointer?.Capture(null);InvalidateVisual();}
+    {if(!_drag)return;_drag=false;_dialogTimeDrag=false;_karaokeDrag=false;var pointer=_timingPointer;_timingPointer=null;pointer?.Capture(null);InvalidateVisual();}
     private void ZoomChanged(object? sender,EventArgs e)
     {
         if(Model is not {} model)return;
@@ -181,6 +182,16 @@ public sealed class AudioWaveformControl : Control
                 context.DrawLine(new Pen(brush,model.AudioBoundaryThickness),new(x,RulerHeight),new(x,Bounds.Height));
                 context.DrawGeometry(brush,null,Geometry.Parse(FormattableString.Invariant($"M{x},{RulerHeight} L{x+direction*6},{RulerHeight} L{x},{RulerHeight+6} Z M{x},{Bounds.Height} L{x+direction*6},{Bounds.Height} L{x},{Bounds.Height-6} Z")));
             }
+        }
+        if (model.DialogTimePreview is { } timing)
+        {
+            var left = X(Math.Min(timing.Press, timing.Release) / 1000d);
+            var right = X(Math.Max(timing.Press, timing.Release) / 1000d);
+            var color = timing.Plan is null ? Color.FromArgb(90, 242, 104, 91) : Color.FromArgb(110, 255, 197, 61);
+            if (right > left) context.FillRectangle(new SolidColorBrush(color), new Rect(left, RulerHeight, right - left, area.Height));
+            var boundary = new Pen(timing.Plan is null ? Brushes.Salmon : Brushes.Gold);
+            var cursor = X(timing.Release / 1000d);
+            context.DrawLine(boundary, new Point(cursor, RulerHeight), new Point(cursor, Bounds.Height));
         }
         if(model.ShowKaraoke?model.AudioKaraokeKeyframes:model.AudioDialogueKeyframes)
         foreach(var key in model.Keyframes)
@@ -270,11 +281,30 @@ public sealed class AudioWaveformControl : Control
         }
         if(!point.Properties.IsLeftButtonPressed)return;
         _pointerTime=Time(point.Position.X);_dragRange= model.PrimaryAudioRange;
+        if (e.KeyModifiers == KeyModifiers.Shift)
+        {
+            if (model.BeginDialogTimeChange(DialogTimeAt(model, point.Position.X)))
+            {
+                _drag = _dialogTimeDrag = true;
+                _timingPointer = e.Pointer;
+                e.Pointer.Capture(this);
+            }
+            e.Handled = true;
+            return;
+        }
         var line=model.SelectedEvent;var range=model.PrimaryAudioRange;var start=(range?.StartMilliseconds??0)/1000d;var end=(range?.EndMilliseconds??0)/1000d;
         var nearStart=Math.Abs(X(start)-point.Position.X)<=model.AudioMarkerSensitivity;var nearEnd=Math.Abs(X(end)-point.Position.X)<=model.AudioMarkerSensitivity;
-        if(line is not null && (nearStart||nearEnd||e.KeyModifiers.HasFlag(KeyModifiers.Shift)&&_pointerTime>=start&&_pointerTime<=end))
+        var rangeMoveModifier = model.AudioRangeMoveGesture switch
         {
-            _part=nearStart?0:nearEnd?1:2;
+            Yoake.Core.Settings.AudioRangeMoveModifier.Alt => KeyModifiers.Alt,
+            Yoake.Core.Settings.AudioRangeMoveModifier.ControlShift => KeyModifiers.Control | KeyModifiers.Shift,
+            Yoake.Core.Settings.AudioRangeMoveModifier.AltShift => KeyModifiers.Alt | KeyModifiers.Shift,
+            _ => KeyModifiers.Control
+        };
+        var moveRange = e.KeyModifiers == rangeMoveModifier && _pointerTime >= start && _pointerTime <= end;
+        if(line is not null && (nearStart||nearEnd||moveRange))
+        {
+            _part=moveRange?2:nearStart?0:1;
             if(model.BeginAudioTimingGesture()){_drag=true;_timingPointer=e.Pointer;e.Pointer.Capture(this);}
         }
         else _=model.Registry.InvokeAsync(CommandIds.VideoSeek,new(),AssTime.Format((long)(_pointerTime*1000)));
@@ -289,6 +319,7 @@ public sealed class AudioWaveformControl : Control
             {
                 var time=Time(e.GetPosition(this).X);
                 if(_karaokeDrag)model.MoveKaraokePointer((long)Math.Round(time*1000));
+                else if(_dialogTimeDrag)model.UpdateDialogTimeChange(DialogTimeAt(model, e.GetPosition(this).X));
                 else if(_dragRange is {} range&&_part!=2)
                 {
                     var original=(_part==0?range.StartMilliseconds:range.EndMilliseconds)/1000d;
@@ -300,6 +331,17 @@ public sealed class AudioWaveformControl : Control
             InvalidateVisual();
         }
         catch(Exception exception){Model?.Registry.ReportFailure("timing/drag",exception);Cancel();}
+    }
+    private long DialogTimeAt(MainWindowViewModel model, double x)
+    {
+        if (model.PrimaryAudioRange is { } range)
+        {
+            var fromStart = Math.Abs(X(range.StartMilliseconds / 1000d) - x);
+            var fromEnd = Math.Abs(X(range.EndMilliseconds / 1000d) - x);
+            if (Math.Min(fromStart, fromEnd) <= model.AudioMarkerSensitivity)
+                return fromStart <= fromEnd ? range.StartMilliseconds : range.EndMilliseconds;
+        }
+        return (long)Math.Round(Time(x) * 100) * 10;
     }
     private double Snap(MainWindowViewModel model,double target,KeyModifiers modifiers)
     {
@@ -317,9 +359,28 @@ public sealed class AudioWaveformControl : Control
         }
         return AudioViewportMath.SnapTime(target,model.AudioSnapDistance*VisibleSeconds/Math.Max(1,Bounds.Width),Candidates());
     }
-    protected override void OnPointerReleased(PointerReleasedEventArgs e){base.OnPointerReleased(e);if(_drag){_drag=false;_timingPointer=null;if(_karaokeDrag)Model?.EndKaraokePointer();else Model?.EndAudioTimingGesture();_karaokeDrag=false;e.Pointer.Capture(null);e.Handled=true;}}
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (!_drag || !ReferenceEquals(_timingPointer, e.Pointer)) return;
+        _drag = false;
+        _timingPointer = null;
+        try
+        {
+            if (_karaokeDrag) Model?.EndKaraokePointer();
+            else if (_dialogTimeDrag && Model is { } model) model.EndDialogTimeChange(DialogTimeAt(model, e.GetPosition(this).X));
+            else Model?.EndAudioTimingGesture();
+        }
+        finally
+        {
+            _karaokeDrag = _dialogTimeDrag = false;
+            e.Pointer.Capture(null);
+            e.Handled = true;
+            InvalidateVisual();
+        }
+    }
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e){base.OnPointerCaptureLost(e);Cancel();}
-    private void Cancel(){if(_drag){_drag=false;_karaokeDrag=false;var pointer=_timingPointer;_timingPointer=null;Model?.CancelGesture();pointer?.Capture(null);InvalidateVisual();}}
+    private void Cancel(){if(_drag){_drag=false;_karaokeDrag=false;_dialogTimeDrag=false;var pointer=_timingPointer;_timingPointer=null;Model?.CancelGesture();pointer?.Capture(null);InvalidateVisual();}}
     protected override void OnKeyDown(KeyEventArgs e){base.OnKeyDown(e);if(e.Key==Key.Escape&&_drag){Cancel();e.Handled=true;}}
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {

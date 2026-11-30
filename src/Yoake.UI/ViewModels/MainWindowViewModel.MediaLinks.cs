@@ -17,9 +17,10 @@ public sealed partial class MainWindowViewModel
             state.VideoAspect=aspect.Kind==VideoAspectKind.Default?InitialVideoAspect(_media.VideoProvider):aspect;
             OnPropertyChanged(nameof(VideoAspectRatio));
         }
-        if(view.VideoZoom is {} zoom)
+        var zoom = _settings.ForceDefaultVideoZoom ? _settings.VideoDefaultZoomEighths * .125 : view.VideoZoom;
+        if (zoom is { } effectiveZoom)
         {
-            state.VideoView.SetWindowZoom(zoom);
+            state.VideoView.SetWindowZoom(effectiveZoom);
             VideoWindowZoomRequested?.Invoke(this,EventArgs.Empty);
         }
         NotifyVideoPresentation();

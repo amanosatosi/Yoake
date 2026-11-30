@@ -8,6 +8,14 @@ set(FFMPEG_ROOT "" CACHE PATH "Pinned dynamic FFmpeg vcpkg prefix")
 if(NOT IS_DIRECTORY "${YOAKE_FFMS2_SOURCE_ROOT}/src/core")
   message(FATAL_ERROR "YOAKE_FFMS2_SOURCE_ROOT does not contain FFMS2 sources: '${YOAKE_FFMS2_SOURCE_ROOT}'")
 endif()
+find_package(Git REQUIRED)
+set(TRACK_METADATA_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/indexer-stream-access.patch")
+execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${YOAKE_FFMS2_SOURCE_ROOT}" apply --check --reverse "${TRACK_METADATA_PATCH}"
+  RESULT_VARIABLE metadata_patched OUTPUT_QUIET ERROR_QUIET)
+if(NOT metadata_patched EQUAL 0)
+  execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${YOAKE_FFMS2_SOURCE_ROOT}" apply "${TRACK_METADATA_PATCH}"
+    COMMAND_ERROR_IS_FATAL ANY)
+endif()
 find_path(AVCODEC_INCLUDE_DIR libavcodec/avcodec.h PATHS "${FFMPEG_ROOT}/include" NO_DEFAULT_PATH REQUIRED)
 foreach(component avformat avcodec swscale avutil swresample)
   string(TOUPPER "${component}" upper_component)
@@ -15,6 +23,7 @@ foreach(component avformat avcodec swscale avutil swresample)
 endforeach()
 find_library(ZLIB_LIBRARY NAMES z zlib zlib1 PATHS "${FFMPEG_ROOT}/lib" NO_DEFAULT_PATH REQUIRED)
 add_library(ffms2 SHARED
+  track_metadata.cpp
   "${YOAKE_FFMS2_SOURCE_ROOT}/src/core/audiosource.cpp"
   "${YOAKE_FFMS2_SOURCE_ROOT}/src/core/ffms.cpp"
   "${YOAKE_FFMS2_SOURCE_ROOT}/src/core/filehandle.cpp"

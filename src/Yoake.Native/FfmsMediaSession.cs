@@ -122,7 +122,12 @@ public sealed unsafe partial class FfmsMediaSession : IVideoProvider
             var discovered = new List<AudioTrackInfo>();
             for (var i = 0; i < Native.FFMS_GetNumTracksI(indexer); i++)
                 if (Native.FFMS_GetTrackTypeI(indexer, i) == AudioTrackType)
-                    discovered.Add(new(i, Marshal.PtrToStringUTF8(Native.FFMS_GetCodecNameI(indexer, i)) ?? "unknown"));
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var channels = Native.Yoake_GetAudioTrackMetadata(indexer, (uint)i, out var language, out var title);
+                    discovered.Add(new(i, Marshal.PtrToStringUTF8(Native.FFMS_GetCodecNameI(indexer, i)), channels > 0 ? channels : null,
+                        Marshal.PtrToStringUTF8(language), Marshal.PtrToStringUTF8(title)));
+                }
             audioTracks = discovered.AsReadOnly();
             if (audioTrackIndex is { } requested && !audioTracks.Any(track => track.Index == requested))
                 throw new ArgumentException("The selected stream is not an audio track in this file.", nameof(audioTrackIndex));
@@ -555,6 +560,7 @@ public sealed unsafe partial class FfmsMediaSession : IVideoProvider
         [LibraryImport(Library)] internal static partial int FFMS_GetNumTracksI(nint indexer);
         [LibraryImport(Library)] internal static partial int FFMS_GetTrackTypeI(nint indexer, int track);
         [LibraryImport(Library)] internal static partial nint FFMS_GetCodecNameI(nint indexer, int track);
+        [LibraryImport(Library)] internal static partial int Yoake_GetAudioTrackMetadata(nint indexer, uint track, out nint language, out nint title);
         [LibraryImport(Library)] internal static partial void FFMS_TrackIndexSettings(nint indexer, int track, int index, int unused);
         [LibraryImport(Library)] internal static partial void FFMS_CancelIndexing(nint indexer);
 

@@ -94,7 +94,17 @@ internal sealed class AudioTimingUiAcceptanceVerification(IClassicDesktopStyleAp
                     Require(!window.OwnedWindows.OfType<AudioTimingOptionsWindow>().Any(),"Real preferences Close button must dismiss the dialog.");
                     var saved=new Yoake.Core.Settings.SettingsStore(Path.Combine(options.ProfileDirectory!,"settings.json")).Load();Require(saved.AudioDefaultDuration==4000&&saved.AudioLeadIn==120&&saved.AudioLeadOut==400,"Actual numeric controls must route through the shared preferences command and persist immediately.");
                     Require(Audio.Bounds.Width>100&&Audio.Bounds.Height>40&&StartupDiagnostics.BindingWarningCount==0&&StartupDiagnostics.FrameworkErrorCount==0,"Ordinary CI-size layout/input must remain valid.");
-                    _timer.Stop();options.FinishVerification("PASS: separate audio timing acceptance; real Audio C/V/X/Z/Enter/G/Shift-G; native commit/auto-option menu Enter and checked state; waveform drag/release/capture-loss; one-operation Ctrl-Z; transient versus stored timing; default successor; auto-commit/auto-next precedence; IME/text isolation; retained document/media/timeline; real preferences dialog/numeric-control routing and persisted settings.\n");StartupDiagnostics.Complete();desktop.Shutdown(0);return;
+                    var sourceBeforeDrag=_editor!.Document.Serialize();
+                    DragDialogue(.7,1.0,false);
+                    Require(_editor.Document.Serialize()==sourceBeforeDrag&&!model.HasGesture,"Capture loss must cancel Dialog Time Changer.");
+                    DragDialogue(.7,1.0,true);
+                    Require(model.Events.Count==4&&model.Events[0].EndMilliseconds==700&&model.Events[1].StartMilliseconds==1000&&
+                        model.Events[0].Text==model.Events[1].Text&&model.SelectedEvents.Contains(model.Events[1])&&model.ActiveAudioPlayback is not null,
+                        "The native Shift drag must split, preserve event source, select both events, and preview the resulting range.");
+                    model.StopPlayback();
+                    Press(Grid,Key.Z,KeyModifiers.Control);
+                    Require(_editor.Document.Serialize()==sourceBeforeDrag,"Dialog Time Changer must undo in one action.");
+                    _timer.Stop();options.FinishVerification("PASS: separate audio timing acceptance; real Audio C/V/X/Z/Enter/G/Shift-G; native commit/auto-option menu Enter and checked state; waveform drag/release/capture-loss; Dialog Time Changer preview, split and cancel; one-operation Ctrl-Z; transient versus stored timing; default successor; auto-commit/auto-next precedence; IME/text isolation; retained document/media/timeline; real preferences dialog/numeric-control routing and persisted settings.\n");StartupDiagnostics.Complete();desktop.Shutdown(0);return;
             }
         }
         catch(Exception exception){_timer.Stop();Program.Fatal("Packaged audio timing acceptance at stage "+(_stage-1),exception);desktop.Shutdown(1);}
@@ -113,6 +123,21 @@ internal sealed class AudioTimingUiAcceptanceVerification(IClassicDesktopStyleAp
         if(release)audio.RaiseEvent(new PointerReleasedEventArgs(audio,pointer,window,moved,0,new(RawInputModifiers.None,PointerUpdateKind.LeftButtonReleased),KeyModifiers.None,MouseButton.Left));
         else pointer.Capture(null);
         Require(!model.HasGesture,"Release/capture loss ends the actual gesture.");
+    }
+    private void DragDialogue(double start,double end,bool release)
+    {
+        var audio=Audio;
+        Point Position(double seconds)=>audio.TranslatePoint(new Point((seconds-audio.ViewportStart)/audio.VisibleSeconds*audio.Bounds.Width,audio.Bounds.Height/2),window)!.Value;
+        var pointer=new Pointer(918,PointerType.Mouse,true);
+        var anchor=Position(start);var target=Position(end);
+        var before=_editor!.Document.Serialize();
+        audio.RaiseEvent(new PointerPressedEventArgs(audio,pointer,window,anchor,0,new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),KeyModifiers.Shift));
+        Require(model.HasGesture,"Shift begins the Dialog Time Changer on the waveform.");
+        audio.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent,audio,pointer,window,target,0,new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.Other),KeyModifiers.Shift));
+        Require(model.DialogTimePreview?.Plan?.Kind==DialogTimeChangeKind.Split&&_editor.Document.Serialize()==before,"Drag previews a split without changing ASS.");
+        if(release)audio.RaiseEvent(new PointerReleasedEventArgs(audio,pointer,window,target,0,new(RawInputModifiers.None,PointerUpdateKind.LeftButtonReleased),KeyModifiers.Shift,MouseButton.Left));
+        else pointer.Capture(null);
+        Require(model.DialogTimePreview is null,"Release and capture loss must clear the overlay.");
     }
     private async Task Invoke(string id)=>Require(await model.Registry.InvokeAsync(id,new(model.ActiveDocumentId)),"Timing preparation: "+id);
     private static void Press(Control control,Key key,KeyModifiers modifiers=KeyModifiers.None)
