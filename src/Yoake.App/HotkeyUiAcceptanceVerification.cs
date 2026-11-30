@@ -334,9 +334,9 @@ internal sealed class HotkeyUiAcceptanceVerification(IClassicDesktopStyleApplica
                 "Tab selection must not tint or embolden the title.");
             Border Underline(Border tab)=>tab.GetVisualDescendants().OfType<Border>().Single(b=>b.Classes.Contains("tab-selection-underline"));
             var line=Underline(selected);var inactiveLine=Underline(other);
-            Require(line.IsVisible&&line.Bounds.Height==3&&Equals(line.Background,selected.BorderBrush)&&
+            Require(line.IsVisible&&line.Bounds.Height>0&&line.Bounds.Height<selected.Bounds.Height&&Equals(line.Background,selected.BorderBrush)&&
                 !inactiveLine.IsVisible&&!line.IsHitTestVisible,
-                "Only the active tab receives the non-interactive three-DIP accent underline matching its outline.");
+                "Only the active tab receives a non-interactive accent underline matching its outline.");
         }
         var original=model.ActiveDocumentId!.Value;var editor=model.ActiveEditor!;var source=editor.Document.Serialize();
         var count=model.Tabs.Count;

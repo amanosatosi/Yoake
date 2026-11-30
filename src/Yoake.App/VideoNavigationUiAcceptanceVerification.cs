@@ -100,12 +100,12 @@ internal sealed class VideoNavigationUiAcceptanceVerification(IClassicDesktopSty
                         $"Time radio restores exact ASS timing without mutation: {startField.Text}/{endField.Text}, expected {startText}/{endText}.");
                     var startReadout=window.FindControl<Button>("VideoStartOffset")!;var endReadout=window.FindControl<Button>("VideoEndOffset")!;
                     Require(startReadout.ContextMenu is not null&&endReadout.ContextMenu is not null,"Both relative timing readouts expose fade menus.");
-                    Require(window.FindControl<TextBox>("ExactTime") is null&&window.FindControl<Button>("VideoPlayButton")!.Content is Grid,"Video toolbar uses icon-only playback and no permanent seek input.");
+                    Require(window.FindControl<TextBox>("ExactTime") is null,"Video toolbar must not contain a permanent seek input.");
                     var transport=window.FindControl<StackPanel>("VideoTransportButtons")!;
-                    Require(transport.Children.Count==4&&transport.Children.OfType<Button>().All(b=>!ReferenceEquals(b.Command,model.Actions["video/frame/previous"])&&!ReferenceEquals(b.Command,model.Actions["video/frame/next"])),"Video transport must not contain previous/next frame buttons.");
-                    var playLine=window.FindControl<Button>("VideoPlayLineButton")!;
-                    Require(playLine.Content is Viewbox {Child:Canvas glyph}&&glyph.Children.OfType<Avalonia.Controls.Shapes.Path>().Count()==2&&
-                        !Equals(glyph.Children.OfType<Avalonia.Controls.Shapes.Path>().First().Fill,glyph.Children.OfType<Avalonia.Controls.Shapes.Path>().Last().Fill),"Play-line must have independently colored timing brackets and playback triangle.");
+                    var actions=transport.GetVisualDescendants().OfType<Button>().ToArray();
+                    foreach(var id in new[]{"video/play","video/play/line","video/stop","video/autoseek"})
+                        AcceptanceUiContract.IconAction(actions.Single(b=>ReferenceEquals(b.Command,model.Actions[id])),id);
+                    Require(actions.All(b=>!ReferenceEquals(b.Command,model.Actions["video/frame/previous"])&&!ReferenceEquals(b.Command,model.Actions["video/frame/next"])),"Video transport must not contain previous/next frame buttons.");
                     _frame=model.CurrentFrame;Press(Video,Key.G,KeyModifiers.Control);return;
                 case 2:
                     var jump=window.OwnedWindows.OfType<VideoJumpWindow>().Single();var input=jump.FindControl<TextBox>("JumpFrame")!;

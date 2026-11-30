@@ -61,7 +61,8 @@ internal sealed class OriginalAndPasteUiAcceptanceVerification(IClassicDesktopSt
                     foreach(var name in new[]{"OriginalInsert","OriginalRevert","OriginalClearText","OriginalClear","OriginalJoinLast","OriginalJoinNext"})
                     {
                         var button=window.FindControl<Button>(name)!;var point=button.TranslatePoint(default,editors)!.Value;
-                        Require(point.X>=left.X+Text.Bounds.Width-1&&point.X+button.Bounds.Width<=right.X+1&&(name=="OriginalClearText"?button.Content is Grid:name is "OriginalJoinLast" or "OriginalJoinNext"?button.Content is Viewbox:button.Content is PathIcon),"Original actions must be icon buttons between the equal-width inputs.");
+                        AcceptanceUiContract.IconAction(button,name);
+                        Require(point.X>=left.X+Text.Bounds.Width-1&&point.X+button.Bounds.Width<=right.X+1,"Original actions must be icon buttons between the equal-width inputs.");
                         Within(button,window);
                     }
                     Within(original,window);Within(Text,window);Within(window.FindControl<Button>("OriginalInsert")!,window);

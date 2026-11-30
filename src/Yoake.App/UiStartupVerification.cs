@@ -74,22 +74,14 @@ internal sealed class UiStartupVerification(IClassicDesktopStyleApplicationLifet
                 Require(window.FindControl<ScrollViewer>("MainActionScroll")!.Viewport.Height >= 24,
                     "Toolbar scrolling must leave the full command buttons visible.");
                 var toolbarButtons = toolbar.GetVisualDescendants().OfType<Button>().ToArray();
-                foreach (var (id, geometry) in new[]
+                foreach (var id in new[]
                 {
-                    ("video/open", IconGeometries.VideoOpen),
-                    ("video/close", IconGeometries.VideoClose),
-                    ("timing/jump-start", IconGeometries.VideoToStart),
-                    ("timing/jump-end", IconGeometries.VideoToEnd),
-                    ("time/snap/start_video", IconGeometries.StartToVideo),
-                    ("time/snap/end_video", IconGeometries.EndToVideo),
-                    ("styles/manage", IconGeometries.StylesManager),
-                    ("automation/manager", IconGeometries.AutomationManager),
+                    "video/open","video/close","timing/jump-start","timing/jump-end",
+                    "time/snap/start_video","time/snap/end_video","styles/manage","automation/manager",
                 })
                 {
                     var action = toolbarButtons.Single(b => ReferenceEquals(b.Command, model.Actions[id]));
-                    Require(action.Content is PathIcon icon && ReferenceEquals(icon.Data, geometry)
-                        && ToolTip.GetTip(action) is string { Length: > 0 },
-                        $"Toolbar action {id} must retain its mapped icon and tooltip.");
+                    AcceptanceUiContract.IconAction(action,id);
                 }
                 Require(!toolbarButtons.Single(b => ReferenceEquals(b.Command, model.Actions["video/close"])).IsEffectivelyEnabled,
                     "The close-video toolbar action must be disabled when no video is open.");

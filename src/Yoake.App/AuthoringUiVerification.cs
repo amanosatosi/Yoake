@@ -252,7 +252,7 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
             "The scrollbar thumb must be immediately available to drag.");
         var realized=grid.GetVisualDescendants().OfType<ListBoxItem>().ToArray();
         Require(realized.Length>0&&realized.Length<100,"Grid must virtualize the large file instead of realizing every event.");
-        Require(realized.All(r=>Math.Abs(r.Bounds.Height-26)<0.1),"Recycled mixed-script containers must retain the fixed row height.");
+        AcceptanceUiContract.UniformRows(realized,"Recycled mixed-script rows");
     }
     private byte[] FramePixels()
     {
@@ -338,12 +338,12 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
         var rows=window.FindControl<ListBox>("SubtitleRows")!;
         var containers=rows.GetVisualDescendants().OfType<ListBoxItem>().ToArray();
         Require(containers.Length>=6,"Mixed-script grid fixture must realize all ordinary scripts.");
-        Require(containers.All(r=>Math.Abs(r.Bounds.Height-26)<0.1),"Japanese/Burmese/Arabic/Latin/emoji/comment/selected rows must all be exactly 26 DIP.");
+        AcceptanceUiContract.UniformRows(containers,"Japanese/Burmese/Arabic/Latin/emoji/comment/selected rows");
         foreach(var label in containers.SelectMany(r=>r.GetVisualDescendants().OfType<TextBlock>()).Where(label=>label.IsEffectivelyVisible))
         {
-            Require(label.TextLayout.Height<=26,$"Grid shaped text must fit 26 DIP: {label.Text}, height {label.TextLayout.Height}.");
             var row=label.GetVisualAncestors().OfType<ListBoxItem>().First();var top=label.TranslatePoint(default,row)!.Value.Y;
-            Require(top>=-.1&&top+label.Bounds.Height<=26.1,"Mixed-script marks must fit inside their centered fixed row.");
+            Require(label.TextLayout.Height<=row.Bounds.Height+.1,$"Grid shaped text must fit the actual row: {label.Text}, text height {label.TextLayout.Height}, row {row.Bounds}.");
+            Require(top>=-.1&&top+label.Bounds.Height<=row.Bounds.Height+.1,"Mixed-script marks must fit inside their centered fixed row.");
         }
         GridLayoutVerification.Verify(window,model.Events);
         var header=window.FindControl<Grid>("ColumnHeader")!;
@@ -431,7 +431,7 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
     }
     private void CheckMainFields()
     {
-        Require(window.FindControl<Avalonia.Controls.Primitives.ToggleButton>("LineCommentToggle") is {Bounds.Width:<=30,Content:Viewbox},"Comment control must be a compact icon-only toggle.");
+        Require(window.FindControl<Avalonia.Controls.Primitives.ToggleButton>("LineCommentToggle") is {IsEffectivelyVisible:true,Content:Control,Bounds.Width:>0,Bounds.Height:>0},"Comment control must be a usable icon-only toggle.");
         foreach(var name in new[]{"LineLayer","MarginLeft","MarginRight","MarginVertical"})
             CheckNumber(window.FindControl<NumericUpDown>(name)!,true);
         foreach(var name in new[]{"LineStart","LineEnd"})

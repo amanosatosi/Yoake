@@ -20,7 +20,7 @@ internal sealed class SelectionUiAcceptanceVerification(IClassicDesktopStyleAppl
     MainWindow window,MainWindowViewModel model,StartupOptions options)
 {
     private readonly DispatcherTimer _timer=new(){Interval=TimeSpan.FromMilliseconds(100)};
-    private bool _ready,_ticking;private int _stage;private SelectLinesWindow? _select;private Task<bool>? _media;
+    private bool _ready,_ticking;private int _stage;private long _invalidRegexDeadline;private SelectLinesWindow? _select;private Task<bool>? _media;
     private int _gridClickStage;private readonly Pointer _gridPointer=new(912,PointerType.Mouse,true);
     private SubtitleEditor? _editor;private AssEvent[] _rows=[];private string _source="";private EventEditDraft? _draft;
     private object? _samples,_times,_keys;private double _position;
@@ -60,9 +60,20 @@ internal sealed class SelectionUiAcceptanceVerification(IClassicDesktopStyleAppl
                 case 4:
                     Require(_select!.IsVisible&&!InSelect<ComboBox>("SelectField").IsDropDownOpen&&Equals(InSelect<ComboBox>("SelectField").SelectedItem,SubtitleSearchField.Style),"Native dropdown item Enter must choose the field and close only the popup.");SourceUnchanged();
                     _draft=model.Draft;_draft!.Start="unfinished timing";InSelect<TextBox>("SelectQuery").Text="[";InSelect<ComboBox>("SelectMode").SelectedItem=SubtitleSelectionMode.RegularExpression;
+                    InSelect<ComboBox>("SelectAction").SelectedItem=SubtitleSelectionAction.Replace;
+                    InSelect<CheckBox>("SelectDialogue").IsChecked=true;InSelect<CheckBox>("SelectComments").IsChecked=false;
+                    InSelect<CheckBox>("SelectInvert").IsChecked=false;InSelect<CheckBox>("SelectCase").IsChecked=false;InSelect<CheckBox>("SelectRaw").IsChecked=false;
+                    _invalidRegexDeadline=Environment.TickCount64+5000;
                     Press(InSelect<Button>("SelectConfirm"),Key.Enter);return;
                 case 5:
-                    Require(_select!.IsVisible&&InSelect<TextBlock>("SelectStatus").Text?.Contains("Invalid regular expression")==true&&ReferenceEquals(_draft,model.Draft)&&model.Draft!.Start=="unfinished timing"&&model.SelectedEvents.SequenceEqual(new[]{_rows[0]}),"Invalid regex through the actual confirmation button must preserve the tool, draft, selection and undo.");SourceUnchanged();
+                    Require(_select!.IsVisible,"Invalid regex must not close Select Lines.");
+                    Require(ReferenceEquals(_draft,model.Draft)&&model.Draft!.Start=="unfinished timing",$"Invalid regex must retain the draft; current timing: {model.Draft?.Start}.");
+                    Require(model.SelectedEvents.SequenceEqual(new[]{_rows[0]})&&ReferenceEquals(model.SelectedEvent,_rows[0]),$"Invalid regex must retain selection; active row {Array.IndexOf(_rows,model.SelectedEvent)}, selected {string.Join(",",model.SelectedEvents.Select(row=>Array.IndexOf(_rows,row)))}.");
+                    SourceUnchanged();
+                    var regexStatus=InSelect<TextBlock>("SelectStatus").Text;
+                    if(regexStatus?.Contains("Invalid regular expression")!=true&&Environment.TickCount64<_invalidRegexDeadline){_stage--;return;}
+                    Require(regexStatus?.Contains("Invalid regular expression")==true,$"Invalid regex must display validation feedback after dispatcher publication; actual status: '{regexStatus}', model status: '{model.SelectionStatus}', editing: {model.HasEditOperation}.");
+
                     InSelect<TextBox>("SelectQuery").Text="日本語";InSelect<ComboBox>("SelectMode").SelectedItem=SubtitleSelectionMode.Contains;InSelect<ComboBox>("SelectField").SelectedItem=SubtitleSearchField.Text;InSelect<ComboBox>("SelectAction").SelectedItem=SubtitleSelectionAction.Replace;InSelect<CheckBox>("SelectComments").IsChecked=true;
                     Press(InSelect<Button>("SelectApply"),Key.Enter);return;
                 case 6:

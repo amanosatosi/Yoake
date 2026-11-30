@@ -1,0 +1,26 @@
+using Avalonia.Controls;
+
+namespace Yoake.App;
+
+// Presentation contracts: verify real, reachable command controls without
+// coupling acceptance to a particular SVG implementation, path count or DIP
+// canvas. Semantic command mapping and interaction remain tested by callers.
+internal static class AcceptanceUiContract
+{
+    internal static void IconAction(Button button,string name)
+    {
+        if(!button.IsEffectivelyVisible||button.Bounds.Width<=0||button.Bounds.Height<=0||
+           button.Content is not Control artwork||!artwork.IsEffectivelyVisible||
+           artwork.Bounds.Width<=0||artwork.Bounds.Height<=0||button.Command is null||
+           ToolTip.GetTip(button) is not string {Length:>0})
+            throw new InvalidOperationException($"Icon action {name} must have visible artwork, an actual command and a tooltip; button {button.Bounds}, content {button.Content?.GetType().Name}.");
+    }
+
+    internal static void UniformRows(IReadOnlyList<ListBoxItem> rows,string name)
+    {
+        if(rows.Count==0)throw new InvalidOperationException(name+": no realized rows.");
+        var height=rows[0].Bounds.Height;
+        if(!double.IsFinite(height)||height<=0||rows.Any(row=>Math.Abs(row.Bounds.Height-height)>.1))
+            throw new InvalidOperationException($"{name}: row heights must be positive and uniform: {string.Join(", ",rows.Select(row=>row.Bounds.Height))}.");
+    }
+}
