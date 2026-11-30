@@ -30,6 +30,7 @@ internal static class AutomationDialogStyling
             var colors = light ? appearance.Light : appearance.Dark;
             if (colors is null) return;
             var fallback = light ? Colors.White : Color.Parse("#202329");
+            var surface = colors.Background is { } surfaceColor ? Color.Parse(surfaceColor) : fallback;
             var foreground = Foreground(colors.Background);
             if (colors.Background is { } background) setBackground(new SolidColorBrush(Color.Parse(background)));
             if (colors.Background is not null || colors.Foreground is not null)
@@ -37,19 +38,22 @@ internal static class AutomationDialogStyling
 
             Set(colors.Input, "TextControlBackground", "TextControlBackgroundFocused", "ComboBoxBackground", "ComboBoxDropDownBackground",
                 "NumericUpDownBackground", "CheckBoxCheckBackgroundFillUnchecked");
-            if (colors.Foreground is not null || colors.Input is not null)
+            if (colors.Foreground is not null || colors.Input is not null || colors.Background is not null)
                 SetBrush(Foreground(colors.Input), "TextControlForeground", "TextControlForegroundFocused", "TextControlForegroundPointerOver",
                     "ComboBoxForeground", "NumericUpDownForeground", "CheckBoxForeground", "CheckBoxForegroundPointerOver");
             Set(colors.Button, "ButtonBackground", "ButtonBackgroundPressed");
-            if (colors.Foreground is not null || colors.Button is not null)
+            if (colors.Foreground is not null || colors.Button is not null || colors.Background is not null)
                 SetBrush(Foreground(colors.Button), "ButtonForeground", "ButtonForegroundPressed");
             Set(colors.Border, "TextControlBorderBrush", "TextControlBorderBrushPointerOver", "ButtonBorderBrush", "ButtonBorderBrushPointerOver",
                 "ComboBoxBorderBrush", "NumericUpDownBorderBrush", "CheckBoxCheckBackgroundStrokeUnchecked");
             Set(colors.Focus, "TextControlBorderBrushFocused", "ComboBoxBorderBrushFocused", "SystemControlFocusVisualPrimaryBrush");
             Set(colors.Hover, "ButtonBackgroundPointerOver", "TextControlBackgroundPointerOver", "ComboBoxBackgroundPointerOver",
                 "CheckBoxCheckBackgroundFillUncheckedPointerOver");
-            if (colors.Foreground is not null || colors.Hover is not null)
-                SetBrush(Foreground(colors.Hover), "ButtonForegroundPointerOver", "ComboBoxForegroundPointerOver");
+            if (colors.Foreground is not null || colors.Hover is not null || colors.Background is not null)
+            {
+                SetBrush(Foreground(colors.Hover ?? colors.Button), "ButtonForegroundPointerOver");
+                SetBrush(Foreground(colors.Hover ?? colors.Input), "ComboBoxForegroundPointerOver", "TextControlForegroundPointerOver");
+            }
             Set(colors.Disabled, "ButtonBackgroundDisabled", "TextControlBackgroundDisabled", "ComboBoxBackgroundDisabled",
                 "CheckBoxCheckBackgroundFillUncheckedDisabled");
             Set(colors.Accent, "TextControlSelectionHighlightColor", "CheckBoxCheckBackgroundFillChecked", "SliderTrackValueFill",
@@ -58,7 +62,7 @@ internal static class AutomationDialogStyling
 
             SolidColorBrush Foreground(string? background) => AutomationMenuDrawing.LegibleForeground(
                 colors.Foreground ?? (light ? "#202329" : "#F4F0F4"),
-                background is { } color ? AutomationPaint.Solid(color) : null, fallback);
+                background is { } color ? AutomationPaint.Solid(color) : null, surface);
         }
 
         void Set(string? value, params string[] keys)

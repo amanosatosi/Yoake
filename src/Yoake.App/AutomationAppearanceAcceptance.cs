@@ -1,7 +1,11 @@
 using System.Diagnostics;
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Yoake.Core.Commands;
@@ -42,27 +46,9 @@ internal sealed class AutomationAppearanceAcceptance(IClassicDesktopStyleApplica
             var report = options.VerificationReport!;
             var folder = Path.GetDirectoryName(report)!;
             records.Add(window.CaptureAutomationAppearanceVerification(folder));
-            using var capture = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize(370, 200), new Avalonia.Vector(96, 96));
-            var dialog = new AutomationDialog(new([new Yoake.Core.Automation.AutomationLine { ["class"] = "edit", ["name"] = "preview" }], null, null)
-            {
-                Appearance = new(new(Background: "#203530", Foreground: "#F6F9F5", Input: "#132722"),
-                    new(Background: "#203530", Foreground: "#F6F9F5", Input: "#132722"))
-            });
-            var shown = dialog.ShowDialog(window);
-            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
-            Require(dialog.Background is ISolidColorBrush color && color.Color == Color.Parse("#203530"), "The invocation's dialog theme was not applied.");
-            Require(window.Background is not ISolidColorBrush main || main.Color != Color.Parse("#203530"), "The script theme reached the main window.");
-            capture.Render(dialog);
-            capture.Save(Path.Combine(folder, "automation-dialog.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
-            dialog.Close();
-            await shown;
-            var layout = model.Registry.InvokeAsync(CommandIds.AutomationLayout, new()).AsTask();
-            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
-            var editor = desktop.Windows.OfType<AutomationLayoutWindow>().Single();
-            Require(editor.IsVisible, "The layout command did not open its native editor.");
-            editor.Close();
-            Require(await layout, "The layout command did not return after cancellation.");
-            options.FinishVerification("PASS: packaged native Automation menu, built-in and external skin previews, scoped dialog coloring and layout entry point.\n" +
+            await VerifyScriptDialog(folder);
+            await VerifyLayout(menu, folder);
+            options.FinishVerification("PASS: packaged native Automation menu, built-in and external skin previews, scoped Lua dialog coloring and layout apply/cancel.\n" +
                 string.Join('\n', records) + "\n");
             StartupDiagnostics.Complete();
             desktop.Shutdown(0);
@@ -73,6 +59,97 @@ internal sealed class AutomationAppearanceAcceptance(IClassicDesktopStyleApplica
             desktop.Shutdown(1);
         }
     };
+
+    private async Task VerifyScriptDialog(string folder)
+    {
+        var document = model.Tabs.Single(tab => tab.IsActive).Id;
+        var path = Path.Combine(folder, "appearance-preview.lua");
+        File.WriteAllText(path, """
+            script_name = 'Appearance acceptance'
+            if yoake and yoake.menu then
+              assert(yoake.menu.set_style({
+                dialog = { background = '#203530', foreground = '#F6F9F5', input = '#132722',
+                  border = '#537C72', focus = '#94CBBA' }
+              }))
+            end
+            aegisub.register_macro('Appearance acceptance dialog', '', function()
+              local ok, values = aegisub.dialog.display({
+                { class='label', label='Timing preset', x=0, y=0 },
+                { class='edit', name='name', text='Opening chorus', x=1, y=0 },
+                { class='label', label='Lead-in (ms)', x=0, y=1 },
+                { class='intedit', name='lead', value=120, min=0, max=500, x=1, y=1 },
+                { class='checkbox', name='follow', label='Follow selection', value=true, width=2, x=0, y=2 }
+              })
+              assert(ok == false and values.name == 'Opening chorus' and values.lead == 120 and values.follow)
+            end)
+            """);
+        var script = await model.LoadAutomationScriptAsync(path, document);
+        Require(script.Error is null, "The appearance acceptance script failed to load: " + script.Error);
+        var macro = model.AutomationMacros.Single(entry => entry.Name == "Appearance acceptance dialog");
+        var running = model.Registry.InvokeAsync(macro.CommandId, new(document)).AsTask();
+        var timer = Stopwatch.StartNew();
+        AutomationDialog? dialog = null;
+        while (dialog is null && !running.IsCompleted && timer.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            await Task.Delay(15);
+            dialog = desktop.Windows.OfType<AutomationDialog>().FirstOrDefault(candidate => candidate.IsVisible && candidate.Bounds.Height > 0);
+        }
+        Require(dialog is not null, "The styled Lua dialog did not open.");
+        if (dialog is not null)
+        {
+            Require(dialog.Background is ISolidColorBrush color && color.Color == Color.Parse("#203530"), "The invocation's dialog theme was not applied.");
+            Require(window.Background is not ISolidColorBrush main || main.Color != Color.Parse("#203530"), "The script theme reached the main window.");
+            Require(dialog.Resources["ButtonForeground"] is ISolidColorBrush buttonText && buttonText.Color.R > 210,
+                "The button text must remain light over a dark dialog surface.");
+            Capture(dialog, Path.Combine(folder, "automation-dialog.png"));
+            Click(Button(dialog, "Cancel"));
+        }
+        Require(await running, "The styled Lua dialog did not return the expected cancellation values.");
+    }
+
+    private async Task VerifyLayout(MenuItem menu, string folder)
+    {
+        var initialLayout = model.AutomationPreferences.Layout;
+        var edit = model.Registry.InvokeAsync(CommandIds.AutomationLayout, new()).AsTask();
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+        var first = desktop.Windows.OfType<AutomationLayoutWindow>().Single();
+        Require(first.IsVisible, "The layout command did not open its native editor.");
+        first.GetVisualDescendants().OfType<TextBox>().Single().Text = "Cancelled group";
+        Click(Button(first, "New group"));
+        Click(Button(first, "Cancel"));
+        Require(await edit && ReferenceEquals(initialLayout, model.AutomationPreferences.Layout), "Cancel must discard the layout draft.");
+
+        edit = model.Registry.InvokeAsync(CommandIds.AutomationLayout, new()).AsTask();
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+        var editor = desktop.Windows.OfType<AutomationLayoutWindow>().Single();
+        editor.GetVisualDescendants().OfType<TextBox>().Single().Text = "Karaoke Effects";
+        Click(Button(editor, "New group"));
+        var list = editor.GetVisualDescendants().OfType<ListBox>().Single();
+        list.SelectedItem = list.Items.OfType<ListBoxItem>().Single(item => AutomationProperties.GetName(item) == "Apply karaoke template");
+        var destinations = editor.GetVisualDescendants().OfType<ComboBox>().Single();
+        destinations.SelectedItem = destinations.Items.Cast<object>().Single(item => Equals(item.ToString(), "Karaoke Effects"));
+        Click(Button(editor, "Move"));
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+        Capture(editor, Path.Combine(folder, "automation-layout.png"));
+        Click(Button(editor, "Apply"));
+        Require(await edit, "The layout command did not return after applying the draft.");
+        var group = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Karaoke Effects"));
+        Require(group.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "Apply karaoke template") && item.Command is not null),
+            "The layout must move the real macro command into the selected group.");
+    }
+
+    private static Button Button(Control root, string label) =>
+        root.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, label));
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+
+    private static void Capture(Control control, string path)
+    {
+        var size = control.Bounds.Size;
+        using var capture = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height)), new Vector(96, 96));
+        capture.Render(control);
+        capture.Save(path, PngBitmapEncoderOptions.Default);
+    }
 
     private static void Require(bool condition, string message)
     {
