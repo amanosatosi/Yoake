@@ -109,33 +109,43 @@ internal sealed class AutomationAppearanceAcceptance(IClassicDesktopStyleApplica
 
     private async Task VerifyLayout(MenuItem menu, string folder)
     {
-        var initialLayout = model.AutomationPreferences.Layout;
-        var edit = model.Registry.InvokeAsync(CommandIds.AutomationLayout, new()).AsTask();
-        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
-        var first = desktop.Windows.OfType<AutomationLayoutWindow>().Single();
-        Require(first.IsVisible, "The layout command did not open its native editor.");
-        first.GetVisualDescendants().OfType<TextBox>().Single().Text = "Cancelled group";
-        Click(Button(first, "New group"));
-        Click(Button(first, "Cancel"));
-        Require(await edit && ReferenceEquals(initialLayout, model.AutomationPreferences.Layout), "Cancel must discard the layout draft.");
+        var stage = "opening the layout editor for cancellation";
+        try
+        {
+            var initialLayout = model.AutomationPreferences.Layout;
+            var edit = model.Registry.InvokeAsync(CommandIds.AutomationLayout, new()).AsTask();
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+            var first = desktop.Windows.OfType<AutomationLayoutWindow>().Single(window => window.IsVisible);
+            first.GetVisualDescendants().OfType<TextBox>().Single().Text = "Cancelled group";
+            Click(Button(first, "New group"));
+            Click(Button(first, "Cancel"));
+            Require(await edit && ReferenceEquals(initialLayout, model.AutomationPreferences.Layout), "Cancel must discard the layout draft.");
 
-        edit = model.Registry.InvokeAsync(CommandIds.AutomationLayout, new()).AsTask();
-        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
-        var editor = desktop.Windows.OfType<AutomationLayoutWindow>().Single();
-        editor.GetVisualDescendants().OfType<TextBox>().Single().Text = "Karaoke Effects";
-        Click(Button(editor, "New group"));
-        var list = editor.GetVisualDescendants().OfType<ListBox>().Single();
-        list.SelectedItem = list.Items.OfType<ListBoxItem>().Single(item => AutomationProperties.GetName(item) == "Apply karaoke template");
-        var destinations = editor.GetVisualDescendants().OfType<ComboBox>().Single();
-        destinations.SelectedItem = destinations.Items.Cast<object>().Single(item => Equals(item.ToString(), "Karaoke Effects"));
-        Click(Button(editor, "Move"));
-        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
-        Capture(editor, Path.Combine(folder, "automation-layout.png"));
-        Click(Button(editor, "Apply"));
-        Require(await edit, "The layout command did not return after applying the draft.");
-        var group = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Karaoke Effects"));
-        Require(group.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "Apply karaoke template") && item.Command is not null),
-            "The layout must move the real macro command into the selected group.");
+            const string groupName = "Automation Acceptance Group";
+            stage = "opening the layout editor for apply";
+            edit = model.Registry.InvokeAsync(CommandIds.AutomationLayout, new()).AsTask();
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+            var editor = desktop.Windows.OfType<AutomationLayoutWindow>().Single(window => window.IsVisible);
+            editor.GetVisualDescendants().OfType<TextBox>().Single().Text = groupName;
+            Click(Button(editor, "New group"));
+            var list = editor.GetVisualDescendants().OfType<ListBox>().Single();
+            list.SelectedItem = list.Items.OfType<ListBoxItem>().First(item => AutomationProperties.GetName(item) == "Apply karaoke template");
+            var destinations = editor.GetVisualDescendants().OfType<ComboBox>().Single();
+            destinations.SelectedItem = destinations.Items.Cast<object>().Single(item => Equals(item.ToString(), groupName));
+            Click(Button(editor, "Move"));
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+            Capture(editor, Path.Combine(folder, "automation-layout.png"));
+            stage = "applying the layout draft";
+            Click(Button(editor, "Apply"));
+            Require(await edit, "The layout command did not return after applying the draft.");
+            var group = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, groupName));
+            Require(group.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "Apply karaoke template") && item.Command is not null),
+                "The layout must move the real macro command into the selected group.");
+        }
+        catch (Exception error)
+        {
+            throw new InvalidOperationException($"Layout acceptance failed while {stage}.", error);
+        }
     }
 
     private static Button Button(Control root, string label) =>
