@@ -1,0 +1,236 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+    <xs:annotation>
+        <xs:documentation>Yoake external Automation appearance format. Numeric dimensions use device-independent pixels unless otherwise stated. Yoake additionally validates bounds, target identity and supported SVG features when loading a skin.</xs:documentation>
+    </xs:annotation>
+
+    <xs:simpleType name="Color">
+        <xs:annotation><xs:documentation>A color in #RRGGBB or #AARRGGBB form. Standard SVG color syntax applies inside SVG elements.</xs:documentation></xs:annotation>
+        <xs:restriction base="xs:token"><xs:pattern value="#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})"/></xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="Identifier">
+        <xs:restriction base="xs:token"><xs:minLength value="1"/><xs:maxLength value="512"/></xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="RegisteredName">
+        <xs:restriction base="xs:string"><xs:minLength value="1"/><xs:maxLength value="512"/></xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="Number">
+        <xs:restriction base="xs:double">
+            <xs:pattern value="[+\-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+\-]?[0-9]+)?"/>
+        </xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="ColorValues"><xs:list itemType="Color"/></xs:simpleType>
+    <xs:simpleType name="GradientColors">
+        <xs:restriction base="ColorValues"><xs:minLength value="2"/><xs:maxLength value="8"/></xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="PaintKind">
+        <xs:restriction base="xs:token">
+            <xs:enumeration value="solid"/><xs:enumeration value="linear-gradient"/><xs:enumeration value="radial-gradient"/>
+        </xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="Fit">
+        <xs:restriction base="xs:token">
+            <xs:enumeration value="contain"/><xs:enumeration value="stretch"/><xs:enumeration value="tile"/>
+        </xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="Anchor">
+        <xs:restriction base="xs:token">
+            <xs:enumeration value="left"/><xs:enumeration value="center"/><xs:enumeration value="right"/>
+        </xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="CornerKind">
+        <xs:restriction base="xs:token">
+            <xs:enumeration value="round"/><xs:enumeration value="chamfer"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:complexType name="GradientStop">
+        <xs:attribute name="color" type="Color" use="required"/>
+        <xs:attribute name="offset" type="Number">
+            <xs:annotation><xs:documentation>Position from 0 to 1. Without an offset, stops are evenly spaced in document order.</xs:documentation></xs:annotation>
+        </xs:attribute>
+    </xs:complexType>
+    <xs:attributeGroup name="PaintAttributes">
+        <xs:attribute name="type" type="PaintKind"/>
+        <xs:attribute name="color" type="Color">
+            <xs:annotation><xs:documentation>Single color for a solid paint.</xs:documentation></xs:annotation>
+        </xs:attribute>
+        <xs:attribute name="colors" type="GradientColors">
+            <xs:annotation><xs:documentation>Space-separated colors for an evenly spaced gradient. For custom offsets, use stop children instead. A color list or stop list without a type is a linear gradient.</xs:documentation></xs:annotation>
+        </xs:attribute>
+        <xs:attribute name="angle" type="Number">
+            <xs:annotation><xs:documentation>Linear gradient angle in degrees. Zero is left to right. Angles increase clockwise.</xs:documentation></xs:annotation>
+        </xs:attribute>
+    </xs:attributeGroup>
+    <xs:complexType name="Paint">
+        <xs:sequence><xs:element name="stop" type="GradientStop" minOccurs="0" maxOccurs="8"/></xs:sequence>
+        <xs:attributeGroup ref="PaintAttributes"/>
+    </xs:complexType>
+    <xs:complexType name="Border">
+        <xs:sequence><xs:element name="stop" type="GradientStop" minOccurs="0" maxOccurs="8"/></xs:sequence>
+        <xs:attributeGroup ref="PaintAttributes"/>
+        <xs:attribute name="width" type="Number">
+            <xs:annotation><xs:documentation>Border width, limited to 0–4 DIP. The default is 1 DIP.</xs:documentation></xs:annotation>
+        </xs:attribute>
+    </xs:complexType>
+    <xs:complexType name="Geometry">
+        <xs:annotation><xs:documentation>Rounded or chamfered corners. Set a common radius and override individual corners as needed. Radii are limited to 0–16 DIP.</xs:documentation></xs:annotation>
+        <xs:attribute name="type" type="CornerKind"/>
+        <xs:attribute name="radius" type="Number"/>
+        <xs:attribute name="top_left" type="Number"/>
+        <xs:attribute name="top_right" type="Number"/>
+        <xs:attribute name="bottom_left" type="Number"/>
+        <xs:attribute name="bottom_right" type="Number"/>
+    </xs:complexType>
+    <xs:complexType name="Padding">
+        <xs:annotation><xs:documentation>Space around the label. Horizontal padding includes space claimed by icon or decoration. Yoake reserves shortcut and submenu controls separately.</xs:documentation></xs:annotation>
+        <xs:attribute name="left" type="Number"/>
+        <xs:attribute name="top" type="Number"/>
+        <xs:attribute name="right" type="Number"/>
+        <xs:attribute name="bottom" type="Number"/>
+    </xs:complexType>
+    <xs:complexType name="Shadow">
+        <xs:annotation><xs:documentation>Optional shadow or glow. Radius is limited to 8 DIP; offsets are limited to 4 DIP in either direction.</xs:documentation></xs:annotation>
+        <xs:attribute name="color" type="Color"/>
+        <xs:attribute name="radius" type="Number"/>
+        <xs:attribute name="x" type="Number"/>
+        <xs:attribute name="y" type="Number"/>
+    </xs:complexType>
+    <xs:complexType name="Artwork">
+        <xs:annotation><xs:documentation>Use a relative file attribute or a single nested svg. The artwork renderer supports a bounded subset of SVG. Icons, background art and right-side decorations have independent bounds.</xs:documentation></xs:annotation>
+        <xs:choice minOccurs="0">
+            <xs:any namespace="http://www.w3.org/2000/svg" processContents="skip"/>
+            <xs:element name="svg" type="xs:anyType"/>
+        </xs:choice>
+        <xs:attribute name="file" type="xs:token">
+            <xs:annotation><xs:documentation>Relative .svg path beneath this skin's directory or a configured Automation include directory.</xs:documentation></xs:annotation>
+        </xs:attribute>
+        <xs:attribute name="width" type="Number"/>
+        <xs:attribute name="height" type="Number"/>
+        <xs:attribute name="fit" type="Fit"/>
+        <xs:attribute name="anchor" type="Anchor"/>
+    </xs:complexType>
+    <xs:complexType name="SubmenuExtension">
+        <xs:annotation><xs:documentation>Appearance of the dedicated right-hand extension on an expandable row. Width is taken from the normal appearance.</xs:documentation></xs:annotation>
+        <xs:all>
+            <xs:element name="background" type="Paint" minOccurs="0"/>
+            <xs:element name="decoration" type="Artwork" minOccurs="0"/>
+        </xs:all>
+        <xs:attribute name="width" type="Number"/>
+        <xs:attribute name="background" type="Color"/>
+        <xs:attribute name="arrow_color" type="Color"/>
+        <xs:attribute name="divider" type="Color"/>
+        <xs:attribute name="slant" type="Number"/>
+        <xs:attribute name="inset" type="Number"/>
+    </xs:complexType>
+    <xs:complexType name="Dialog">
+        <xs:annotation><xs:documentation>Colors scoped to the script's Automation dialog or export settings panel.</xs:documentation></xs:annotation>
+        <xs:attribute name="background" type="Color"/>
+        <xs:attribute name="foreground" type="Color"/>
+        <xs:attribute name="input" type="Color"/>
+        <xs:attribute name="button" type="Color"/>
+        <xs:attribute name="border" type="Color"/>
+        <xs:attribute name="focus" type="Color"/>
+        <xs:attribute name="hover" type="Color"/>
+        <xs:attribute name="disabled" type="Color"/>
+        <xs:attribute name="accent" type="Color"/>
+    </xs:complexType>
+    <xs:attributeGroup name="VisualAttributes">
+        <xs:attribute name="foreground" type="Color"/>
+        <xs:attribute name="background" type="Color">
+            <xs:annotation><xs:documentation>Shorthand for a solid background. Use a background element for a gradient.</xs:documentation></xs:annotation>
+        </xs:attribute>
+        <xs:attribute name="highlight" type="Color">
+            <xs:annotation><xs:documentation>Shorthand for a solid highlight. Use a highlight element for a gradient.</xs:documentation></xs:annotation>
+        </xs:attribute>
+        <xs:attribute name="edge_highlight" type="Color"/>
+    </xs:attributeGroup>
+    <xs:group name="VisualElements">
+        <xs:choice>
+            <xs:element name="background" type="Paint"/>
+            <xs:element name="highlight" type="Paint"/>
+            <xs:element name="border" type="Border"/>
+            <xs:element name="geometry" type="Geometry"/>
+            <xs:element name="padding" type="Padding"/>
+            <xs:element name="shadow" type="Shadow"/>
+            <xs:element name="glow" type="Shadow"/>
+            <xs:element name="icon" type="Artwork"/>
+            <xs:element name="background_art" type="Artwork"/>
+            <xs:element name="decoration" type="Artwork"/>
+            <xs:element name="submenu" type="SubmenuExtension"/>
+        </xs:choice>
+    </xs:group>
+    <xs:complexType name="Visual">
+        <xs:group ref="VisualElements" minOccurs="0" maxOccurs="unbounded"/>
+        <xs:attributeGroup ref="VisualAttributes"/>
+    </xs:complexType>
+    <xs:group name="StateAndDialogElements">
+        <xs:choice>
+            <xs:element name="normal" type="Visual"/>
+            <xs:element name="hover" type="Visual"/>
+            <xs:element name="pressed" type="Visual"/>
+            <xs:element name="focused" type="Visual"/>
+            <xs:element name="disabled" type="Visual"/>
+            <xs:element name="open" type="Visual"/>
+            <xs:element name="dialog" type="Dialog"/>
+        </xs:choice>
+    </xs:group>
+    <xs:complexType name="ThemeStyle">
+        <xs:choice minOccurs="0" maxOccurs="unbounded">
+            <xs:group ref="VisualElements"/>
+            <xs:group ref="StateAndDialogElements"/>
+        </xs:choice>
+        <xs:attributeGroup ref="VisualAttributes"/>
+    </xs:complexType>
+    <xs:complexType name="Style">
+        <xs:annotation><xs:documentation>A base appearance with optional interaction states and light or dark overrides. Within a style each property may be set once; the normal sizing is shared by interaction states.</xs:documentation></xs:annotation>
+        <xs:choice minOccurs="0" maxOccurs="unbounded">
+            <xs:group ref="VisualElements"/>
+            <xs:group ref="StateAndDialogElements"/>
+            <xs:element name="light" type="ThemeStyle"/>
+            <xs:element name="dark" type="ThemeStyle"/>
+        </xs:choice>
+        <xs:attributeGroup ref="VisualAttributes"/>
+    </xs:complexType>
+    <xs:complexType name="MacroStyle">
+        <xs:complexContent><xs:extension base="Style">
+            <xs:attribute name="name" type="RegisteredName" use="required">
+                <xs:annotation><xs:documentation>Full registered macro name, including its slash-separated submenu path.</xs:documentation></xs:annotation>
+            </xs:attribute>
+        </xs:extension></xs:complexContent>
+    </xs:complexType>
+    <xs:complexType name="SubmenuStyle">
+        <xs:complexContent><xs:extension base="Style">
+            <xs:attribute name="path" type="RegisteredName" use="required">
+                <xs:annotation><xs:documentation>Slash-separated path to a script-defined submenu. Its children inherit this style.</xs:documentation></xs:annotation>
+            </xs:attribute>
+        </xs:extension></xs:complexContent>
+    </xs:complexType>
+    <xs:complexType name="Target">
+        <xs:annotation><xs:documentation>All supplied fields must match one script. Use a package identifier, a path, or a name paired with an author or registered macro.</xs:documentation></xs:annotation>
+        <xs:attribute name="package_id" type="Identifier"/>
+        <xs:attribute name="name" type="Identifier"/>
+        <xs:attribute name="author" type="Identifier"/>
+        <xs:attribute name="path" type="Identifier"/>
+        <xs:attribute name="macro" type="Identifier"/>
+    </xs:complexType>
+    <xs:element name="skin">
+        <xs:annotation><xs:documentation>External Automation appearance. Include at least one target and at least one style, macro or submenu definition.</xs:documentation></xs:annotation>
+        <xs:complexType>
+            <xs:choice minOccurs="2" maxOccurs="289">
+                <xs:element name="target" type="Target"/>
+                <xs:element name="style" type="Style"/>
+                <xs:element name="macro" type="MacroStyle"/>
+                <xs:element name="submenu" type="SubmenuStyle"/>
+            </xs:choice>
+            <xs:attribute name="id" type="Identifier" use="required">
+                <xs:annotation><xs:documentation>Stable identifier used to remember the user's selection.</xs:documentation></xs:annotation>
+            </xs:attribute>
+            <xs:attribute name="name" type="Identifier">
+                <xs:annotation><xs:documentation>Display name shown in Automation Manager. Defaults to the id.</xs:documentation></xs:annotation>
+            </xs:attribute>
+        </xs:complexType>
+        <xs:unique name="UniqueMacroNames"><xs:selector xpath="macro"/><xs:field xpath="@name"/></xs:unique>
+        <xs:unique name="UniqueSubmenuPaths"><xs:selector xpath="submenu"/><xs:field xpath="@path"/></xs:unique>
+    </xs:element>
+</xs:schema>

@@ -254,7 +254,7 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
                 {
                     var scope = Text(1);
                     var target = Text(2);
-                    var style = _appearanceReader.ReadStyle(Arg(3));
+                    var style = _appearanceReader.ReadStyle(Data(Arg(3)));
                     switch (scope)
                     {
                         case "script": _scriptStyle = style; break;

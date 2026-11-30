@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<skin id="yoake.hex-engine" name="Hex Engine"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="../appearance.xsd">
+    <target package_id="0x.KaraTemplater" author="The0x539"/>
+
+    <style foreground="#FFF0C2">
+        <background type="linear-gradient" colors="#393A29 #252721 #383A28"/>
+        <border type="linear-gradient" colors="#EEC52C #6D733A #E99036"/>
+        <geometry type="chamfer" top_left="7" top_right="4" bottom_left="4" bottom_right="7"/>
+        <padding left="41" right="119" top="3" bottom="3"/>
+
+        <icon>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25 25">
+                <path d="M6 2H19L24 7V18L19 23H6L1 18V7Z" fill="#33352F" stroke="#EEC52C"/>
+                <path d="M5.5 9H10.5V16H5.5ZM13 9L19 16M19 9L13 16" fill="none"
+                      stroke="#EEC52C" stroke-width="1.5" stroke-linecap="round"/>
+                <path d="M7 5H18M7 20H18" fill="none" stroke="#6D733A"/>
+            </svg>
+        </icon>
+
+        <!-- The traces and indicator lights stay anchored to the right edge. -->
+        <decoration width="108" height="22">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 22">
+                <path d="M9 18H30L39 9H64L71 2H106M30 19H50L61 8H90L95 3M45 3H59L65 10H78L87 19H105M59 21H76L83 14H107"
+                      fill="none" stroke="#A3852A" stroke-width="1" stroke-opacity=".68"/>
+                <path d="M54 20H68L76 12H104" fill="none" stroke="#EEC52C" stroke-width=".75"/>
+                <circle cx="9" cy="18" r="1.8" fill="#E99036"/>
+                <circle cx="45" cy="3" r="1.6" fill="#EEC52C"/>
+                <circle cx="104" cy="12" r="1.8" fill="#FDE17C"/>
+                <circle cx="87" cy="19" r="1.5" fill="#E99036"/>
+                <circle cx="71" cy="2" r="1.4" fill="#EEC52C"/>
+            </svg>
+        </decoration>
+
+        <submenu width="32" background="#605029" slant="6" arrow_color="#F5D75C"/>
+        <hover>
+            <background type="linear-gradient" colors="#474832 #2C3027 #4D442C"/>
+            <submenu background="#6D5930"/>
+        </hover>
+
+        <dialog background="#2A2C23" foreground="#FFF0C2" input="#1E211B" button="#484630"
+                border="#7C713D" focus="#F8D971" hover="#605029" disabled="#393A31" accent="#EEC52C"/>
+    </style>
+</skin>

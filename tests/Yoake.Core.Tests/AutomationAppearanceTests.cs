@@ -1,5 +1,5 @@
-using System.Text.Json;
 using System.Xml;
+using System.Xml.Schema;
 using Xunit;
 using Yoake.Core.Automation;
 using Yoake.Core.Settings;
@@ -32,32 +32,83 @@ public sealed class AutomationAppearanceTests
     }
 
     [Fact]
-    public void SharedReaderResolvesThemesStatesAndScopedOverlays()
+    public void XmlResolvesThemesStatesScopedOverlaysAndInlineArtwork()
     {
-        using var source = JsonDocument.Parse("""
-        {
-          "style": {
-            "background":{"type":"radial-gradient","colors":["#263528",{"color":"#1B2920","offset":0.8}]},
-            "padding":{"left":1000,"right":92},
-            "hover":{"foreground":"#FFFFFF","padding":{"right":0}},
-            "dark":{"dialog":{"background":"#222222"}}
-          },
-          "submenus": {"Timing":{"foreground":"#EAFAAA","submenu":{"width":36,"divider":"#55FF88"}}},
-          "macros": {"Timing/Apply":{"submenu":{"arrow_color":"#ABDEEF"},"light":{"foreground":"#000000"}}}
-        }
+        var appearance = ReadXml("""
+        <skin id="test.timing">
+            <target package_id="test.timing"/>
+            <style edge_highlight="#22FFFFFF">
+                <background type="radial-gradient">
+                    <stop color="#263528"/>
+                    <stop color="#1B2920" offset="0.8"/>
+                </background>
+                <border colors="#112233 #445566" width="1.5" angle="45"/>
+                <highlight color="#338899FF"/>
+                <geometry type="chamfer" top_left="6" bottom_right="4"/>
+                <padding left="1000" right="92"/>
+                <glow color="#AA33CC" radius="2" x="-1" y="1"/>
+                <background_art width="72" height="20" fit="tile" anchor="left">
+                    <!-- An ordinary SVG element with its own namespace. -->
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="6" fill="#89ABCD"/>
+                    </svg>
+                </background_art>
+                <icon>
+                    <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg>
+                </icon>
+                <normal background="#010101"/>
+                <hover foreground="#FFFFFF"><padding right="0"/></hover>
+                <pressed background="#888888"/>
+                <focused><border color="#99CCDD"/></focused>
+                <disabled foreground="#888899"/>
+                <open><submenu background="#112233"/></open>
+                <dark><dialog background="#222222" input="#010203" accent="#654321"/></dark>
+            </style>
+            <submenu path="Timing" foreground="#EAFAAA">
+                <submenu width="36" divider="#55FF88" slant="4" inset="1">
+                    <background type="linear-gradient" colors="#111111 #333333"/>
+                    <decoration fit="stretch" anchor="center">
+                        <svg viewBox="0 0 24 24"><rect width="24" height="24"/></svg>
+                    </decoration>
+                </submenu>
+            </submenu>
+            <macro name="Timing/Apply">
+                <submenu arrow_color="#ABDEEF"/>
+                <light foreground="#000000"><hover foreground="#010203"/></light>
+            </macro>
+        </skin>
         """);
-        var appearance = new AutomationAppearanceReader(new(), []).Read(source.RootElement);
         var styles = appearance.ForEntry("Timing/Apply", false).ToArray();
         Assert.Equal(3, styles.Length);
         var result = styles.Aggregate(new AutomationVisual(), (lower, style) => style.Resolve(AutomationVisualState.Hover, true).Over(lower));
-        Assert.Equal("#000000", result.Foreground);
-        Assert.Equal(AutomationPaintKind.Radial, result.Background?.Kind);
+        Assert.Equal("#010203", result.Foreground);
+        Assert.Equal("#010101", Assert.Single(result.Background!.Stops).Color);
         Assert.Equal(new AutomationPadding(192, 0, 92, 0), result.Padding);
         Assert.Equal(36, result.Submenu?.Width);
         Assert.Equal("#55FF88", result.Submenu?.Divider);
         Assert.Equal("#ABDEEF", result.Submenu?.ArrowColor);
+        Assert.Equal(AutomationPaintKind.Linear, result.Submenu?.Background?.Kind);
+        Assert.Equal(AutomationArtworkFit.Stretch, result.Submenu?.Decoration?.Fit);
+        Assert.Equal(AutomationArtworkFit.Tile, result.BackgroundArt?.Fit);
+        Assert.Equal(AutomationArtworkAnchor.Left, result.BackgroundArt?.Anchor);
+        Assert.Equal(1.5, result.Border?.Width);
+        Assert.Equal(45, result.Border?.Paint.Angle);
+        Assert.Equal(new AutomationCorners(true, 6, 0, 4, 0), result.Corners);
+        Assert.Equal(new AutomationShadow("#AA33CC", 2, -1, 1), result.Shadow);
+        Assert.Equal(16, result.Icon!.Svg!.Width);
+        Assert.Single(result.BackgroundArt!.Svg!.Shapes);
+        Assert.Equal(6, appearance.Style!.States!.Count + 1); // Five interaction overlays and the normal visual.
         Assert.Equal("#222222", appearance.Style!.ResolveDialog(false)?.Background);
         Assert.Null(appearance.Style.ResolveDialog(true));
+
+        var radial = ReadXml("""
+            <skin id="test.radial">
+                <target package_id="test.radial"/>
+                <style><background type="radial-gradient"><stop color="#263528"/><stop color="#1B2920" offset="0.8"/></background></style>
+            </skin>
+            """).Style!.Normal.Background!;
+        Assert.Equal(AutomationPaintKind.Radial, radial.Kind);
+        Assert.Equal(new[] { new AutomationColorStop("#263528", 0), new AutomationColorStop("#1B2920", .8) }, radial.Stops);
     }
 
     [Fact]
@@ -89,21 +140,33 @@ public sealed class AutomationAppearanceTests
         try
         {
             File.WriteAllText(Path.Combine(user, "mark.svg"), "<svg><rect width='24' height='24' fill='#C00'/></svg>");
-            File.WriteAllText(Path.Combine(bundled, "pack.json"), """
-            {"id":"bundle","targets":[{"package_id":"pkg.tools"},{"name":"Other","author":"Example"}],
-             "style":{"background":"#570000"}}
+            File.WriteAllText(Path.Combine(bundled, "pack.xml"), """
+            <skin id="bundle">
+                <target package_id="pkg.tools"/>
+                <target name="Other" author="Example"/>
+                <style background="#570000"/>
+            </skin>
             """);
-            File.WriteAllText(Path.Combine(user, "chosen.json"), """
-            {"id":"chosen","target":{"package_id":"pkg.tools"},"style":{"icon":{"file":"mark.svg"},"dialog":{"background":"#112233"}}}
+            File.WriteAllText(Path.Combine(user, "chosen.xml"), """
+            <skin id="chosen" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:noNamespaceSchemaLocation="https://example.org/schema-must-not-load.xsd">
+                <target package_id="pkg.tools"/>
+                <style><icon file="mark.svg"/><dialog background="#112233"/></style>
+            </skin>
             """);
-            File.WriteAllText(Path.Combine(user, "invalid.json"), """
-            {"id":"bad","target":{"package_id":"pkg.tools"},"style":{"icon":{"file":"missing.svg"}}}
+            File.WriteAllText(Path.Combine(user, "invalid.xml"), """
+            <skin id="bad"><target package_id="pkg.tools"/><style><icon file="missing.svg"/></style></skin>
+            """);
+            File.WriteAllText(Path.Combine(user, "obsolete.json"), """
+            {"id":"obsolete","target":{"package_id":"pkg.tools"},"style":{"background":"#660000"}}
             """);
             List<string> diagnostics = [];
             var library = new AutomationSkinLibrary();
             var skins = library.Load(bundled, user, [], diagnostics.Add, CancellationToken.None);
             Assert.Equal(new[] { "chosen", "bundle" }, skins.Select(skin => skin.Id));
-            Assert.Contains(diagnostics, message => message.Contains("missing.svg", StringComparison.Ordinal));
+            Assert.Contains("missing.svg", Assert.Single(diagnostics), StringComparison.Ordinal);
+            Assert.Same(skins[0].Appearance.Style!.Normal.Icon!.Svg,
+                library.Load(bundled, user, [], _ => { }, CancellationToken.None)[0].Appearance.Style!.Normal.Icon!.Svg);
             using var first = new TestScript(Path.Combine(root, "new-name.lua"), new("Renamed", "", "Example", "4") { PackageId = "pkg.tools" });
             using var duplicate = new TestScript(Path.Combine(root, "copy.lua"), first.Metadata);
             using var other = new TestScript(Path.Combine(root, "other.moon"), new("Other", "", "Example", "1"));
@@ -114,6 +177,66 @@ public sealed class AutomationAppearanceTests
             Assert.False(AutomationSkinLibrary.Match(skins, [first, duplicate], diagnostics.Add).ContainsKey(first));
             Assert.Contains(diagnostics, message => message.Contains("more than one script", StringComparison.Ordinal));
             Assert.Equal(AutomationScriptIdentity.For(first), AutomationScriptIdentity.For(duplicate));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("<!DOCTYPE skin [<!ENTITY test SYSTEM 'file:///secret'>]><skin id='test'><target package_id='test'/><style>&test;</style></skin>")]
+    [InlineData("<skin id='test'><target package_id='test'/><style><icon><svg><image href='https://example.org/image.svg'/></svg></icon></style></skin>")]
+    [InlineData("<skin id='test'><target package_id='test'/><style><icon file='../../icon.svg'/></style></skin>")]
+    [InlineData("<skin id='test'><target package_id='test'/><style><icon file='mark.svg'><svg/></icon></style></skin>")]
+    [InlineData("<skin id='test'><target package_id='test'/><style background='#000000'><background color='#ffffff'/></style></skin>")]
+    [InlineData("<skin id='test'><target package_id='test'/><style><border width='NaN'/></style></skin>")]
+    public void XmlRejectsUnsafeAndConflictingDefinitions(string xml)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "yoake-skin-reject-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "invalid.xml"), xml);
+            List<string> diagnostics = [];
+            Assert.Empty(new AutomationSkinLibrary().Load(root, root, [], diagnostics.Add, CancellationToken.None));
+            Assert.Contains("invalid.xml", Assert.Single(diagnostics), StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void BundledSkinXmlValidatesAgainstTheShippedSchemaAndLoads()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "AutomationSkins");
+        var skins = Path.Combine(root, "appearances");
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, ValidationType = ValidationType.Schema };
+        settings.Schemas.XmlResolver = null;
+        settings.Schemas.Add(null, Path.Combine(root, "appearance.xsd"));
+        foreach (var path in Directory.EnumerateFiles(skins, "*.xml"))
+        {
+            using var reader = XmlReader.Create(path, settings);
+            while (reader.Read()) { }
+        }
+
+        var result = new AutomationSkinLibrary().Load(skins, skins, [], message => throw new FormatException(message), CancellationToken.None);
+        Assert.Equal(new[] { "yoake.acoustic-signature", "yoake.emerald-alchemy", "yoake.hex-engine" }, result.Select(skin => skin.Id));
+        Assert.All(result, skin =>
+        {
+            var style = Assert.IsType<AutomationStyle>(skin.Appearance.Style);
+            Assert.NotNull(style.Normal.Icon?.Svg);
+            Assert.NotNull(style.Normal.Decoration?.Svg);
+            Assert.NotNull(style.Dialog);
+            Assert.NotEqual(style.Normal.Background, style.Resolve(AutomationVisualState.Hover, false).Background);
+        });
+    }
+
+    private static AutomationAppearance ReadXml(string xml)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "yoake-skin-read-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "skin.xml"), xml);
+            return Assert.Single(new AutomationSkinLibrary().Load(root, root, [],
+                message => throw new FormatException(message), CancellationToken.None)).Appearance;
         }
         finally { Directory.Delete(root, recursive: true); }
     }

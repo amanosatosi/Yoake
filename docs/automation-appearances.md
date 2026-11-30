@@ -85,50 +85,79 @@ end
 
 ## External skins
 
-Save a UTF-8 `.json` file in your profile's `automation/appearances` directory.
+Save a UTF-8 `.xml` file in your profile's `automation/appearances` directory.
 The Manager displays the path when no script is selected. Choose **Reload
-skins** after changing JSON or referenced SVGs. Use **Reload** on the script
+skins** after changing XML or referenced SVGs. Use **Reload** on the script
 after editing embedded assets or included Lua modules.
 
-```json
-{
-  "id": "example.timing",
-  "name": "Timing Tools",
-  "target": { "package_id": "example.timing", "author": "Example" },
-  "style": {
-    "background": "#3D5032",
-    "foreground": "#F2EFD8",
-    "icon": { "file": "timing/mark.svg" },
-    "dialog": { "background": "#283722", "input": "#1F2A1D", "focus": "#E0D39F" }
-  },
-  "submenus": { "Timing": { "submenu": { "divider": "#9AC4AA", "width": 31 } } },
-  "macros": { "Timing/Apply": { "hover": { "background": "#4D623F" } } }
-}
+Copy the [appearance schema](../automation/appearance.xsd) to your profile's
+`automation` directory. Editors with XSD support can use the relative schema
+hint below for validation and completion. Yoake reads the appearance directly
+and applies its own resource restrictions.
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<skin id="example.timing" name="Timing Tools"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="../appearance.xsd">
+    <target package_id="example.timing" author="Example"/>
+
+    <style background="#3D5032" foreground="#F2EFD8">
+        <border type="linear-gradient" colors="#9AC4AA #E0D39F" width="1"/>
+        <icon>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" fill="#E0D39F"/>
+                <path d="M12 7V12L16 14" fill="none" stroke="#283722"/>
+            </svg>
+        </icon>
+
+        <!-- Share the right-edge tracing artwork with other skins. -->
+        <decoration file="timing/trace.svg" width="90" anchor="right"/>
+        <dialog background="#283722" input="#1F2A1D" focus="#E0D39F"/>
+    </style>
+
+    <submenu path="Timing">
+        <submenu divider="#9AC4AA" width="31"/>
+    </submenu>
+
+    <macro name="Timing/Apply">
+        <hover>
+            <background type="radial-gradient">
+                <stop color="#58724A" offset="0"/>
+                <stop color="#4D623F" offset=".65"/>
+                <stop color="#354730" offset="1"/>
+            </background>
+        </hover>
+    </macro>
+</skin>
 ```
 
-Use `targets` with an array of selectors to share an appearance across scripts.
-Each selector matches all supplied fields. Pair a display `name` with `author`
-or a registered `macro`. `package_id` matches `script_namespace`, including
-DependencyControl package namespaces. A `path` may be absolute or a suffix
-with directory components. A selector matching multiple distinct paths is
-skipped and logged.
+Repeat `<target>` to share an appearance across scripts. Each selector
+matches all supplied attributes. Pair a display `name` with `author` or a
+registered `macro`. `package_id` matches `script_namespace`, including
+DependencyControl package namespaces. A target `path` may be absolute or a
+suffix with directory components. A selector matching multiple distinct
+paths is skipped and logged.
 
 An external skin takes precedence over the embedded skin, which takes
 precedence over the compatibility appearance. Within a skin, a macro inherits
-from the script and each applicable submenu. Use `light` or `dark` for
-theme-specific variations.
+from the script and each applicable submenu. Under `<skin>`, `<submenu
+path="…">` selects entries by their registered submenu path. Inside a style
+or override, `<submenu>` sets the appearance of the right-hand extension.
+Use `<light>` or `<dark>` for theme-specific variations. XML comments are
+allowed throughout the skin.
 
 ## Properties
 
 | Field | Values |
 |---|---|
-| `foreground` | `#RRGGBB` or `#AARRGGBB` |
-| `background`, `highlight` | A color or paint object. `solid` uses `color`. `linear-gradient` or `radial-gradient` uses 2–8 `colors`. Stops may be `{color, offset}`. Angle is clockwise in degrees from left to right. |
-| `border` | `color` or `paint`, and `width` of 0–4 DIP |
+| `foreground`, `edge_highlight` | `#RRGGBB` or `#AARRGGBB` |
+| `background`, `highlight` | A solid color attribute or a paint element. Solid paint uses `color`. Gradients use 2–8 colors given as a whitespace-separated XML `colors` attribute or as `<stop>` elements. In Lua, use a color or a paint table with `colors` and optional `{color, offset}` stops. Angle is clockwise in degrees from left to right. |
+| `border` | Set `width` of 0–4 DIP. XML uses the paint attributes and stops directly on `<border>`. Lua accepts `color` or a `paint` table. |
 | `geometry` | `round` or `chamfer`. Set common `radius` or specify `top_left`, `top_right`, `bottom_left` and `bottom_right` up to 16 DIP. |
 | `shadow`, `glow` | `color`, `radius` up to 8 DIP, and `x` and `y` offsets up to 4 DIP |
 | `padding` | `left`, `right`, `top`, `bottom`. Horizontal padding includes claimed icon or right-side art space. Shortcuts and submenu controls have their own regions. |
-| `icon`, `background_art`, `decoration` | Inline `svg` or relative `file`. Optional `width`, `height`, `anchor` (left, center, right) and `fit` (contain, stretch, tile). |
+| `icon`, `background_art`, `decoration` | Nested `<svg>` or a relative `file` attribute in XML. Lua accepts an `svg` string or a `file` field. Optional `width`, `height`, `anchor` (left, center, right) and `fit` (contain, stretch, tile). |
 | `submenu` | `width`, `background`, `slant`, `inset`, `divider`, `arrow_color`, and `decoration` |
 | `normal`, `hover`, `pressed`, `focused`, `disabled`, `open` | Visual overlays. Normal sets padding and submenu width for all interaction states. |
 | `dialog` | `background`, `foreground`, `input`, `button`, `border`, `focus`, `hover`, `disabled` and `accent`. Colors scope to an invocation or export settings panel. |
@@ -149,8 +178,9 @@ strokes, opacities and local gradient IDs. Executable and network content,
 XML entities, traversal and symbolic links are rejected. SVGs are limited to
 32,768 characters, 128 drawable shapes and 4,096 numeric path values.
 Embedded registration caps each payload at 64 KiB of string data and 2,048
-fields. External JSON is limited to 256 KiB and 32 targets per skin. Horizontal
-padding is capped at 192 DIP.
+fields. External XML is limited to 256 KiB, 32 nested levels and 32 targets per
+skin. XML schema hints are for editors. Yoake disables external XML resolution.
+Horizontal padding is capped at 192 DIP.
 
 ## Organize your menu
 

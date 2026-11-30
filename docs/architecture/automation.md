@@ -10,8 +10,10 @@ The provider reuses the source for the master load and retains classification
 for that interpreter's lifetime. Reload uses current source and settings.
 
 Lua registers bounded appearance data through the protected host transport
-during load. The Core reader validates both Lua data and external JSON. It
-produces typed paint, corner, spacing, artwork and dialog descriptors. Core
+during load. The external loader reads XML with DTD processing and external
+resolution disabled. It hands attributes, nested SVG artwork and scoped
+declarations to the same Core reader used for Lua data. The reader produces
+typed paint, corner, spacing, artwork and dialog descriptors. Core
 validates SVG and resolves assets. Avalonia compiles the paths and paints
 independent measured regions of a native MenuItem. The menu retains native
 selection, popup placement, focus, accessibility peers and command routing.

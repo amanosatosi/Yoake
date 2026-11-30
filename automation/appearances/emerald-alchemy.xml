@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<skin id="yoake.emerald-alchemy" name="Emerald Alchemy"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="../appearance.xsd">
+    <target name="Kara Effector" author="KaraLaura"/>
+
+    <style foreground="#F5F0D9">
+        <background type="linear-gradient" colors="#393D28 #252C22 #333A2A"/>
+        <border type="linear-gradient" colors="#E8DEA1 #68784B #A8B47A"/>
+        <geometry top_left="11" top_right="5" bottom_left="5" bottom_right="11"/>
+        <padding left="40" right="113" top="3" bottom="3"/>
+
+        <icon>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="10" fill="#282F21" stroke="#E8DEA1"/>
+                <circle cx="12" cy="12" r="7.6" fill="none" stroke="#68784B"/>
+                <path d="M12 4L19 16H5ZM12 20L5 8H19Z" fill="none" stroke="#A8B47A" stroke-width=".8"/>
+                <path d="M12 8L13 11L16 12L13 13L12 16L11 13L8 12L11 11Z" fill="#E8DEA1"/>
+            </svg>
+        </icon>
+
+        <decoration width="104" height="22">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 22">
+                <path d="M11 18Q40 23 61 12T102 6M28 21Q54 20 69 13T99 11" fill="none"
+                      stroke="#A8B47A" stroke-opacity=".48"/>
+                <path d="M43 2L44 6L48 7L44 8L43 12L42 8L38 7L42 6ZM73 6L74 10L78 11L74 12L73 16L72 12L68 11L72 10ZM94 1L95 4L98 5L95 6L94 9L93 6L90 5L93 4Z"
+                      fill="#E8DEA1"/>
+                <circle cx="14" cy="17" r="1.4" fill="#A8B47A"/>
+                <circle cx="27" cy="13" r="1.1" fill="#E8DEA1"/>
+                <circle cx="55" cy="16" r="1.7" fill="#A8B47A"/>
+                <circle cx="83" cy="16" r="1.2" fill="#E8DEA1"/>
+                <circle cx="100" cy="13" r="1.4" fill="#A8B47A"/>
+            </svg>
+        </decoration>
+
+        <submenu width="34" background="#414A32" divider="#99A8B47A" arrow_color="#E8DEA1"/>
+        <hover>
+            <background type="linear-gradient" colors="#444A30 #2C392B #414931"/>
+            <submenu background="#4E5939"/>
+        </hover>
+
+        <dialog background="#293225" foreground="#F5F0D9" input="#202B21" button="#3E4A32"
+                border="#77865E" focus="#E8DEA1" hover="#4A5736" disabled="#353B2C" accent="#A8B47A"/>
+    </style>
+</skin>

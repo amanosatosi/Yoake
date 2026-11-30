@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using System.Xml;
 
 namespace Yoake.Core.Automation;
@@ -44,7 +43,7 @@ public sealed class AutomationSkinLibrary
             try
             {
                 if (!Directory.Exists(directory)) return;
-                var paths = Directory.EnumerateFiles(directory, "*.json").Take(257).ToArray();
+                var paths = Directory.EnumerateFiles(directory, "*.xml").Take(257).ToArray();
                 if (paths.Length > 256)
                 {
                     report($"'{directory}' contains more than 256 appearance files. Remove excess files and rescan.");
@@ -58,26 +57,15 @@ public sealed class AutomationSkinLibrary
                         if (File.GetAttributes(file).HasFlag(FileAttributes.ReparsePoint))
                             throw new FormatException("Appearance file is a symbolic link.");
                         using var stream = File.OpenRead(file);
-                        if (stream.Length > 262144) throw new FormatException("Appearance exceeds 256 KiB.");
+                        if (stream.Length > AutomationSkinXml.MaximumBytes) throw new FormatException("Appearance exceeds 256 KiB.");
                         var bytes = new byte[checked((int)stream.Length + 1)];
                         var length = stream.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
                         if (length == bytes.Length) throw new FormatException("Appearance changed during reading. Rescan to apply it.");
-                        var start = bytes.AsSpan(0, length).StartsWith("\uFEFF"u8) ? 3 : 0;
-                        using var json = JsonDocument.Parse(bytes.AsMemory(start, length - start),
-                            new JsonDocumentOptions { MaxDepth = 16, CommentHandling = JsonCommentHandling.Skip });
-                        var root = json.RootElement;
-                        var id = Field(root, "id") ?? throw new FormatException("Appearance needs a stable 'id'.");
-                        var name = Field(root, "name") ?? id;
-                        var targets = root.TryGetProperty("targets", out var collection) && collection.ValueKind == JsonValueKind.Array
-                            ? collection.EnumerateArray().Take(33).Select(ReadTarget).ToArray()
-                            : root.TryGetProperty("target", out var target) ? [ReadTarget(target)] : [];
-                        if (targets.Length is 0 or > 32) throw new FormatException("Appearance requires one to 32 targets.");
-                        var appearance = new AutomationAppearanceReader(_artwork, new[] { directory }.Concat(includes).ToArray()).Read(root);
-                        if (appearance.Style is null && appearance.Macros.Count == 0 && appearance.Submenus.Count == 0)
-                            throw new FormatException("Appearance has no style definitions.");
-                        skins.Add(new(id, name, file, bundled, targets, appearance));
+                        using var xml = new MemoryStream(bytes, 0, length, writable: false);
+                        var styles = new AutomationAppearanceReader(_artwork, new[] { directory }.Concat(includes).ToArray());
+                        skins.Add(AutomationSkinXml.Read(xml, file, bundled, styles));
                     }
-                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException or JsonException or XmlException or ArgumentException or InvalidOperationException)
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException or XmlException or ArgumentException or InvalidOperationException)
                     {
                         report($"Appearance '{file}': {error.Message}");
                     }
@@ -116,24 +104,6 @@ public sealed class AutomationSkinLibrary
         }
         return matches.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<AutomationExternalSkin>)pair.Value.ToArray(),
             (IEqualityComparer<IAutomationScript>)ReferenceEqualityComparer.Instance);
-    }
-
-    private static string? Field(JsonElement value, string key)
-    {
-        var field = AutomationAppearanceReader.Text(value, key)?.Trim();
-        if (field is { Length: 0 or > 512 }) throw new FormatException($"Invalid appearance '{key}'.");
-        return field;
-    }
-
-    private static AutomationSkinTarget ReadTarget(JsonElement value)
-    {
-        var target = new AutomationSkinTarget(Field(value, "package_id"), Field(value, "name"), Field(value, "author"),
-            Field(value, "path")?.Replace('\\', '/'), Field(value, "macro"));
-        if (target.PackageId is null && target.Path is null && (target.Name is null || (target.Author is null && target.Macro is null)))
-            throw new FormatException("A target needs a package ID, a path, or a name paired with an author or macro.");
-        if (target.Path is { } path && !path.Contains('/') && target.Name is null && target.PackageId is null)
-            throw new FormatException("Pair a bare filename with an additional script identifier.");
-        return target;
     }
 }
 
