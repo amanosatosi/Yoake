@@ -15,6 +15,15 @@ internal static class ColorInputVerification
         var pointer=new Pointer(411,PointerType.Mouse,true);
         var hue=Named<ColorStrip>(dialog,"ColorHue");var alpha=Named<ColorStrip>(dialog,"ColorTransparency");
         capture(dialog,"color-picker-before-input",1);
+        Require(!dialog.ShowInTaskbar&&dialog.Owner is not null,"Color picker must be owned and absent from the taskbar.");
+        Require(dialog.ClientSize.Width<=640&&dialog.ClientSize.Height<=450,$"Compact color picker must fit without wasting space; client {dialog.ClientSize}.");
+        var rgb=Named<Grid>(dialog,"RgbAndHex");var groups=Named<Grid>(dialog,"HslHsvGroups");
+        Require(rgb.ColumnDefinitions.Count==2&&groups.Children.Count==2,"RGB/hex and HSL/HSV must be grouped side by side.");
+        foreach(var name in new[]{"AssHex","HtmlHex"})
+        {
+            var field=Named<TextBox>(dialog,name);var p=field.TranslatePoint(default,dialog)!.Value;
+            Require(field.Bounds.Width>0&&p.X>=0&&p.X+field.Bounds.Width<=dialog.ClientSize.Width+1,name+" must remain reachable without horizontal clipping.");
+        }
         Require(ReferenceEquals(dialog.InputHitTest(hue.TranslatePoint(new(12,64),dialog)!.Value),hue),"Hue gradient must route real pointer hits to its selector away from the thin marker.");
         Require(ReferenceEquals(dialog.InputHitTest(alpha.TranslatePoint(new(12,64),dialog)!.Value),alpha),"Alpha gradient must route real pointer hits to its selector away from the thin marker.");
         var original=hue.Value;
