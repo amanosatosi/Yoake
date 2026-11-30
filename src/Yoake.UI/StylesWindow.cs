@@ -59,12 +59,14 @@ public sealed class StylesWindow : Window
         // widths avoid GridSplitter's star/minimum redistribution involving
         // the third pane and preserve the fixed toolbar track.
         CanResize=true;
-        var root=new Grid{Name="StyleManagerLayout",ColumnDefinitions=new("144,40,144,6,570"),RowDefinitions=new("22,28,Auto,*,Auto,Auto"),Margin=new Thickness(8),ColumnSpacing=5,RowSpacing=3};Content=root;
-        double[] minimum=[144,144,570];
+        var root=new Grid{Name="StyleManagerLayout",ColumnDefinitions=new("128,40,128,10,570"),RowDefinitions=new("22,28,Auto,*,Auto,Auto"),Margin=new Thickness(8),ColumnSpacing=5,RowSpacing=3,ClipToBounds=true};Content=root;
+        // Leave actual resize travel even at the minimum supported window.
+        // Previously 144+144+570+66+16=940: every pane was hard locked.
+        double[] minimum=[128,128,570];
         double[] weights=splitWeights is {Length:3}&&splitWeights.All(w=>double.IsFinite(w)&&w>0)?(double[])splitWeights.Clone():[1,1,3.4];
-        double[] widths=[144,144,570];
+        double[] widths=[128,128,570];
         bool layoutChanged=false;
-        const double fixedTracks=66; // toolbar + editor divider + four column gaps
+        const double fixedTracks=70; // toolbar + editor divider + four column gaps
         void Publish(double[] values)
         {
             widths=values;
@@ -72,8 +74,13 @@ public sealed class StylesWindow : Window
         }
         void FitPanes()
         {
-            var available=root.Bounds.Width-fixedTracks;
-            if(available<=0)return;
+            // Size against the WINDOW, not the Grid's arranged width. Explicit
+            // columns and an old preview bitmap can influence the Grid's
+            // desired width; feeding that width back makes the panes stick.
+            var client=ClientSize.Width>0?ClientSize.Width:Width;
+            if(!double.IsFinite(client)||client<=fixedTracks+16)return;
+            root.Width=client-16;
+            var available=root.Width-fixedTracks;
             var remaining=Math.Max(available,minimum.Sum());
             var result=new double[3];var free=new List<int>{0,1,2};
             while(free.Count>0)
@@ -86,7 +93,9 @@ public sealed class StylesWindow : Window
             }
             Publish(result);
         }
-        root.SizeChanged+=(_,e)=>{if(Math.Abs(e.NewSize.Width-e.PreviousSize.Width)>.1)FitPanes();};
+        PropertyChanged+=(_,e)=>{if(e.Property==ClientSizeProperty)FitPanes();};
+        Opened+=(_,_)=>FitPanes();
+        FitPanes();
         void Adjust(int index,double[] baseline,double delta)
         {
             var result=(double[])baseline.Clone();
@@ -103,7 +112,7 @@ public sealed class StylesWindow : Window
             var splitter=new Border
             {
                 Name=index==0?"StyleLibrarySplitter":"StyleEditorSplitter",
-                Width=6,HorizontalAlignment=index==0?HorizontalAlignment.Left:HorizontalAlignment.Stretch,
+                Width=10,ZIndex=20,HorizontalAlignment=index==0?HorizontalAlignment.Left:HorizontalAlignment.Stretch,
                 VerticalAlignment=VerticalAlignment.Stretch,Focusable=true,
                 Cursor=new Cursor(StandardCursorType.SizeWestEast),
                 Background=new SolidColorBrush(Color.FromArgb(90,128,128,128))
@@ -112,18 +121,18 @@ public sealed class StylesWindow : Window
             splitter.PointerPressed+=(_,e)=>
             {
                 if(!e.GetCurrentPoint(splitter).Properties.IsLeftButtonPressed||pointer is not null)return;
-                startX=e.GetPosition(root).X;baseline=(double[])widths.Clone();
+                startX=e.GetPosition(this).X;baseline=(double[])widths.Clone();
                 pointer=e.Pointer;pointer.Capture(splitter);e.Handled=true;
             };
             splitter.PointerMoved+=(_,e)=>
             {
                 if(!ReferenceEquals(pointer,e.Pointer))return;
-                Adjust(index,baseline,e.GetPosition(root).X-startX);e.Handled=true;
+                Adjust(index,baseline,e.GetPosition(this).X-startX);e.Handled=true;
             };
             splitter.PointerReleased+=(_,e)=>
             {
                 if(!ReferenceEquals(pointer,e.Pointer))return;
-                Adjust(index,baseline,e.GetPosition(root).X-startX);
+                Adjust(index,baseline,e.GetPosition(this).X-startX);
                 pointer=null;e.Pointer.Capture(null);e.Handled=true;
             };
             splitter.PointerCaptureLost+=(_,_)=>pointer=null;
@@ -142,8 +151,8 @@ public sealed class StylesWindow : Window
         var collectionControls=new StackPanel{Spacing=3};collectionControls.Children.Add(_collectionName);
         var collectionEdit=new Expander{Header="Manage collections",Content=collectionControls,FontSize=11,Padding=new Thickness(0),HorizontalAlignment=HorizontalAlignment.Stretch};Place(collectionEdit,0,2);
         var catalogBar=new UniformGrid{Columns=3};collectionControls.Children.Add(catalogBar);
-        var libraryBar=new UniformGrid{Columns=4};Place(libraryBar,0,4);Place(_libraryList,0,3);
-        var scriptBar=new UniformGrid{Columns=4};Place(scriptBar,2,4);Place(_scriptList,2,3);
+        var libraryBar=new StackPanel{Orientation=Orientation.Horizontal,Spacing=2};Place(libraryBar,0,4);Place(_libraryList,0,3);
+        var scriptBar=new StackPanel{Orientation=Orientation.Horizontal,Spacing=2};Place(scriptBar,2,4);Place(_scriptList,2,3);
         var copyBar=new StackPanel{Name="StyleSharedToolbar",Spacing=4,Width=30,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center};Place(copyBar,1,3);
         var pane=new Grid{Name="StyleEditorPane",RowDefinitions=new("30,*"),RowSpacing=5};Grid.SetColumn(pane,4);Grid.SetRowSpan(pane,5);root.Children.Add(pane);
         _tabs.Styles.Add(new Style(selector=>selector.OfType<TabStripItem>())
@@ -238,7 +247,13 @@ public sealed class StylesWindow : Window
             if(shared||listAction){button.Content=icon;button.Padding=new Thickness(2);button.MinWidth=0;button.MinHeight=29;Avalonia.Automation.AutomationProperties.SetName(button,label);}
             else{var content=new StackPanel{Orientation=Orientation.Horizontal,Spacing=4};content.Children.Add(icon);content.Children.Add(new TextBlock{Text=label});button.Content=content;}
         }
-        if(listAction&&operation=="import"){button.MinWidth=0;button.Padding=new Thickness(1);button.HorizontalContentAlignment=HorizontalAlignment.Center;}
+        if(listAction)
+        {
+            // List action widths must not grow with the list itself.
+            button.Width=operation=="import"?42:24;
+            button.MinWidth=0;button.Margin=new Thickness(0);
+            button.Padding=new Thickness(1);button.HorizontalContentAlignment=HorizontalAlignment.Center;
+        }
         ToolTip.SetTip(button,id=="styles/to-script"?"Copy the selected library preset into the current script; duplicate names get a suffix.":id=="styles/to-library"?"Copy the selected script style into this library collection; duplicate names get a suffix.":label);bar.Children.Add(button);
     }
     private void Invoke(string id)

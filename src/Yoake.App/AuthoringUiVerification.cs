@@ -96,7 +96,7 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
                 workspace.ColumnDefinitions[2].Width=new GridLength(480);
                 return false;
             case 3:
-                Capture(window,"editor-light-narrow",1);Capture(styles,"styles-light-narrow",1);CheckMainFields();CheckStylePaneLayout();CheckStandardStyleVisibility();CheckStyleFields();
+                Capture(window,"editor-light-narrow",1);Capture(styles,"styles-light-narrow",1);CheckMainFields();CheckStylePaneLayout();VerifyStyleSplitterDrags();CheckStandardStyleVisibility();CheckStyleFields();
                 Require(window.FindControl<Grid>("EventEditorRegion")!.Bounds.Width<_normalEditorWidth-50,"Responsive verification must exercise a genuinely narrower editor pane.");
                 window.RequestedThemeVariant=styles.RequestedThemeVariant=ThemeVariant.Dark;
                 return false;
@@ -309,13 +309,13 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
         var root=Named<Grid>(styles,"StyleManagerLayout");
         var pointer=new Pointer(913,PointerType.Mouse,true);
         double[] Widths()=>new[]{root.ColumnDefinitions[0].ActualWidth,root.ColumnDefinitions[2].ActualWidth,root.ColumnDefinitions[4].ActualWidth};
-        double[] minimum=[144,144,570];
+        double[] minimum=[128,128,570];
         for(var i=0;i<2;i++)
         {
             var name=i==0?"StyleLibrarySplitter":"StyleEditorSplitter";
             var before=Widths();
-            var delta=before[i+1]-minimum[i+1]>=16?16:before[i]-minimum[i]>=16?-16:0;
-            if(delta==0)continue; // no space to redistribute on a desktop constrained to the minimum
+            var delta=before[i+1]-minimum[i+1]>=8?8:before[i]-minimum[i]>=8?-8:0;
+            Require(delta!=0,$"{name} has no resize travel at client {styles.ClientSize}; widths {string.Join(",",before)}.");
             void Drag(double amount)
             {
                 var splitter=Named<Border>(styles,name);
@@ -324,8 +324,14 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
                 splitter.RaiseEvent(new PointerPressedEventArgs(splitter,pointer,styles,p,0,new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),KeyModifiers.None));
                 Require(ReferenceEquals(pointer.Captured,splitter),name+" must capture pointer immediately.");
                 var end=new Point(p.X+amount,p.Y);
+                var dragStart=Widths();
                 splitter.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent,splitter,pointer,styles,end,0,new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.Other),KeyModifiers.None));
+                styles.UpdateLayout();
+                var during=Widths();
+                Require(Math.Abs(during[i]-dragStart[i]-amount)<=1&&Math.Abs(during[i+1]-dragStart[i+1]+amount)<=1,
+                    $"{name} must resize live while the pointer is held, not just after release; start {string.Join(",",dragStart)}, during {string.Join(",",during)}.");
                 splitter.RaiseEvent(new PointerReleasedEventArgs(splitter,pointer,styles,end,0,new(RawInputModifiers.None,PointerUpdateKind.LeftButtonReleased),KeyModifiers.None,MouseButton.Left));
+                Require(pointer.Captured is null,name+" must release capture at the end of each drag.");
                 styles.UpdateLayout();
             }
             Drag(delta);
@@ -333,6 +339,8 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
             Require(Math.Abs(after[i]-before[i]-delta)<=1&&Math.Abs(after[i+1]-before[i+1]+delta)<=1&&Math.Abs(after[i==0?2:0]-before[i==0?2:0])<=1,
                 $"{name} must redistribute only its two neighbors: before {string.Join(",",before)}, after {string.Join(",",after)}, drag {delta}.");
             Drag(-delta);
+            var restored=Widths();
+            Require(restored.Zip(before,(actual,expected)=>Math.Abs(actual-expected)<=1).All(equal=>equal),name+" must support reverse dragging without accumulating width drift.");
         }
     }
 

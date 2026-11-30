@@ -483,7 +483,7 @@ public sealed partial class EditorWorkflowTests : IDisposable
     [Fact] public async Task AudioCommandsPersistVolumeMuteAndIndependentDisplayControls()
     {
         await Command("audio/volume",0.35);await Command("audio/mute",true);await Command("audio/display/intensity",3d);await Command("audio/display/height",210d);await Command("styles/layout",new double[]{1.1,1.2,3.5});
-        var settings=new SettingsStore(Path.Combine(_root,"settings.json")).Load();Assert.Equal(0.35,settings.PlaybackVolume);Assert.True(settings.PlaybackMuted);Assert.Equal(3,settings.AudioIntensity);Assert.Equal(210,settings.AudioDisplayHeight);Assert.Equal(new double[]{1.1,1.2,3.5},settings.StyleSplitWeights);
+        var settings=new SettingsStore(Path.Combine(_root,"settings.json")).Load();Assert.Equal(0.35,settings.PlaybackVolume);Assert.True(settings.PlaybackMuted);Assert.Equal(3,settings.AudioIntensity);Assert.Equal(210,settings.AudioDisplayHeight);Assert.Equal(new double[]{1.1,1.2,3.5},settings.StylePaneWeights);Assert.Equal(new double[]{1.1,1.2,3.5},_model.StyleSplitWeights);
     }
     [Fact] public async Task NewDocumentIsConnectedAndInsertCanBeEdited()
     {
