@@ -62,7 +62,12 @@ internal sealed class AudioDisplayUiAcceptanceVerification(IClassicDesktopStyleA
                 case 6:Press(window.FindControl<MenuItem>("AudioWaveformMenu")!,Key.Enter);return;
                 case 7:
                     Require(!Audio.Spectrogram&&window.FindControl<ComboBox>("AudioMode")!.SelectedIndex==0&&window.FindControl<MenuItem>("AudioWaveformMenu")!.IsChecked&&!window.FindControl<MenuItem>("AudioSpectrumMenu")!.IsChecked,"Native waveform menu must restore the shared display and exclusive radio state.");
-                    Preserved();await Invoke("grid/line/next");return;
+                    Preserved();
+                    Require(ReferenceEquals(model.SelectedEvent,model.Events[0])&&model.AudioAutoScroll,"Autoscroll fixture must start on the first row with autoscroll enabled.");
+                    await Invoke("grid/line/next");
+                    Require(ReferenceEquals(model.SelectedEvent,model.Events[1])&&model.PrimaryAudioRange is {StartMilliseconds:1200,EndMilliseconds:1400},"Navigation must publish the destination row and its new timing draft.");
+                    Near(1.05,model.AudioViewport.Start,"Autoscroll must synchronously publish the new range, not the previous draft.");
+                    return;
                 case 8:
                     Near(1.05,Audio.ViewportStart,"Autoscroll must center a newly selected fitting range using release visibility semantics.");Preserved();window.FindControl<MenuItem>("AudioMenu")!.IsSubMenuOpen=true;return;
                 case 9:Press(window.FindControl<MenuItem>("AudioAutoScrollMenu")!,Key.Enter);return;

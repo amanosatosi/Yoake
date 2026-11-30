@@ -79,10 +79,14 @@ public sealed class AudioWaveformControl : Control
         if(e.PropertyName==nameof(MainWindowViewModel.AudioViewport)){var viewport=model.AudioViewport;VisibleSeconds=viewport.Span;ViewportStart=viewport.Start;}
         if(e.PropertyName is nameof(MainWindowViewModel.AudioIntensity) or nameof(MainWindowViewModel.SpectrumQuality) or nameof(MainWindowViewModel.SpectrumFrequency))RequestSpectrum();
         if(e.PropertyName==nameof(MainWindowViewModel.CanPlayMedia)){var viewport=model.AudioViewport;_spectrum?.Dispose();_spectrum=null;_primarySpectrum?.Dispose();_primarySpectrum=null;VisibleSeconds=viewport.Span;ViewportStart=viewport.Start;_lastLine=model.SelectedEvent;_restoringDocument=false;RequestSpectrum();}
-        if(!_restoringDocument&&_lastLine!=model.SelectedEvent)
+        // SelectedEvent is published after ReloadDraft and karaoke selection
+        // synchronization. Earlier notifications (e.g. LineStyleChoices)
+        // already expose the new row but still have the previous timing draft.
+        // Do not consume the selection change until its timing is coherent.
+        if(e.PropertyName==nameof(MainWindowViewModel.SelectedEvent)&&!_restoringDocument&&!ReferenceEquals(_lastLine,model.SelectedEvent))
         {
-            ContextMenu?.Close();
             _lastLine=model.SelectedEvent;
+            ContextMenu?.Close();
             if(model.AudioAutoScroll)model.Actions["audio/go_to"].Execute(null);
         }
         if(e.PropertyName==nameof(MainWindowViewModel.CurrentTimeSeconds)&&model.IsPlaying)
