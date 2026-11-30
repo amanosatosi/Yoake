@@ -21,20 +21,24 @@ internal sealed class AutomationMenuAppearance
     private static readonly AutomationVisualState[] States = Enum.GetValues<AutomationVisualState>();
 
     public AutomationMenuAppearance(AutomationCompatibility compatibility, string path, bool submenu,
-        AutomationAppearance? embedded, AutomationAppearance? external, Action<Exception>? report = null)
+        AutomationAppearance? embedded, AutomationAppearance? external, Action<Exception>? report = null,
+        AutomationAppearance? global = null)
     {
         _variants = new AutomationVisual[2][];
         foreach (var light in new[] { false, true })
         {
             var styles = States.Select(state => AutomationMenuDefaults.For(compatibility).Resolve(state, light)).ToArray();
-            Merge(embedded);
-            Merge(external);
+            if (!Merge(global))
+            {
+                Merge(embedded);
+                Merge(external);
+            }
             foreach (var style in styles) AutomationMenuDrawing.Prepare(style);
             _variants[light ? 1 : 0] = styles;
 
-            void Merge(AutomationAppearance? appearance)
+            bool Merge(AutomationAppearance? appearance)
             {
-                if (appearance is null) return;
+                if (appearance is null) return false;
                 try
                 {
                     var candidate = (AutomationVisual[])styles.Clone();
@@ -48,10 +52,12 @@ internal sealed class AutomationMenuAppearance
                         }
                     foreach (var visual in candidate) AutomationMenuDrawing.Prepare(visual);
                     styles = candidate;
+                    return true;
                 }
                 catch (Exception error) when (error is ArgumentException or FormatException or InvalidOperationException)
                 {
                     report?.Invoke(error);
+                    return false;
                 }
             }
         }

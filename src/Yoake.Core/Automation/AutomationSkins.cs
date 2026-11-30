@@ -6,11 +6,13 @@ namespace Yoake.Core.Automation;
 
 public sealed record AutomationSkinTarget(string? PackageId, string? Name, string? Author, string? Path, string? Macro)
 {
+    public bool IsGlobal { get; init; }
+
     public bool Matches(IAutomationScript script)
     {
         var metadata = script.Metadata;
         var path = script.Path.Replace('\\', '/');
-        return (PackageId is null || Same(PackageId, metadata.PackageId)) &&
+        return !IsGlobal && (PackageId is null || Same(PackageId, metadata.PackageId)) &&
             (Name is null || Same(Name, metadata.Name)) && (Author is null || Same(Author, metadata.Author)) &&
             (Path is null || Same(Path, path) || path.EndsWith('/' + Path, StringComparison.OrdinalIgnoreCase)) &&
             (Macro is null || script.Macros.Any(m => Same(Macro, m.Name)));
@@ -22,6 +24,7 @@ public sealed record AutomationSkinTarget(string? PackageId, string? Name, strin
 public sealed record AutomationExternalSkin(string Id, string Name, string Path, bool Bundled,
     IReadOnlyList<AutomationSkinTarget> Targets, AutomationAppearance Appearance)
 {
+    public bool IsGlobal => Targets.Count == 1 && Targets[0].IsGlobal;
     public override string ToString() => Name;
 }
 
@@ -84,7 +87,7 @@ public sealed class AutomationSkinLibrary
         var comparison = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var distinct = scripts.GroupBy(script => script.Path, comparison).Select(group => group.ToArray()).ToArray();
         var matches = new Dictionary<IAutomationScript, List<AutomationExternalSkin>>(ReferenceEqualityComparer.Instance);
-        foreach (var skin in skins)
+        foreach (var skin in skins.Where(skin => !skin.IsGlobal))
         {
             foreach (var target in skin.Targets)
             {

@@ -86,9 +86,11 @@ end
 ## External skins
 
 Save a UTF-8 `.xml` file in your profile's `automation/appearances` directory.
-The Manager displays the path when no script is selected. Choose **Reload
-skins** after changing XML or referenced SVGs. Use **Reload** on the script
-after editing embedded assets or included Lua modules.
+Use **Open appearances folder** under **Settings → Automation Appearance**
+to find it. Yoake detects additions, edits and removals in that folder. Use
+**Refresh skins** for referenced SVGs edited in a separate include folder.
+Use **Reload** on the script after editing embedded assets or included Lua
+modules.
 
 Copy the [appearance schema](../automation/appearance.xsd) to your profile's
 `automation` directory. Editors with XSD support can use the relative schema
@@ -138,6 +140,41 @@ registered `macro`. `package_id` matches `script_namespace`, including
 DependencyControl package namespaces. A target `path` may be absolute or a
 suffix with directory components. A selector matching multiple distinct
 paths is skipped and logged.
+
+## Global skins
+
+Install a global skin by copying its XML file to the same appearances folder
+as script-specific skins. Give it one `<target scope="global"/>` and leave
+the script identity attributes off the target.
+
+```xml
+<skin id="example.blue-hour" name="Blue Hour">
+    <target scope="global"/>
+    <style foreground="#FFFFFF">
+        <background type="linear-gradient" colors="#493323 #293C4B"/>
+        <geometry type="rounded" radius="4"/>
+    </style>
+</skin>
+```
+
+Under **Settings → Automation Appearance**, pick a skin to preview it and
+choose how it is applied.
+
+- **Disabled** uses ordinary script appearances.
+- **Override All** applies the selected skin to every script.
+- **Unskinned Only** applies it to scripts without an applicable embedded
+  or external appearance. Compatibility defaults remain eligible.
+
+Enable **Apply global skin to Automation dialogs** to use that mode for
+dialog and export-settings colors as well. Apply or OK saves your choices.
+Cancel discards unapplied edits. Yoake remembers the skin by its XML ID
+across file renames and restarts. A missing or invalid selection falls back
+to ordinary appearances and resumes when that ID becomes available again.
+
+The bundled [Unified Dawn](../automation/appearances/unified-dawn.xml) shows
+artwork, submenu styling, hover colors and dialog colors in a global skin.
+
+## Skin precedence and properties
 
 An external skin takes precedence over the embedded skin, which takes
 precedence over the compatibility appearance. Within a skin, a macro inherits

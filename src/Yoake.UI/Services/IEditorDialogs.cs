@@ -19,6 +19,7 @@ public interface IEditorDialogs
     Task ShowLogAsync(string path)=>throw new NotSupportedException("Log window is unavailable.");
     Task<string?> OpenAutomationScriptAsync() => Task.FromResult<string?>(null);
     Task ShowAutomationManagerAsync(Yoake.UI.ViewModels.MainWindowViewModel model) => Task.CompletedTask;
+    Task OpenAutomationAppearanceDirectoryAsync(DirectoryInfo directory) => Task.CompletedTask;
     Task<Yoake.Core.Automation.AutomationMenuLayout?> ShowAutomationLayoutAsync(Yoake.UI.ViewModels.MainWindowViewModel model) =>
         Task.FromResult<Yoake.Core.Automation.AutomationMenuLayout?>(null);
     Task<AutomationSearchPaths?> EditAutomationPathsAsync(IReadOnlyList<string> autoload, IReadOnlyList<string> includes) => Task.FromResult<AutomationSearchPaths?>(null);

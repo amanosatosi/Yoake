@@ -188,6 +188,10 @@ public sealed class AutomationAppearanceTests
     [InlineData("<skin id='test'><target package_id='test'/><style><icon file='mark.svg'><svg/></icon></style></skin>")]
     [InlineData("<skin id='test'><target package_id='test'/><style background='#000000'><background color='#ffffff'/></style></skin>")]
     [InlineData("<skin id='test'><target package_id='test'/><style><border width='NaN'/></style></skin>")]
+    [InlineData("<skin id='test'><target scope='global' package_id='test'/><style/></skin>")]
+    [InlineData("<skin id='test'><target scope='global'/><target package_id='test'/><style/></skin>")]
+    [InlineData("<skin id='test'><target scope='global'/><target scope='global'/><style/></skin>")]
+    [InlineData("<skin id='test'><target scope='unknown'/><style/></skin>")]
     public void XmlRejectsUnsafeAndConflictingDefinitions(string xml)
     {
         var root = Path.Combine(Path.GetTempPath(), "yoake-skin-reject-" + Guid.NewGuid().ToString("N"));
@@ -217,8 +221,8 @@ public sealed class AutomationAppearanceTests
         }
 
         var result = new AutomationSkinLibrary().Load(skins, skins, [], message => throw new FormatException(message), CancellationToken.None);
-        Assert.Equal(new[] { "yoake.acoustic-signature", "yoake.emerald-alchemy", "yoake.hex-engine" }, result.Select(skin => skin.Id));
-        Assert.All(result, skin =>
+        Assert.Equal(new[] { "yoake.acoustic-signature", "yoake.emerald-alchemy", "yoake.hex-engine", "yoake.unified-dawn" }, result.Select(skin => skin.Id));
+        Assert.All(result.Where(skin => !skin.IsGlobal), skin =>
         {
             var style = Assert.IsType<AutomationStyle>(skin.Appearance.Style);
             Assert.NotNull(style.Normal.Icon?.Svg);
@@ -226,6 +230,68 @@ public sealed class AutomationAppearanceTests
             Assert.NotNull(style.Dialog);
             Assert.NotEqual(style.Normal.Background, style.Resolve(AutomationVisualState.Hover, false).Background);
         });
+        var global = Assert.Single(result.Where(skin => skin.IsGlobal));
+        var globalStyle = Assert.IsType<AutomationStyle>(global.Appearance.Style);
+        Assert.NotNull(globalStyle.Normal.Icon?.Svg);
+        Assert.Equal(AutomationCorners.Uniform(4), globalStyle.Normal.Corners);
+        Assert.Equal("#222E37", globalStyle.Dialog?.Background);
+    }
+
+    [Fact]
+    public void GlobalSelectionUsesStableIdAndDoesNotJoinScriptMatches()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "yoake-global-skin-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var original = Path.Combine(root, "installed.xml");
+            var renamed = Path.Combine(root, "renamed.xml");
+            File.WriteAllText(original, """
+                <skin id="stable-id"><target scope="global"/><style foreground="#FFFFFF"/></skin>
+                """);
+            File.WriteAllText(Path.Combine(root, "script.xml"), """
+                <skin id="script"><target package_id="pkg.tools"/><style foreground="#CCCCCC"/></skin>
+                """);
+            using var script = new TestScript(Path.Combine(root, "tools.lua"), new("Tools", "", "Author", "1") { PackageId = "pkg.tools" });
+            var library = new AutomationSkinLibrary();
+            IReadOnlyList<AutomationExternalSkin> Load() => library.Load(root, root, [], _ => { }, CancellationToken.None);
+            var preferences = new AutomationGlobalSkinPreferences(AutomationGlobalSkinMode.OverrideAll, "stable-id", true);
+            var store = new SettingsStore(Path.Combine(root, "settings.json"));
+            store.Save(new AppSettings { AutomationWorkspace = new() { GlobalSkin = preferences } });
+            var saved = store.Load().AutomationWorkspace!.GlobalSkin;
+            Assert.Equal(preferences, saved);
+
+            var skins = Load();
+            Assert.Equal("script", Assert.Single(AutomationSkinLibrary.Match(skins, [script])[script]).Id);
+            Assert.Same(Assert.Single(skins.Where(skin => skin.IsGlobal)).Appearance, saved.Select(script, null, null, skins, dialog: false));
+            File.Move(original, renamed);
+            Assert.NotNull(saved.Select(script, null, null, Load(), dialog: true));
+            File.WriteAllText(renamed, "<skin");
+            Assert.Null(saved.Select(script, null, null, Load(), dialog: false));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void GlobalModesHonorApplicableScopesAndDialogOptIn()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "AutomationSkins", "appearances");
+        var skins = new AutomationSkinLibrary().Load(root, root, [], _ => { }, CancellationToken.None);
+        var global = Assert.Single(skins.Where(skin => skin.IsGlobal));
+        using var script = new TestScript("tools.lua", new("Tools", "", "Author", "1"), [new(0, "Timing/Apply", "", false, false)]);
+        var custom = new AutomationStyle(new()) { Dialog = new(Background: "#000000") };
+        var submenu = AutomationAppearance.Empty with { Submenus = new Dictionary<string, AutomationStyle> { ["Timing"] = custom } };
+        var unrelated = AutomationAppearance.Empty with { Macros = new Dictionary<string, AutomationStyle> { ["Other"] = custom } };
+        var enabled = new AutomationGlobalSkinPreferences(AutomationGlobalSkinMode.OverrideAll, global.Id);
+        Assert.Null((enabled with { Mode = AutomationGlobalSkinMode.Disabled }).Select(script, submenu, submenu, skins, dialog: false));
+        Assert.Same(global.Appearance, enabled.Select(script, submenu, submenu, skins, dialog: false));
+        Assert.Null(enabled.Select(script, submenu, submenu, skins, dialog: true));
+        Assert.Same(global.Appearance, (enabled with { ApplyToDialogs = true }).Select(script, submenu, submenu, skins, dialog: true));
+        var fill = enabled with { Mode = AutomationGlobalSkinMode.UnskinnedOnly };
+        Assert.Null(fill.Select(script, submenu, null, skins, dialog: false));
+        Assert.Null(fill.Select(script, null, submenu, skins, dialog: false));
+        Assert.Same(global.Appearance, fill.Select(script, unrelated, AutomationAppearance.Empty, skins, dialog: false));
+        Assert.Same(global.Appearance, fill.Select(script, null, null, skins, dialog: false));
     }
 
     private static AutomationAppearance ReadXml(string xml)
@@ -276,11 +342,11 @@ public sealed class AutomationAppearanceTests
         finally { Directory.Delete(temporary, recursive: true); }
     }
 
-    private sealed class TestScript(string path, AutomationScriptMetadata metadata) : IAutomationScript
+    private sealed class TestScript(string path, AutomationScriptMetadata metadata, IReadOnlyList<AutomationMacro>? macros = null) : IAutomationScript
     {
         public string Path => path;
         public AutomationScriptMetadata Metadata => metadata;
-        public IReadOnlyList<AutomationMacro> Macros => [];
+        public IReadOnlyList<AutomationMacro> Macros => macros ?? [];
         public IReadOnlyList<AutomationExportFilter> Filters => [];
         public ValueTask<AutomationMacroResult> RunAsync(int macroIndex, AutomationInvocation invocation, CancellationToken cancellationToken) =>
             throw new NotSupportedException();

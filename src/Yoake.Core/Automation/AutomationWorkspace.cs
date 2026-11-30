@@ -128,12 +128,39 @@ public sealed class AutomationLayoutDraft
     }
 }
 
+public enum AutomationGlobalSkinMode { Disabled, OverrideAll, UnskinnedOnly }
+
+public sealed record AutomationGlobalSkinPreferences(
+    AutomationGlobalSkinMode Mode = AutomationGlobalSkinMode.Disabled, string? SkinId = null, bool ApplyToDialogs = false)
+{
+    public AutomationGlobalSkinPreferences Normalize() => this with
+    {
+        Mode = Enum.IsDefined(Mode) ? Mode : AutomationGlobalSkinMode.Disabled,
+        SkinId = SkinId?.Trim() is { Length: > 0 and <= 512 } id ? id : null
+    };
+
+    public AutomationAppearance? Select(IAutomationScript script, AutomationAppearance? embedded, AutomationAppearance? external,
+        IReadOnlyList<AutomationExternalSkin> available, bool dialog)
+    {
+        if (SkinId is null || Mode == AutomationGlobalSkinMode.Disabled || dialog && !ApplyToDialogs) return null;
+        var global = available.FirstOrDefault(skin => skin.IsGlobal && skin.Id == SkinId)?.Appearance;
+        return Mode switch
+        {
+            AutomationGlobalSkinMode.OverrideAll => global,
+            AutomationGlobalSkinMode.UnskinnedOnly when global is not null &&
+                embedded?.AppliesTo(script) != true && external?.AppliesTo(script) != true => global,
+            _ => null
+        };
+    }
+}
+
 public sealed record AutomationWorkspacePreferences
 {
     public bool EmbeddedSkins { get; init; } = true;
     public bool ExternalSkins { get; init; } = true;
     public bool Decorations { get; init; } = true;
     public bool Compact { get; init; }
+    public AutomationGlobalSkinPreferences GlobalSkin { get; init; } = new();
     public AutomationMenuLayout Layout { get; init; } = new();
     public Dictionary<string, AutomationCompatibility> CompatibilityOverrides { get; init; } = new(StringComparer.Ordinal);
     // Empty selection explicitly restores the compatibility default for that script.
@@ -142,6 +169,7 @@ public sealed record AutomationWorkspacePreferences
     public AutomationWorkspacePreferences Normalize() => this with
     {
         Layout = (Layout ?? new()).Normalize(),
+        GlobalSkin = (GlobalSkin ?? new()).Normalize(),
         CompatibilityOverrides = (CompatibilityOverrides ?? []).Where(p => ValidKey(p.Key) && Enum.IsDefined(p.Value))
             .Take(4096).ToDictionary(StringComparer.Ordinal),
         SkinSelections = (SkinSelections ?? []).Where(p => ValidKey(p.Key) && p.Value is { Length: <= 512 })

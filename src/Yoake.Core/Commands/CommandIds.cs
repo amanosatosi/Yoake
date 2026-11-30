@@ -13,6 +13,7 @@ public static class CommandIds
     public const string AutomationSkin = "automation/skin";
     public const string AutomationAppearanceOptions = "automation/appearance-options";
     public const string AutomationRescanSkins = "automation/rescan-skins";
+    public const string AutomationOpenAppearances = "automation/open-appearances";
     public const string AutomationLoad = "automation/load";
     public const string AutomationRemove = "automation/remove";
     public const string AutomationReload = "automation/reload";

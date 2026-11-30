@@ -51,6 +51,11 @@ public sealed record AutomationDialogAppearance(AutomationDialogColors? Light, A
 public sealed record AutomationStyle(AutomationVisual Normal, IReadOnlyDictionary<AutomationVisualState, AutomationVisual>? States = null,
     AutomationDialogColors? Dialog = null, AutomationStyle? Light = null, AutomationStyle? Dark = null)
 {
+    private static readonly AutomationVisual EmptyVisual = new();
+    private static readonly AutomationDialogColors EmptyDialog = new();
+    internal bool HasAppearance => Normal != EmptyVisual || Dialog is not null && Dialog != EmptyDialog ||
+        States?.Values.Any(visual => visual != EmptyVisual) == true || Light?.HasAppearance == true || Dark?.HasAppearance == true;
+
     public AutomationVisual Resolve(AutomationVisualState state, bool light)
     {
         var theme = light ? Light : Dark;
@@ -70,6 +75,11 @@ public sealed record AutomationAppearance(AutomationStyle? Style, IReadOnlyDicti
     IReadOnlyDictionary<string, AutomationStyle> Submenus)
 {
     public static AutomationAppearance Empty { get; } = new(null, new Dictionary<string, AutomationStyle>(), new Dictionary<string, AutomationStyle>());
+
+    public bool AppliesTo(IAutomationScript script) => Style?.HasAppearance == true ||
+        script.Macros.Any(macro => HasScope(macro.Name)) || script.Filters.Any(filter => HasScope(filter.Name));
+
+    private bool HasScope(string path) => ForEntry(path, false).Any(style => style.HasAppearance);
 
     public IEnumerable<AutomationStyle> ForEntry(string path, bool submenu)
     {
@@ -156,7 +166,7 @@ public sealed class AutomationAppearanceReader(AutomationArtworkCache artwork, I
     {
         var chamfer = Text(item, "type") switch
         {
-            null or "round" => false,
+            null or "round" or "rounded" => false,
             "chamfer" => true,
             _ => throw new FormatException("Unknown corner geometry.")
         };

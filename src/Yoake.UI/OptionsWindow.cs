@@ -14,7 +14,7 @@ using Yoake.UI.ViewModels;
 
 namespace Yoake.UI;
 
-public sealed class OptionsWindow : Window
+public sealed partial class OptionsWindow : Window
 {
     private sealed record CommandChoice(string Id, string Label)
     {
@@ -111,6 +111,7 @@ public sealed class OptionsWindow : Window
         Number("Video", "Fast jump (frames)", "Number of frames skipped by fast video navigation.", "VideoFastJumpStep",1,1000000,s=>s.VideoFastJumpStep!.Value,(s,v)=>s with { VideoFastJumpStep=(int)v }, defaults);
         Paths("Automation", "Autoload directories", "One path per line. Keeps the existing Automation directory structure. Scripts use the Aegisub 3.2.2 API. Applying changed paths reloads scripts.", "AutomationAutoload",s=>s.AutomationAutoloadDirectories??MainWindowViewModel.DefaultAutomationAutoloadDirectories,(s,v)=>s with { AutomationAutoloadDirectories=v });
         Paths("Automation", "Include directories", "One path per line; ?data and ?user aliases are supported.", "AutomationIncludes",s=>s.AutomationIncludeDirectories??MainWindowViewModel.DefaultAutomationIncludeDirectories,(s,v)=>s with { AutomationIncludeDirectories=v });
+        AddAutomationAppearanceSettings(defaults);
         Toggle("Keyboard shortcuts", "Global timing keypad overrides (Medusa)", "Allow global timing shortcuts outside the audio panel.", "GlobalTimingHotkeys",s=>s.GlobalTimingHotkeys,(s,v)=>s with { GlobalTimingHotkeys=v }, defaults);
         Toggle("Recovery", "Automatically save recovery snapshots", "Retain up to ten versions per document within a 512 MiB profile budget.", "AutosaveEnabled",s=>s.AutosaveEnabled==true,(s,v)=>s with { AutosaveEnabled=v }, defaults);
         Number("Recovery", "Autosave interval", "Seconds between recovery snapshots. Does not overwrite the original subtitle file.", "AutosaveInterval",1,86400,s=>s.AutosaveIntervalSeconds!.Value,(s,v)=>s with { AutosaveIntervalSeconds=(int)v }, defaults);
@@ -144,7 +145,7 @@ public sealed class OptionsWindow : Window
             _status.Text=matches==0&&matchingShortcuts==0&&!shortcuts.IsVisible?"No matching settings.":query.Length>0?$"{matches} matching settings · {matchingShortcuts} matching shortcut commands":"Changes take effect only after Apply or OK.";
             scroll.Offset=default;
         }
-        _navigation.ItemsSource=new[] { "General", "Appearance", "Editor", "Subtitle grid", "Audio", "Video", "Automation", "Keyboard shortcuts", "Recovery", "Advanced audio" };
+        _navigation.ItemsSource=new[] { "General", "Appearance", "Editor", "Subtitle grid", "Audio", "Video", "Automation", "Automation Appearance", "Keyboard shortcuts", "Recovery", "Advanced audio" };
         _navigation.SelectionChanged+=(_,_)=>{ if(!string.IsNullOrEmpty(_search.Text)) _search.Text=""; Filter(); };
         _search.TextChanged+=(_,_)=>Filter();
         var body=new Grid { ColumnDefinitions=new("Auto,*"), ColumnSpacing=6, Margin=new Thickness(8,0) }; body.Children.Add(_navigation); Grid.SetColumn(content,1); body.Children.Add(content);
@@ -192,7 +193,7 @@ public sealed class OptionsWindow : Window
     },Avalonia.Threading.DispatcherPriority.Background);
 
     private void Register(Control control) { if(control.Name is {} name)_names.Register(name,control); }
-    private void Add(string category,string label,string description,Control control,Action reload,Action reset)
+    private void Add(string category,string label,string description,Control control,Action reload,Action reset,bool fullWidth=false)
     {
         Register(control);ToolTip.SetTip(control,description);
         var group=category switch
@@ -235,7 +236,7 @@ public sealed class OptionsWindow : Window
             control.HorizontalAlignment=HorizontalAlignment.Left;
             row=control;
         }
-        else if(control is TextBox || control is TextBlock)
+        else if(fullWidth || control is TextBox || control is TextBlock)
         {
             var stack=new StackPanel{Spacing=3};
             stack.Children.Add(new TextBlock{Text=label,TextWrapping=TextWrapping.Wrap});stack.Children.Add(control);row=stack;

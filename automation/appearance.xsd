@@ -40,7 +40,7 @@
     </xs:simpleType>
     <xs:simpleType name="CornerKind">
         <xs:restriction base="xs:token">
-            <xs:enumeration value="round"/><xs:enumeration value="chamfer"/>
+            <xs:enumeration value="round"/><xs:enumeration value="rounded"/><xs:enumeration value="chamfer"/>
         </xs:restriction>
     </xs:simpleType>
 
@@ -207,7 +207,11 @@
         </xs:extension></xs:complexContent>
     </xs:complexType>
     <xs:complexType name="Target">
-        <xs:annotation><xs:documentation>All supplied fields must match one script. Use a package identifier, a path, or a name paired with an author or registered macro.</xs:documentation></xs:annotation>
+        <xs:annotation><xs:documentation>Use a package identifier, a path, or a name paired with an author or registered macro to match one script. For a global skin, use a single target with scope="global" and omit the script identity attributes.</xs:documentation></xs:annotation>
+        <xs:attribute name="scope">
+            <xs:annotation><xs:documentation>Offer this skin in Settings under Automation Appearance. The user chooses the application mode.</xs:documentation></xs:annotation>
+            <xs:simpleType><xs:restriction base="xs:token"><xs:enumeration value="global"/></xs:restriction></xs:simpleType>
+        </xs:attribute>
         <xs:attribute name="package_id" type="Identifier"/>
         <xs:attribute name="name" type="Identifier"/>
         <xs:attribute name="author" type="Identifier"/>

@@ -166,7 +166,7 @@ public sealed class AutomationLayoutWindow : Window
                     if (!_appearances.TryGetValue(entry.Id, out var appearance))
                     {
                         appearance = new(palette.Script.Compatibility, palette.ScriptPath, submenu, palette.Embedded, palette.External,
-                            error => _model.ReportAutomationAppearanceError(palette.Script.Path, error));
+                            error => _model.ReportAutomationAppearanceError(palette.Script.Path, error), palette.Global);
                         _appearances.Add(entry.Id, appearance);
                     }
                     content = new AutomationMenuRow(entry.Name, appearance, submenu, _model.AutomationPreferences.Decorations);

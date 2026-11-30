@@ -19,6 +19,13 @@ independent measured regions of a native MenuItem. The menu retains native
 selection, popup placement, focus, accessibility peers and command routing.
 
 The workspace owns the external-skin catalog and organization preferences.
+The catalog watches the appearance directories and coalesces file events
+into background refreshes. Menu opens use the cached catalog. XML targets
+with global scope feed Settings while other targets match scripts. Settings
+persist the global skin ID, application mode and dialog opt-in. The selected
+global skin replaces the ordinary appearance layers for eligible invocations
+and rows. The ordinary layers remain available when the selection is missing
+or the mode is disabled.
 Package IDs and metadata identify scripts across file updates. Layout IDs
 include the registered macro path. The layout window edits a draft. The
 registry command persists it on Apply. Missing entries retain their saved

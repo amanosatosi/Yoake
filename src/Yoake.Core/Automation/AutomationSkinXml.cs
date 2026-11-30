@@ -60,6 +60,8 @@ internal static class AutomationSkinXml
             }
         }
         if (targets.Count == 0) throw Error(root, "Appearance requires at least one <target>.");
+        if (targets.Count != 1 && targets.Any(target => target.IsGlobal))
+            throw Error(root, "A global skin uses a single <target scope=\"global\"/>.");
         if (global is null && macros.Count == 0 && submenus.Count == 0) throw Error(root, "Appearance has no style definitions.");
         return new(id, name, path, bundled, targets, new(global, macros, submenus));
 
@@ -76,7 +78,13 @@ internal static class AutomationSkinXml
 
     private static AutomationSkinTarget ReadTarget(XElement element)
     {
-        Leaf(element, "package_id name author path macro");
+        var attributes = Leaf(element, "scope package_id name author path macro");
+        if (Field(element, "scope") is { } scope)
+        {
+            if (scope != "global" || attributes.Count != 1)
+                throw Error(element, "Use <target scope=\"global\"/> by itself for a global skin.");
+            return new(null, null, null, null, null) { IsGlobal = true };
+        }
         var target = new AutomationSkinTarget(Field(element, "package_id"), Field(element, "name"), Field(element, "author"),
             Field(element, "path")?.Replace('\\', '/'), Field(element, "macro"));
         if (target.PackageId is null && target.Path is null && (target.Name is null || (target.Author is null && target.Macro is null)))

@@ -33,6 +33,11 @@ public partial class MainWindow
         return files.FirstOrDefault()?.TryGetLocalPath();
     }
     public Task ShowAutomationManagerAsync(MainWindowViewModel model) => new AutomationManagerWindow(model).ShowDialog(this);
+    public async Task OpenAutomationAppearanceDirectoryAsync(DirectoryInfo directory)
+    {
+        if (!await Launcher.LaunchDirectoryInfoAsync(directory))
+            throw new IOException($"Could not open '{directory.FullName}' in the system file manager.");
+    }
     public Task<AutomationMenuLayout?> ShowAutomationLayoutAsync(MainWindowViewModel model) =>
         new AutomationLayoutWindow(model).ShowDialog<AutomationMenuLayout?>(this);
     public Task<AutomationSearchPaths?> EditAutomationPathsAsync(IReadOnlyList<string> autoload, IReadOnlyList<string> includes) => new AutomationPathsWindow(autoload, includes).ShowDialog<AutomationSearchPaths?>(this);
@@ -87,7 +92,7 @@ public partial class MainWindow
                         if (entry is not null && !preferences.Compact && !highContrast)
                         {
                             var appearance = new AutomationMenuAppearance(entry.Script.Compatibility, entry.ScriptPath, submenu, entry.Embedded,
-                                entry.External, error => model.ReportAutomationAppearanceError(entry.Script.Path, error));
+                                entry.External, error => model.ReportAutomationAppearanceError(entry.Script.Path, error), entry.Global);
                             AutomationMenuRow.Install(item, layout.Name, appearance, submenu, preferences.Decorations, this);
                         }
                         if (submenu) AddChildren(item, layout.Id);

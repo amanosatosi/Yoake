@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<skin id="yoake.unified-dawn" name="Unified Dawn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../appearance.xsd">
+    <target scope="global"/>
+
+    <style foreground="#FFF6E8" highlight="#00000000" edge_highlight="#00000000">
+        <background type="linear-gradient" colors="#493323 #293C4B"/>
+        <border type="linear-gradient" colors="#D18F5E #629DBA" width="1"/>
+        <geometry type="rounded" radius="4"/>
+        <padding left="36" right="12" top="3" bottom="3"/>
+        <icon>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                <path d="M4 16H20M7 18H17" fill="none" stroke="#92CDDF" stroke-width="1.25" stroke-linecap="round"/>
+                <path d="M7 14A5 5 0 0 1 17 14M12 5V7M5 9L7 11M19 9L17 11"
+                      fill="none" stroke="#E5A577" stroke-width="1.25" stroke-linecap="round"/>
+            </svg>
+        </icon>
+        <submenu width="34" slant="0" inset="0" background="#293C4B" divider="#8092CDDF" arrow_color="#F6BE91"/>
+        <hover>
+            <background type="linear-gradient" colors="#583D2B #31495A"/>
+            <submenu background="#31495A"/>
+        </hover>
+        <dialog background="#222E37" foreground="#FFF6E8" input="#19242D" button="#364756"
+                border="#728391" focus="#F6BE91" hover="#415668" disabled="#26323C" accent="#E5A577"/>
+    </style>
+</skin>

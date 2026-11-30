@@ -110,10 +110,14 @@ public sealed partial class MainWindowViewModel
             return ValueTask.CompletedTask;
         });
         Register(CommandIds.AutomationRescanSkins, "Reload skins", async (_, token) =>
+            await ReloadAutomationSkinsAsync(token), _ => !_automationScanning);
+        Register(CommandIds.AutomationOpenAppearances, "Open appearances folder", async (_, token) =>
         {
-            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, _automationLifetime.Token);
-            await ReloadAutomationSkinsAsync(cancellation.Token);
-        }, _ => !_automationScanning);
+            if (Dialogs is not { } dialogs) return;
+            var folder = await Task.Run(() => Directory.CreateDirectory(AutomationAppearanceDirectory), token);
+            token.ThrowIfCancellationRequested();
+            await dialogs.OpenAutomationAppearanceDirectoryAsync(folder);
+        });
         Register(CommandIds.AutomationLoad, "Add script…", async (invocation, token) =>
         {
             if (invocation.Context.DocumentId is not { } id || !_documents.ContainsKey(id)) return;
@@ -361,7 +365,7 @@ public sealed partial class MainWindowViewModel
     }
     private void DisposeAutomation()
     {
-        _automationLifetime.Cancel(); CancelAutomationValidation(); _automationCatalog.Dispose();
+        _automationLifetime.Cancel(); DisposeAutomationSkinWatchers(); CancelAutomationValidation(); _automationCatalog.Dispose();
         foreach (var item in _automationEntries.ToArray())
         {
             item.Lifetime.Cancel(); var script = item.Script; item.Script = null;

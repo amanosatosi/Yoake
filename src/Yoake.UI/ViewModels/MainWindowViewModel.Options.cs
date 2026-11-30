@@ -43,6 +43,13 @@ public sealed partial class MainWindowViewModel
             _=Path.GetFullPath(edited.RecoveryDirectory,Path.GetDirectoryName(Path.GetFullPath(_settingsStore.Path))!);
         if((edited.AutomationAutoloadDirectories??[]).Concat(edited.AutomationIncludeDirectories??[]).Any(path=>path is null||path.Contains('\0')))
             throw new ArgumentException("Automation paths must not contain null characters.");
+        var currentSkin = AutomationPreferences.GlobalSkin;
+        var baselineSkin = baseline.AutomationWorkspace?.GlobalSkin ?? DefaultAutomationPreferences.GlobalSkin;
+        var editedSkin = edited.AutomationWorkspace?.GlobalSkin ?? DefaultAutomationPreferences.GlobalSkin;
+        var nextSkin = new Yoake.Core.Automation.AutomationGlobalSkinPreferences(
+            Pick(baselineSkin.Mode, editedSkin.Mode, currentSkin.Mode),
+            Pick(baselineSkin.SkinId, editedSkin.SkinId, currentSkin.SkinId),
+            Pick(baselineSkin.ApplyToDialogs, editedSkin.ApplyToDialogs, currentSkin.ApplyToDialogs)).Normalize();
         var candidate = (_settings with
         {
             UiFontFamily=Pick(baseline.UiFontFamily, edited.UiFontFamily, _settings.UiFontFamily),
@@ -95,7 +102,8 @@ public sealed partial class MainWindowViewModel
             GlobalTimingHotkeys=Pick(baseline.GlobalTimingHotkeys, edited.GlobalTimingHotkeys, _settings.GlobalTimingHotkeys),
             HotkeyOverrides=Pick(baseline.HotkeyOverrides, edited.HotkeyOverrides, _settings.HotkeyOverrides),
             AutomationAutoloadDirectories=Pick(baseline.AutomationAutoloadDirectories, edited.AutomationAutoloadDirectories, _settings.AutomationAutoloadDirectories),
-            AutomationIncludeDirectories=Pick(baseline.AutomationIncludeDirectories, edited.AutomationIncludeDirectories, _settings.AutomationIncludeDirectories)
+            AutomationIncludeDirectories=Pick(baseline.AutomationIncludeDirectories, edited.AutomationIncludeDirectories, _settings.AutomationIncludeDirectories),
+            AutomationWorkspace = nextSkin == currentSkin ? _settings.AutomationWorkspace : AutomationPreferences with { GlobalSkin = nextSkin }
         }).Normalize();
         if(candidate.AudioVolumeLinked)candidate=candidate with {PlaybackVolume=Yoake.Core.Audio.AudioViewportMath.LinkedVolume(candidate.AudioIntensity??1)};
         // Validate before writing or publishing any preference.
@@ -106,6 +114,7 @@ public sealed partial class MainWindowViewModel
         var recoveryChanged = AutosaveEnabled != candidate.AutosaveEnabled || AutosaveIntervalSeconds != candidate.AutosaveIntervalSeconds || RecoveryDirectory != recoveryDirectory;
         _settingsStore.Save(candidate); // Atomic disk replace succeeds before any live state changes.
         _settings = candidate;
+        if (nextSkin != currentSkin) OnPropertyChanged(nameof(AutomationPreferences));
         _audioPlayer?.SetVolume(PlaybackVolume,PlaybackMuted);
         _publishingOptions = true;
         try { HotkeyProfile.ReplaceOverrides(profile.Overrides); }
