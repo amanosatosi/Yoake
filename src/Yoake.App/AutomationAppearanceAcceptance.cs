@@ -118,7 +118,7 @@ internal sealed class AutomationAppearanceAcceptance(IClassicDesktopStyleApplica
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
             var first = desktop.Windows.OfType<AutomationLayoutWindow>()
                 .Single(window => window.IsVisible && !existingEditors.Contains(window));
-            first.FindControl<TextBox>("AutomationLayoutGroupName")!.Text = "Cancelled group";
+            Named<TextBox>(first, "AutomationLayoutGroupName").Text = "Cancelled group";
             Click(AutomationButton(first, "AutomationLayoutNewGroup"));
             Click(AutomationButton(first, "AutomationLayoutCancel"));
             Require(await edit && ReferenceEquals(initialLayout, model.AutomationPreferences.Layout), "Cancel must discard the layout draft.");
@@ -130,11 +130,11 @@ internal sealed class AutomationAppearanceAcceptance(IClassicDesktopStyleApplica
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
             var editor = desktop.Windows.OfType<AutomationLayoutWindow>()
                 .Single(window => window.IsVisible && !existingEditors.Contains(window));
-            editor.FindControl<TextBox>("AutomationLayoutGroupName")!.Text = groupName;
+            Named<TextBox>(editor, "AutomationLayoutGroupName").Text = groupName;
             Click(AutomationButton(editor, "AutomationLayoutNewGroup"));
-            var list = editor.FindControl<ListBox>("AutomationLayoutRows")!;
+            var list = Named<ListBox>(editor, "AutomationLayoutRows");
             list.SelectedItem = list.Items.OfType<ListBoxItem>().First(item => AutomationProperties.GetName(item) == "Apply karaoke template");
-            var destinations = editor.FindControl<ComboBox>("AutomationLayoutDestinations")!;
+            var destinations = Named<ComboBox>(editor, "AutomationLayoutDestinations");
             destinations.SelectedItem = destinations.Items.Cast<object>().Single(item => Equals(item.ToString(), groupName));
             Click(AutomationButton(editor, "AutomationLayoutMove"));
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
@@ -157,6 +157,9 @@ internal sealed class AutomationAppearanceAcceptance(IClassicDesktopStyleApplica
 
     private static Button AutomationButton(Control root, string name) =>
         root.GetVisualDescendants().OfType<Button>().Single(button => button.Name == name);
+
+    private static T Named<T>(Control root, string name) where T : Control =>
+        root.GetVisualDescendants().OfType<T>().Single(control => control.Name == name);
 
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
 
