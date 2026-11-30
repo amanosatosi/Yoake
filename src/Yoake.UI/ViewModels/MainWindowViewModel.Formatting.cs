@@ -172,12 +172,32 @@ public sealed partial class MainWindowViewModel
         var initial = rgb with { Transparency = alpha.Red };
         var transform = AssTransformColors.Resolve(Draft.Text, TextSelectionStart, TextSelectionEnd);
         if (transform is { } scope) initial = AssTransformColors.Read(Draft.Text, scope, channel, initial);
-        var color=await Dialogs.ChooseColorAsync(initial,token);
-        token.ThrowIfCancellationRequested();
-        if (color is not { } chosen || !current()) return;
-        if (transform is not null)
-            FormatText("Change transformation color", (text, start, end, _) => AssTransformColors.Apply(text, start, end, channel, chosen));
-        else
-            FormatText("Change subtitle color",(text,start,end,style)=>AssFormatting.Apply(text,start,end,new Dictionary<string,string>{{channel+"c",chosen.RgbOverride},{channel+"a",chosen.AlphaOverride}},style,ResolveFormatStyle),true);
+        // The idle editor commit is not a user edit. If it fires during a
+        // modal picker it replaces Draft and changes the document revision,
+        // invalidating an otherwise legitimate color result. Share the
+        // document's existing draft-pause counter with media operations.
+        if(_activeId is not {} owner||!_documents.TryGetValue(owner,out var state))return;
+        state.MediaDraftPauses++;
+        _editBurstDelay?.Cancel();_editBurstDelay?.Dispose();_editBurstDelay=null;
+        try
+        {
+            var color=await Dialogs.ChooseColorAsync(initial,token);
+            token.ThrowIfCancellationRequested();
+            if (color is not { } chosen || !current()) return;
+            if (transform is not null)
+                FormatText("Change transformation color", (text, start, end, _) => AssTransformColors.Apply(text, start, end, channel, chosen));
+            else
+                FormatText("Change subtitle color",(text,start,end,style)=>AssFormatting.Apply(text,start,end,new Dictionary<string,string>{{channel+"c",chosen.RgbOverride},{channel+"a",chosen.AlphaOverride}},style,ResolveFormatStyle),true);
+        }
+        finally
+        {
+            state.MediaDraftPauses--;
+            if(state.MediaDraftPauses==0&&!_disposed&&_activeId==owner&&
+                _documents.TryGetValue(owner,out var live)&&ReferenceEquals(live,state)&&
+                !state.KaraokeEnabled&&Draft?.IsChanged==true&&_editBurstDelay is null)
+            {
+                var delay=new CancellationTokenSource();_editBurstDelay=delay;_=FinalizeBurstAsync(delay.Token);
+            }
+        }
     }
 }

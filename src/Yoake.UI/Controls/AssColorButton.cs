@@ -26,12 +26,12 @@ public sealed class AssColorButton : UserControl
     public AssColorButton()
     {
         Height=26;MinHeight=26;VerticalAlignment=VerticalAlignment.Center;
-        var swatch = new Grid{Width=10,Height=18};
+        var swatch = new Grid{Width=10,Height=18,IsHitTestVisible=false};
         swatch.Children.Add(new CheckerboardControl());swatch.Children.Add(_swatch);swatch.Children.Add(_unknown);
         _icon.Bind(AssColorButtonGlyph.AccentProperty,this.GetResourceObservable("VisualToolPrimaryBrush"));
         _icon.Bind(AssColorButtonGlyph.InkProperty,this.GetResourceObservable("IconForegroundBrush"));
-        var panel = new StackPanel{Orientation=Orientation.Horizontal,Spacing=2};
-        var swatchFrame=new Border { BorderThickness=new Thickness(1),Child=swatch,VerticalAlignment=VerticalAlignment.Center };
+        var panel = new StackPanel{Orientation=Orientation.Horizontal,Spacing=2,IsHitTestVisible=false};
+        var swatchFrame=new Border { BorderThickness=new Thickness(1),Child=swatch,VerticalAlignment=VerticalAlignment.Center,IsHitTestVisible=false };
         swatchFrame.Bind(Border.BorderBrushProperty,this.GetResourceObservable("IconForegroundBrush"));
         panel.Children.Add(_icon);panel.Children.Add(swatchFrame);_button.Classes.Add("editorCompact");_button.Content=panel;Content=_button;Refresh();
     }

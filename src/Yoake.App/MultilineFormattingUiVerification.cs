@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input.Raw;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -21,6 +23,18 @@ internal static class MultilineFormattingUiVerification
         {
             Require(control.Focus(),"Bulk formatting action accepts keyboard focus.");
             control.RaiseEvent(new KeyEventArgs { RoutedEvent=InputElement.KeyDownEvent,Key=Key.Enter,Source=control });
+        }
+        var pointer=new Pointer(723,PointerType.Mouse,true);
+        void ClickColor(string channel,bool swatch)
+        {
+            var surface=window.GetVisualDescendants().OfType<AssColorButton>().Single(c=>c.Label==channel);
+            var button=surface.GetVisualDescendants().OfType<Button>().Single();
+            var p=button.TranslatePoint(new Point(swatch?button.Bounds.Width-6:8,button.Bounds.Height/2),window)!.Value;
+            var hit=window.InputHitTest(p) as Control;
+            Require(hit is not null&&(ReferenceEquals(hit,button)||hit.GetVisualAncestors().Contains(button))&&button.IsEffectivelyEnabled,
+                $"Color {channel} must receive pointer input on both artwork and swatch; hit {hit?.GetType().Name}.");
+            hit!.RaiseEvent(new PointerPressedEventArgs(hit,pointer,window,p,0,new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),KeyModifiers.None));
+            hit.RaiseEvent(new PointerReleasedEventArgs(hit,pointer,window,p,0,new(RawInputModifiers.None,PointerUpdateKind.LeftButtonReleased),KeyModifiers.None,MouseButton.Left));
         }
         var path=Path.Combine(options.ProfileDirectory!,"bulk-formatting.ass");
         File.WriteAllText(path,"[Script Info]\n[Events]\nFormat: "+string.Join(',',AssDocument.EventFormat)+",Unknown\n"+
@@ -57,12 +71,14 @@ internal static class MultilineFormattingUiVerification
         for(var i=0;i<3;i++)Require(model.Events[i].FieldNames.Select(model.Events[i].Get).SequenceEqual(protectedRows[i]),"Bulk formatting preserves exact renderer metadata and Effect inheritance.");
         VerifyNonTextFields();
         await Invoke(CommandIds.EditUndo);Require(model.ActiveEditor.Document.Serialize()==before,"One undo restores the complete font batch.");
-        var colorTask=model.Registry.InvokeAsync(CommandIds.FormatPrimary,new(model.ActiveDocumentId));await Layout();
+        await Layout();
+        ClickColor("1",false);await Layout();
         var color=window.OwnedWindows.OfType<AssColorDialog>().Single();
         color.GetVisualDescendants().OfType<TextBox>().Single(box=>box.Name=="AssHex").Text="&H44332211";await Layout();
         Require(color.SelectedColor==new AssColor(17,34,51,68),"The actual exact-color input includes ASS alpha.");
         Press(color.GetVisualDescendants().OfType<Button>().Single(button=>button.Command is RegistryCommand { CommandId:"color/accept" }));
-        Require(await colorTask,"Actual color dialog applies the batch.");
+        await Layout();
+        Require(!window.OwnedWindows.OfType<AssColorDialog>().Any(),"Actual color button opens and accepts the native dialog.");
         Require(model.Events.Skip(3).All(line=>line.Text.Contains(@"\1c&H332211&",StringComparison.Ordinal)&&line.Text.Contains(@"\1a&H44&",StringComparison.Ordinal)),"Every ordinary selected line receives exact RGB and alpha.");
         for(var i=0;i<3;i++)Require(model.Events[i].FieldNames.Select(model.Events[i].Get).SequenceEqual(protectedRows[i]),"Color application preserves metadata order and properties.");
         VerifyNonTextFields();
@@ -73,7 +89,27 @@ internal static class MultilineFormattingUiVerification
         await Invoke(CommandIds.SubtitleSave);
         verification.VerifySaved(model,path,"Bulk formatting save preserves all unknown columns and metadata.");
         VerifyNonTextFields();
-        Console.WriteLine("PASS: real grid multi-selection, native font/color dialogs, mapped Unicode selections, all selected ordinary lines, protected metadata/inheritance, exact alpha and one-step batch undo/redo/save.");
+        // Exercise actual toolbar input with a still-uncommitted edit. The
+        // picker must remain valid even after the normal idle-commit interval.
+        model.SetSelectedEvents(new[]{model.Events[3]});model.SelectedEvent=model.Events[3];
+        var draft=model.Draft!;var originalText=draft.Text;draft.Text=originalText+" pending";
+        await Layout();
+        for(var channel=2;channel<=4;channel++)
+        {
+            ClickColor(channel.ToString(),true);await Layout();
+            var picker=window.OwnedWindows.OfType<AssColorDialog>().Single();
+            if(channel==2)
+            {
+                await Task.Delay(1200);await Layout();
+                Require(ReferenceEquals(model.Draft,draft)&&draft.IsChanged&&model.ActiveEditor.Document.Serialize()==after,
+                    "An open color picker must pause the idle commit without losing the pending draft.");
+            }
+            Press(picker.GetVisualDescendants().OfType<Button>().Single(button=>button.Command is RegistryCommand {CommandId:"color/cancel"}));await Layout();
+            Require(!window.OwnedWindows.OfType<AssColorDialog>().Any()&&ReferenceEquals(model.Draft,draft)&&draft.Text==originalText+" pending",
+                $"Canceling toolbar color {channel} must retain the pending draft.");
+        }
+        draft.Text=originalText;
+        Console.WriteLine("PASS: real grid multi-selection, native font/color dialogs and all four toolbar pointer routes, pending draft retention, mapped Unicode selections, protected metadata/inheritance, exact alpha and one-step batch undo/redo/save.");
     }
     private static void Require(bool condition,string message){if(!condition)throw new InvalidOperationException(message);}
 }
