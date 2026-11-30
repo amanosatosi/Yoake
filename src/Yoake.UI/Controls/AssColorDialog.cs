@@ -33,7 +33,7 @@ public sealed class AssColorDialog : Window
     private IPointer? _lastPointer;
     private bool _sync,_valid=true;
     public AssColor SelectedColor=>_color;
-    public AssColorDialog(AssColor color,string? historyPath=null)
+    public AssColorDialog(AssColor color,string? historyPath=null,Func<Window,AssColor,bool,Task<bool>>? editGradient=null)
     {
         _color=color;_recent=new(historyPath??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Yoake","recent-colors.txt"));
         Title="Select Color";Width=624;SizeToContent=SizeToContent.Height;CanResize=false;ShowInTaskbar=false;WindowStartupLocation=WindowStartupLocation.CenterOwner;FontSize=12;FontWeight=FontWeight.Normal;
@@ -91,7 +91,14 @@ public sealed class AssColorDialog : Window
         var footer=new StackPanel{Spacing=3};Grid.SetRow(footer,1);Grid.SetColumnSpan(footer,2);root.Children.Add(footer);footer.Children.Add(_error);
         _error.IsVisible=false;
         _error.PropertyChanged+=(_,args)=>{if(args.Property==TextBlock.TextProperty)_error.IsVisible=!string.IsNullOrWhiteSpace(_error.Text);};
-        var bar=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Spacing=5};footer.Children.Add(bar);
+        var bar=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=editGradient is null?HorizontalAlignment.Right:HorizontalAlignment.Left,Spacing=5};
+        var footerRow=new Grid{ColumnDefinitions=new("*,Auto"),ColumnSpacing=6};footerRow.Children.Add(bar);footer.Children.Add(footerRow);
+        if(editGradient is not null)
+        {
+            var gradientBar=new StackPanel{Name="ColorGradientActions",Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Spacing=5};Grid.SetColumn(gradientBar,1);footerRow.Children.Add(gradientBar);
+            ActionButton(gradientBar,"color/gradient","Gradient",async()=>{if(_valid&&await editGradient(this,_color,false))Close((AssColor?)null);});
+            ActionButton(gradientBar,"color/vsfilter-gradient","VSFilterMod Gradient",async()=>{if(_valid&&await editGradient(this,_color,true))Close((AssColor?)null);});
+        }
         _commands.CommandFailed+=(_,e)=>_error.Text=e.Exception.Message;
         _commands.Register(new AppCommand(new("color/eyedropper","Sample desktop","Sample desktop","Color"),(i,_)=>{if(i.Parameter is ValueTuple<IPointer,PixelPoint> press)_dropper.Begin(press.Item1,press.Item2);else if(_lastPointer is {} pointer)_dropper.Begin(pointer);return ValueTask.CompletedTask;},_=>OperatingSystem.IsWindows()));
         _commands.Register(new AppCommand(new("color/eyedropper/select","Choose sampled pixel","Choose sampled pixel","Color"),(i,_)=>{if(i.Parameter is AssColor sample){_color=sample with{Transparency=_color.Transparency};Refresh();}return ValueTask.CompletedTask;}));
@@ -110,8 +117,10 @@ public sealed class AssColorDialog : Window
         var sampling=new Grid{Name="SamplingAndRecent",ColumnDefinitions=new("Auto,*"),ColumnSpacing=6};sampling.Children.Add(dropperRow);Grid.SetColumn(recent,1);sampling.Children.Add(recent);right.Children.Add(sampling);
         var palette=Palette("Palette",fixedColors.Select(rgb=>new AssColor((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,0)),false,16);
         right.Children.Add(palette);
-        ActionButton(bar,"color/copy","Copy exact",async()=>{if(Clipboard is null)return;var data=new DataTransfer();data.Add(DataTransferItem.CreateText(_color.StyleValue));await Clipboard.SetDataAsync(data);await Clipboard.FlushAsync();});
-        ActionButton(bar,"color/paste","Paste",async()=>{if(Clipboard is null)return;using var data=await Clipboard.TryGetDataAsync();var text=data is null?null:await data.TryGetTextAsync();if(ColorSpace.TryHtml(text,_color.Transparency,out var c)||AssColor.TryParse(text,out c)){_color=c;Refresh();}else Invalid("Clipboard does not contain an ASS or HTML color.");});
+        var clipboardBar=editGradient is null?bar:new StackPanel{Orientation=Orientation.Horizontal,Spacing=4};
+        // Style mode uses the text fields’ native clipboard context menus.
+        ActionButton(clipboardBar,"color/copy","Copy exact",async()=>{if(Clipboard is null)return;var data=new DataTransfer();data.Add(DataTransferItem.CreateText(_color.StyleValue));await Clipboard.SetDataAsync(data);await Clipboard.FlushAsync();});
+        ActionButton(clipboardBar,"color/paste","Paste",async()=>{if(Clipboard is null)return;using var data=await Clipboard.TryGetDataAsync();var text=data is null?null:await data.TryGetTextAsync();if(ColorSpace.TryHtml(text,_color.Transparency,out var c)||AssColor.TryParse(text,out c)){_color=c;Refresh();}else Invalid("Clipboard does not contain an ASS or HTML color.");});
         ActionButton(bar,"color/accept","OK",()=>{if(_valid){_recent.Remember(_color);Close((AssColor?)_color);}return Task.CompletedTask;},accept:true);
         ActionButton(bar,"color/cancel","Cancel",()=>{Close();return Task.CompletedTask;},cancel:true);
         AddHandler(KeyDownEvent,(_,e)=>{if(e.Key==Key.Escape&&_dropper.IsSampling){_dropper.Cancel();e.Handled=true;}},RoutingStrategies.Tunnel);

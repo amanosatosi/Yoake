@@ -485,17 +485,31 @@ public sealed class StylesWindow : Window
                 if(!_draft.Has(pair.Item1))continue;var field=pair.Item1;
                 var input=new AssColorField{Name="Style"+field,Value=_draft.Get(field),Compact=true,RecentColorsPath=_recentColorsPath,ReportFailure=e=>_commands.ReportFailure("styles/color",e)};
                 var channel=Array.IndexOf(new[]{"PrimaryColour","SecondaryColour","OutlineColour","BackColour"},field)+1;
-                var tag=channel+"grd";var alphaTag=channel+"gra";
-                input.PaintPreview=StylePaintWindow.BrushFor(ReadDefault(tag),ReadDefault(alphaTag));
+                var tag=channel+"grd";var alphaTag=channel+"gra";var cornerTag=channel+"vc";var cornerAlpha=channel+"va";
+                string? ReadPaint(string name)=>ReadDefault(name)??(channel==1&&name is "1grd" or "1vc" or "1va"?ReadDefault(name[1..]):null);
+                input.PaintPreview=StyleGradientPicker.BrushFor(ReadPaint(tag),ReadPaint(alphaTag),ReadPaint(cornerTag),ReadPaint(cornerAlpha));
                 input.EditPaint=async owner=>
                 {
                     if(!Commit()||_selected is not {} style)return;
                     var initial=AssColor.TryParse(input.Value,out var parsed)?parsed:new AssColor(255,255,255,0);
-                    var result=await new StylePaintWindow(initial,ReadDefault(tag),ReadDefault(alphaTag),_recentColorsPath).ShowDialog<StylePaintResult?>(owner);
-                    if(result is null||!ReferenceEquals(style,_selected))return;
-                    if(result.Solid is {} solid){input.Value=solid.StyleValue;Changed(field,input.Value);}
-                    SetDefault(tag,result.Gradient);SetDefault(alphaTag,result.AlphaGradient);
-                    input.PaintPreview=StylePaintWindow.BrushFor(result.Gradient,result.AlphaGradient);
+                    StyleGradientSelection? gradient=null;
+                    var picker=new AssColorDialog(initial,_recentColorsPath,async (dialog,color,vs)=>
+                    {
+                        var edit=new StyleGradientPicker(color,ReadPaint(vs?cornerTag:tag),ReadPaint(vs?cornerAlpha:alphaTag),vs,_recentColorsPath);
+                        gradient=await edit.ShowDialog<StyleGradientSelection?>(dialog);
+                        return gradient is not null;
+                    });
+                    var solid=await picker.ShowDialog<AssColor?>(owner);
+                    if(!ReferenceEquals(style,_selected)||(solid is null&&gradient is null))return;
+                    if(solid is {} color){input.Value=color.StyleValue;Changed(field,input.Value);}
+                    // Replace only this channel's paint, clearing competing
+                    // formats and the primary aliases, never other channels.
+                    if(channel==1){SetDefault("grd",null);SetDefault("vc",null);SetDefault("va",null);}
+                    SetDefault(tag,gradient is {Corners:false}?gradient.Color:null);
+                    SetDefault(alphaTag,gradient is {Corners:false}?gradient.Alpha:null);
+                    SetDefault(cornerTag,gradient is {Corners:true}?gradient.Color:null);
+                    SetDefault(cornerAlpha,gradient is {Corners:true}?gradient.Alpha:null);
+                    input.PaintPreview=StyleGradientPicker.BrushFor(ReadDefault(tag),ReadDefault(alphaTag),ReadDefault(cornerTag),ReadDefault(cornerAlpha));
                     Invoke("styles/apply");
                 };
                 input.ValueChanged+=(_,_)=>Changed(field,input.Value);input.ValueCommitted+=(_,_)=>Invoke("styles/apply");FinishOnBlur(input);

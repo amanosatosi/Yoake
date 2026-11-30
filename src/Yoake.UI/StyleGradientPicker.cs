@@ -1,0 +1,165 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Input;
+using Yoake.Core.Subtitles;
+using Yoake.UI.Controls;
+
+namespace Yoake.UI;
+
+internal sealed record StyleGradientSelection(bool Corners,string? Color,string? Alpha);
+
+// Native style-scoped counterpart of Toshi-ban's gradient stop tools.
+// Exact source is retained until the user deliberately changes a stop.
+internal sealed class StyleGradientPicker : Window
+{
+    private sealed record Stop(double Position,AssColor Color);
+    public StyleGradientPicker(AssColor initial,string? rgb,string? alpha,bool corners,string recentPath)
+    {
+        Title=corners?"VSFilterMod Gradient":"Gradient";ShowInTaskbar=false;CanResize=false;Width=520;SizeToContent=SizeToContent.Height;WindowStartupLocation=WindowStartupLocation.CenterOwner;FontSize=12;FontWeight=FontWeight.Normal;
+        this.Bind(BackgroundProperty,this.GetResourceObservable("AppBackgroundBrush"));
+        var root=new StackPanel{Margin=new Thickness(10),Spacing=6};Content=root;
+        var angle=new NumericUpDown{Minimum=-360000,Maximum=360000,Increment=1,Width=72,Value=0};
+        var stops=new List<Stop>();var selected=0;
+        var exact=new TextBox{Name="StyleGradientColor",Text=rgb??"",PlaceholderText=corners?"(top left,top right,bottom left,bottom right)":"(angle,first color,position%,color,last color)"};
+        var exactAlpha=new TextBox{Name="StyleGradientAlpha",Text=alpha??"",PlaceholderText="Alpha arguments (optional)"};
+        var status=new TextBlock{TextWrapping=TextWrapping.Wrap};
+        var strip=new Border{Name="StyleGradientStrip",Height=58,BorderThickness=new Thickness(1),BorderBrush=Brushes.Gray};
+        var handles=new Canvas{Height=24,ClipToBounds=true};
+        var rows=new StackPanel{Spacing=3};var position=new NumericUpDown{Minimum=0,Maximum=100,Increment=1,Width=80,FormatString="0.##"};
+        var edit=new Button{Content="Color / alpha…"};var add=new Button{Content="+ Stop"};var remove=new Button{Content="Remove"};var reverse=new Button{Content="Reverse"};var flat=new Button{Content="Flat Zone"};var clear=new Button{Content="Clear"};
+        var ops=new StackPanel{Orientation=Orientation.Horizontal,Spacing=4,Children={add,remove,reverse,flat,clear}};
+        bool syncing=false,editable=true;
+        string F(double n)=>n.ToString("0.##",CultureInfo.InvariantCulture);
+        void Refresh()
+        {
+            strip.Background=BrushFor(corners?null:exact.Text,corners?null:exactAlpha.Text,corners?exact.Text:null,corners?exactAlpha.Text:null);
+            handles.Children.Clear();rows.Children.Clear();
+            edit.IsEnabled=editable&&stops.Count>0;add.IsEnabled=reverse.IsEnabled=flat.IsEnabled=editable&&!corners;
+            remove.IsEnabled=editable&&!corners&&selected>0&&selected<stops.Count-1;
+            position.IsEnabled=remove.IsEnabled;
+            if(!editable||stops.Count==0)return;
+            selected=Math.Clamp(selected,0,stops.Count-1);
+            syncing=true;position.Value=(decimal)stops[selected].Position;syncing=false;
+            if(corners)
+            {
+                var grid=new Grid{ColumnDefinitions=new("*,*"),RowDefinitions=new("Auto,Auto"),ColumnSpacing=5,RowSpacing=5};
+                for(int i=0;i<4;i++)
+                {
+                    int k=i;var b=new Button{Content=new[]{"Top left","Top right","Bottom left","Bottom right"}[i]+" · "+stops[i].Color.RgbOverride,HorizontalAlignment=HorizontalAlignment.Stretch};
+                    b.Background=new SolidColorBrush(Color.FromArgb(stops[i].Color.Opacity,stops[i].Color.Red,stops[i].Color.Green,stops[i].Color.Blue));
+                    b.Foreground=stops[i].Color.Red+stops[i].Color.Green+stops[i].Color.Blue>382?Brushes.Black:Brushes.White;
+                    Grid.SetColumn(b,i%2);Grid.SetRow(b,i/2);grid.Children.Add(b);b.Click+=async(_,_)=>await Choose(k);
+                }
+                rows.Children.Add(grid);
+            }
+            else
+            {
+                for(var i=0;i<stops.Count;i++)
+                {
+                    var k=i;var color=stops[k].Color;var marker=new Border{Width=14,Height=20,CornerRadius=new CornerRadius(2),BorderThickness=new Thickness(k==selected?2:1),BorderBrush=k==selected?Brushes.Orange:Brushes.Gray,Background=new SolidColorBrush(Color.FromRgb(color.Red,color.Green,color.Blue))};
+                    Canvas.SetLeft(marker,Math.Max(0,(handles.Bounds.Width-14)*stops[k].Position/100));handles.Children.Add(marker);
+                    marker.PointerPressed+=(_,ev)=>{if(!ev.GetCurrentPoint(marker).Properties.IsLeftButtonPressed)return;selected=k;ev.Handled=true;Refresh();};
+                    ToolTip.SetTip(marker,F(stops[k].Position)+"% · "+color.RgbOverride);
+                }
+            }
+        }
+        void Write()
+        {
+            syncing=true;
+            string Build(bool a)
+            {
+                var values=new List<string>();if(!corners)values.Add((angle.Value??0).ToString(CultureInfo.InvariantCulture));
+                for(int i=0;i<stops.Count;i++){if(!corners&&i>0&&i<stops.Count-1)values.Add(F(stops[i].Position)+"%");values.Add(a?stops[i].Color.AlphaOverride:stops[i].Color.RgbOverride);}
+                return "("+string.Join(",",values)+")";
+            }
+            exact.Text=Build(false);exactAlpha.Text=stops.All(s=>s.Color.Transparency==initial.Transparency)?"":Build(true);
+            syncing=false;status.Text="";Refresh();
+        }
+        async Task Choose(int k)
+        {
+            if(await new AssColorDialog(stops[k].Color,recentPath).ShowDialog<AssColor?>(this) is not {} color)return;
+            stops[k]=stops[k] with{Color=color};selected=k;Write();
+        }
+        void Read()
+        {
+            if(syncing)return;
+            if(TryRead(exact.Text,exactAlpha.Text,corners,initial.Transparency,out var degrees,out var parsed))
+            {editable=true;stops=parsed;syncing=true;angle.Value=(decimal)degrees;syncing=false;status.Text="";}
+            else{editable=false;status.Text="Exact source retained. Edit the arguments directly for expressions or nonmatching alpha stops.";}
+            Refresh();
+        }
+        if(corners)root.Children.Add(new TextBlock{Text="Four corners · top left, top right, bottom left, bottom right"});
+        else
+        {
+            var angles=new StackPanel{Orientation=Orientation.Horizontal,Spacing=3,Children={new TextBlock{Text="Angle",VerticalAlignment=VerticalAlignment.Center},angle}};
+            foreach(var (label,value) in new[]{("→",0),("↓",90),("↑",270),("↖",225),("↗",315),("↙",135),("↘",45)})
+            {var b=new Button{Content=label,Width=30,Padding=new Thickness(2)};b.Click+=(_,_)=>angle.Value=value;angles.Children.Add(b);}
+            root.Children.Add(angles);
+        }
+        root.Children.Add(strip);
+        if(!corners){root.Children.Add(handles);root.Children.Add(new StackPanel{Orientation=Orientation.Horizontal,Spacing=5,Children={new TextBlock{Text="Position (%)",VerticalAlignment=VerticalAlignment.Center},position,edit}});}
+        root.Children.Add(rows);root.Children.Add(ops);if(corners)add.IsVisible=remove.IsVisible=reverse.IsVisible=flat.IsVisible=false;
+        root.Children.Add(new TextBlock{Text="Color arguments"});root.Children.Add(exact);root.Children.Add(new TextBlock{Text="Alpha arguments"});root.Children.Add(exactAlpha);root.Children.Add(status);
+        var ok=new Button{Content="OK",IsDefault=true,MinWidth=68};var cancel=new Button{Content="Cancel",IsCancel=true,MinWidth=68};
+        root.Children.Add(new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Spacing=5,Children={ok,cancel}});
+        handles.SizeChanged+=(_,_)=>Refresh();
+        exact.PropertyChanged+=(_,e)=>{if(e.Property==TextBox.TextProperty)Read();};exactAlpha.PropertyChanged+=(_,e)=>{if(e.Property==TextBox.TextProperty)Read();};
+        angle.ValueChanged+=(_,_)=>{if(!syncing&&editable)Write();};
+        position.ValueChanged+=(_,_)=>{if(syncing||!editable||selected<=0||selected>=stops.Count-1||position.Value is not {} value)return;stops[selected]=stops[selected] with{Position=Math.Clamp((double)value,stops[selected-1].Position,stops[selected+1].Position)};Write();};
+        edit.Click+=async(_,_)=>{if(editable&&stops.Count>0)await Choose(selected);};
+        add.Click+=(_,_)=>{int k=Math.Clamp(selected,0,stops.Count-2);stops.Insert(k+1,new((stops[k].Position+stops[k+1].Position)/2,stops[k].Color));selected=k+1;Write();};
+        remove.Click+=(_,_)=>{if(selected>0&&selected<stops.Count-1){stops.RemoveAt(selected);selected--;Write();}};
+        reverse.Click+=(_,_)=>{stops=stops.AsEnumerable().Reverse().Select(s=>s with{Position=100-s.Position}).ToList();selected=stops.Count-1-selected;Write();};
+        flat.Click+=(_,_)=>{int k=Math.Clamp(selected,0,stops.Count-2);stops.Insert(k+1,new(stops[k+1].Position,stops[k].Color));selected=k+1;Write();};
+        clear.Click+=(_,_)=>Close(new StyleGradientSelection(corners,null,null));
+        cancel.Click+=(_,_)=>Close(null);
+        ok.Click+=(_,_)=>{try{var value=string.IsNullOrWhiteSpace(exact.Text)?null:exact.Text.Trim();var a=string.IsNullOrWhiteSpace(exactAlpha.Text)?null:exactAlpha.Text.Trim();if(value is not null)StyleDefaultProperties.Validate(corners?"1vc":"1grd",value);if(a is not null)StyleDefaultProperties.Validate(corners?"1va":"1gra",a);Close(new StyleGradientSelection(corners,value,a));}catch(Exception ex){status.Text=ex.Message;}};
+        if(rgb is null&&alpha is null)
+        {stops=corners?[new(0,initial),new(100,initial),new(0,initial),new(100,initial)]:[new(0,initial),new(100,new AssColor(255,170,80,initial.Transparency))];Write();}
+        else Read();
+    }
+    private static bool TryRead(string? rgb,string? alpha,bool corners,byte baseAlpha,out double angle,out List<Stop> stops)
+    {
+        angle=0;stops=[];
+        if(string.IsNullOrWhiteSpace(rgb)||!rgb.StartsWith('(')||!rgb.EndsWith(')'))return false;
+        var parts=rgb[1..^1].Split(',');int start=corners?0:1;
+        if(corners?parts.Length!=4:parts.Length<3||!double.TryParse(parts[0],NumberStyles.Float,CultureInfo.InvariantCulture,out angle)||!double.IsFinite(angle)||Math.Abs(angle)>360000)return false;
+        var positions=new List<double?>();
+        for(int i=start;i<parts.Length;i++)
+        {
+            double? pos=null;var part=parts[i].Trim();
+            if(!corners&&part.EndsWith('%')){if(!double.TryParse(part[..^1],NumberStyles.Float,CultureInfo.InvariantCulture,out var p)||!double.IsFinite(p)||p<0||p>100||++i>=parts.Length)return false;pos=p;part=parts[i].Trim();}
+            if(!AssColor.TryParse(part,out var color))return false;
+            positions.Add(pos);stops.Add(new(0,color with{Transparency=baseAlpha}));
+        }
+        if(corners){for(int i=0;i<4;i++)stops[i]=stops[i] with{Position=i%2*100};}
+        else
+        {
+            positions[0]=0;positions[^1]=100;
+            for(int i=0;i<positions.Count;){int j=i+1;while(j<positions.Count&&positions[j] is null)j++;if(j==positions.Count)break;double a=positions[i]!.Value,b=positions[j]!.Value;if(b<a)return false;for(int k=i;k<=j;k++)stops[k]=stops[k] with{Position=a+(b-a)*(k-i)/(j-i)};i=j;}
+        }
+        if(!string.IsNullOrWhiteSpace(alpha))
+        {
+            if(!alpha.StartsWith('(')||!alpha.EndsWith(')'))return false;
+            var ap=alpha[1..^1].Split(',');if(ap.Length!=parts.Length||!corners&&!ap[0].Trim().Equals(parts[0].Trim(),StringComparison.Ordinal))return false;
+            int k=0;
+            for(int i=start;i<ap.Length;i++){if(ap[i].Trim().EndsWith('%')){if(ap[i].Trim()!=parts[i].Trim())return false;continue;}var p=ap[i].Trim();if(!p.StartsWith("&H",StringComparison.OrdinalIgnoreCase)||!byte.TryParse(p[2..].TrimEnd('&'),NumberStyles.HexNumber,CultureInfo.InvariantCulture,out var a))return false;stops[k]=stops[k] with{Color=stops[k].Color with{Transparency=a}};k++;}
+            if(k!=stops.Count)return false;
+        }
+        return true;
+    }
+    internal static IBrush? BrushFor(string? rgb,string? alpha,string? corners,string? cornerAlpha)
+    {
+        bool vc=!string.IsNullOrWhiteSpace(corners);
+        if(!TryRead(vc?corners:rgb,vc?cornerAlpha:alpha,vc,0,out var angle,out var stops))return null;
+        // The native renderer provides the real style preview; this small
+        // swatch approximates four corners with their top/bottom sequence.
+        var radians=angle*Math.PI/180;var x=Math.Cos(radians)/2;var y=Math.Sin(radians)/2;
+        var brush=new LinearGradientBrush{StartPoint=new(.5-x,.5-y,RelativeUnit.Relative),EndPoint=new(.5+x,.5+y,RelativeUnit.Relative)};
+        for(int i=0;i<stops.Count;i++){var s=stops[i];brush.GradientStops.Add(new(Color.FromArgb(s.Color.Opacity,s.Color.Red,s.Color.Green,s.Color.Blue),vc?i/3d:s.Position/100));}
+        return brush;
+    }
+}

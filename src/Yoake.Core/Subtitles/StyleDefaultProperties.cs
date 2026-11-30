@@ -20,8 +20,8 @@ public static class StyleDefaultProperties
         "Gradient defaults" => [new("1grd","Primary color","(angle,colors...)"),new("2grd","Secondary color","(angle,colors...)"),new("3grd","Outline color","(angle,colors...)"),new("4grd","Shadow color","(angle,colors...)"),new("1gra","Primary alpha","(angle,alpha...)"),new("2gra","Secondary alpha","(angle,alpha...)"),new("3gra","Outline alpha","(angle,alpha...)"),new("4gra","Shadow alpha","(angle,alpha...)"),new($"{layer}bgrd","Border layer color","(angle,colors...)"),new($"{layer}bgra","Border layer alpha","(angle,alpha...)"),new("pgrd","Box color","(angle,colors...)")],
         _=>throw new ArgumentException("Unknown style defaults page.",nameof(page))
     };
-    private static readonly HashSet<string> Known=Pages.SelectMany(page=>Enumerable.Range(1,10).SelectMany(layer=>Fields(page,layer))).Select(p=>p.Tag).Append("q").ToHashSet(StringComparer.Ordinal);
-    private static bool Gradient(string tag)=>tag.EndsWith("grd",StringComparison.Ordinal)||tag.EndsWith("gra",StringComparison.Ordinal);
+    private static readonly HashSet<string> Known=Pages.SelectMany(page=>Enumerable.Range(1,10).SelectMany(layer=>Fields(page,layer))).Select(p=>p.Tag).Concat(Enumerable.Range(1,4).SelectMany(i=>new[]{i+"vc",i+"va"})).Concat(new[]{"vc","va","grd"}).Append("q").ToHashSet(StringComparer.Ordinal);
+    private static bool Gradient(string tag)=>tag.EndsWith("grd",StringComparison.Ordinal)||tag.EndsWith("gra",StringComparison.Ordinal)||tag.EndsWith("vc",StringComparison.Ordinal)||tag.EndsWith("va",StringComparison.Ordinal);
     public static AssEvent[] Records(AssDocument doc,string style)=>MangetsuMetadata.Initial(doc)
         .Where(e=>MangetsuMetadata.Kind(e)==MangetsuMetadataKind.Style&&MangetsuMetadata.MatchesTarget(e,MangetsuMetadataKind.Style,style)).ToArray();
     public static string? Read(AssDocument doc,string style,string tag)
