@@ -20,6 +20,11 @@ public static class AssInlineInsertion
     private static (int Start,int End) Range(string source,int start,int end)
     {
         var caret = start == end;
+        var requestedLeft = Math.Clamp(Math.Min(start, end), 0, source.Length);
+        var requestedRight = Math.Clamp(Math.Max(start, end), 0, source.Length);
+        foreach (var block in AssTextOperations.Blocks(source))
+            if (!block.Closed && (requestedLeft > block.Start || requestedRight > block.Start))
+                throw new ArgumentException("Close the ASS override/comment block before inserting text.");
         var left = AssFormatting.Boundary(source,Math.Min(start,end),caret);
         var right = caret ? left : AssFormatting.Boundary(source,Math.Max(start,end),true);
         foreach (var block in AssTextOperations.Blocks(source))
