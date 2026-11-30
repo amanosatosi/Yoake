@@ -31,7 +31,10 @@ public sealed class StylesWindow : Window
     private bool _buildingFields;
     private Panel? _fieldTarget;
     private readonly TextBlock _status=new(){FontSize=11,TextWrapping=TextWrapping.Wrap};
-    private readonly TextBlock _identity=new(){FontSize=12,FontWeight=FontWeight.SemiBold};
+    private readonly TabStrip _tabs=new(){Name="StyleTabs",ItemsSource=new[]{"Main","Furigana","Vertical","Borders","Box"},SelectedIndex=0};
+    private readonly Dictionary<string,string?> _defaultChanges=new(StringComparer.Ordinal);
+    private bool _activeLibrary;
+    private int _borderLayer=1;
     private readonly TextBox _sample=new(){Name="PreviewSample",Text="Yoake\\N0123 日本語 မြန်မာ",Padding=new Thickness(4,2),MinHeight=26};
     private readonly ComboBox _previewMode=new(){SelectedIndex=0,ItemsSource=new[]{"Sample text","Current subtitle line"},Padding=new Thickness(4,1),MinHeight=24};
     private StyleCollection? _collection;
@@ -49,28 +52,29 @@ public sealed class StylesWindow : Window
         var libraryFile=libraryPath??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Yoake","style-library.json");
         _library=new(libraryFile);_recentColorsPath=Path.Combine(Path.GetDirectoryName(libraryFile)!,"recent-colors.txt");
         if(_library.Collections.Count==0)_library.Create("Personal");
-        Title="Styles Manager";ShowInTaskbar=false;Width=1180;Height=740;MinWidth=940;MinHeight=570;WindowStartupLocation=WindowStartupLocation.CenterOwner;
+        Title="";ShowInTaskbar=false;Width=1320;Height=740;MinWidth=940;MinHeight=570;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         this.Bind(BackgroundProperty,this.GetResourceObservable("AppBackgroundBrush"));
-        var root=new Grid{ColumnDefinitions=new("1*,4,1*,4,3.4*"),RowDefinitions=new("*,Auto"),Margin=new Thickness(8),ColumnSpacing=5,RowSpacing=5};Content=root;
+        var root=new Grid{ColumnDefinitions=new("1*,32,1*,4,4.8*"),RowDefinitions=new("*,Auto"),Margin=new Thickness(8),ColumnSpacing=5,RowSpacing=5};Content=root;
         if(splitWeights is {Length:3})for(var i=0;i<3;i++)root.ColumnDefinitions[i*2].Width=new GridLength(splitWeights[i],GridUnitType.Star);
         Closed+=(_,_)=>{try{saveLayout?.Invoke(new[]{root.ColumnDefinitions[0].ActualWidth,root.ColumnDefinitions[2].ActualWidth,root.ColumnDefinitions[4].ActualWidth}.Select(w=>w/200).ToArray());}catch(Exception e){_commands.ReportFailure("styles/layout",e);}};
         root.ColumnDefinitions[0].MinWidth=168;root.ColumnDefinitions[2].MinWidth=160;root.ColumnDefinitions[4].MinWidth=440;
-        foreach(var column in new[]{1,3}){var splitter=new GridSplitter{ResizeDirection=GridResizeDirection.Columns,Background=new SolidColorBrush(Color.FromArgb(70,128,128,128))};Grid.SetColumn(splitter,column);root.Children.Add(splitter);}
+        foreach(var column in new[]{3}){var splitter=new GridSplitter{ResizeDirection=GridResizeDirection.Columns,Background=new SolidColorBrush(Color.FromArgb(70,128,128,128))};Grid.SetColumn(splitter,column);root.Children.Add(splitter);}
         var storage=new Grid{RowDefinitions=new("22,28,Auto,*,Auto"),RowSpacing=3};root.Children.Add(storage);
         storage.Children.Add(new TextBlock{Text="STYLE LIBRARY",FontWeight=FontWeight.SemiBold,FontSize=12});At(storage,_collections,1);
         var collectionControls=new StackPanel{Spacing=3};collectionControls.Children.Add(_collectionName);
         var collectionEdit=new Expander{Header="Manage collections",Content=collectionControls,FontSize=11,Padding=new Thickness(0)};At(storage,collectionEdit,2);
-        var catalogBar=new UniformGrid{Columns=3};collectionControls.Children.Add(catalogBar);var libraryBar=new UniformGrid{Columns=2};At(storage,libraryBar,4);At(storage,_libraryList,3);
-        var script=new Grid{RowDefinitions=new("22,Auto,*,Auto"),RowSpacing=3};Grid.SetColumn(script,2);root.Children.Add(script);
+        var catalogBar=new UniformGrid{Columns=3};collectionControls.Children.Add(catalogBar);var libraryBar=new UniformGrid{Columns=4};At(storage,libraryBar,4);At(storage,_libraryList,3);
+        var script=new Grid{RowDefinitions=new("22,28,*,Auto"),RowSpacing=3};Grid.SetColumn(script,2);root.Children.Add(script);
         script.Children.Add(new TextBlock{Text="CURRENT SCRIPT",FontWeight=FontWeight.SemiBold,FontSize=12});
-        var copyBar=new StackPanel{Spacing=3};At(script,copyBar,1);At(script,_scriptList,2);var scriptBar=new UniformGrid{Columns=2};At(script,scriptBar,3);
-        var pane=new Grid{Name="StyleEditorPane",RowDefinitions=new("24,*,Auto"),RowSpacing=5};Grid.SetColumn(pane,4);root.Children.Add(pane);
+        At(script,_scriptList,2);var scriptBar=new UniformGrid{Columns=4};At(script,scriptBar,3);
+        var copyBar=new StackPanel{Name="StyleSharedToolbar",Spacing=4,VerticalAlignment=VerticalAlignment.Center};Grid.SetColumn(copyBar,1);root.Children.Add(copyBar);
+        var pane=new Grid{Name="StyleEditorPane",RowDefinitions=new("32,*,Auto"),RowSpacing=5};Grid.SetColumn(pane,4);root.Children.Add(pane);
         var form=new Grid{ColumnDefinitions=new("*,1.25*"),RowDefinitions=new("*"),ColumnSpacing=7,RowSpacing=4};
         var rightEditor=new Grid{RowDefinitions=new("Auto,*"),RowSpacing=4};
         rightEditor.Children.Add(_rightFields);
         form.Children.Add(_fields);Grid.SetColumn(rightEditor,1);form.Children.Add(rightEditor);
         var properties=new ScrollViewer{Name="StyleProperties",Content=form,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
-        pane.Children.Add(_identity);At(pane,properties,1);
+        pane.Children.Add(_tabs);At(pane,properties,1);
         var footer=new Grid{ColumnDefinitions=new("*,Auto")};Grid.SetRow(footer,1);Grid.SetColumnSpan(footer,5);root.Children.Add(footer);footer.Children.Add(_status);
         var editBar=new StackPanel{Orientation=Orientation.Horizontal,Spacing=3,HorizontalAlignment=HorizontalAlignment.Right};Grid.SetColumn(editBar,1);footer.Children.Add(editBar);
         var sampleRow=new Grid{ColumnDefinitions=new("115,*"),ColumnSpacing=4};sampleRow.Children.Add(_previewMode);Grid.SetColumn(_sample,1);sampleRow.Children.Add(_sample);
@@ -83,7 +87,7 @@ public sealed class StylesWindow : Window
             // The two left lists and their splitter weights are independent of
             // this editor-only layout. At normal size, match the SVG: preview
             // occupies the spare space under the right-hand property groups.
-            var wide=pane.Bounds.Width>=680&&pane.Bounds.Height>=540;
+            var wide=pane.Bounds.Width>=760&&pane.Bounds.Height>=500;
             if(wide!=wideLayout)
             {
                 if(wide)
@@ -123,7 +127,22 @@ public sealed class StylesWindow : Window
         });
         Register("styles/to-script","Library → Script",copyBar,()=>{if(!Commit())return;var styles=_script.CopyStyles(SelectedStyles(true),_collection is null?null:_library.Editor(_collection).Document);RefreshLists();SelectNames(_scriptList,styles);});
         Register("styles/to-library","Script → Library",copyBar,()=>{if(!Commit()||_collection is null)return;var styles=_library.Editor(_collection).CopyStyles(SelectedStyles(false),_script.Document);_library.Save();RefreshLists();SelectNames(_libraryList,styles);});
+        copyBar.Children.Add(new Border{Height=1,Margin=new Thickness(2,3),Background=Brushes.Gray});
+        foreach(var order in Enum.GetValues<StyleOrder>())
+        {
+            var action=order;
+            Register("styles/reorder/"+action.ToString().ToLowerInvariant(),action.ToString(),copyBar,()=>
+            {
+                if(!Commit())return;
+                var target=_activeLibrary?(_collection is null?null:_library.Editor(_collection)):_script;
+                if(target is null)return;
+                target.ReorderStyles(SelectedStyles(_activeLibrary),action);
+                if(_activeLibrary)_library.Save();
+                RefreshLists();
+            });
+        }
         AddOperations(scriptBar,false);AddOperations(libraryBar,true);
+        _tabs.SelectionChanged+=(_,_)=>{if(!_buildingFields&&Commit())BuildFields();};
         _collections.SelectionChanged+=(_,_)=>
         {
             if(_refreshing)return;var next=_collections.SelectedItem as string;
@@ -156,8 +175,17 @@ public sealed class StylesWindow : Window
     {
         _commands.Register(new AppCommand(new(id,label,label,"Styles"),async(_,_)=>await action()));
         var button=new Button{Content=label,Tag=id,HorizontalAlignment=HorizontalAlignment.Stretch,Command=new RegistryCommand(_commands,id,()=>new()),Padding=new Thickness(5,1),MinHeight=24,Margin=new Thickness(1),FontSize=11};
-        var geometry=id.Split('/').Last() switch{"up"=>IconGeometries.StyleUp,"down"=>IconGeometries.StyleDown,"top"=>IconGeometries.StyleTop,"bottom"=>IconGeometries.StyleBottom,"sort"=>IconGeometries.StyleSort,"undo"=>IconGeometries.Undo,"redo"=>IconGeometries.Redo,_=>null};
-        if(geometry is not null){var icon=new PathIcon{Width=14,Height=14,Data=geometry};icon.Bind(PathIcon.ForegroundProperty,this.GetResourceObservable("IconForegroundBrush"));var content=new StackPanel{Orientation=Orientation.Horizontal,Spacing=4};content.Children.Add(icon);content.Children.Add(new TextBlock{Text=label});button.Content=content;}
+        var operation=id.Split('/').Last();
+        var shared=id.StartsWith("styles/reorder/",StringComparison.Ordinal)||id is "styles/to-script" or "styles/to-library";
+        var listAction=id.StartsWith("script/style/",StringComparison.Ordinal)||id.StartsWith("library/preset/",StringComparison.Ordinal);
+        var geometry=operation switch{"up"=>IconGeometries.StyleUp,"down"=>IconGeometries.StyleDown,"top"=>IconGeometries.StyleTop,"bottom"=>IconGeometries.StyleBottom,"sort"=>IconGeometries.StyleSort,"undo"=>IconGeometries.Undo,"redo"=>IconGeometries.Redo,"new" when listAction=>IconGeometries.New,"duplicate" when listAction=>Geometry.Parse("M3,3 L15,3 L15,6 L6,6 L6,18 L3,18 Z M8,8 L21,8 L21,21 L8,21 Z M10,10 L10,19 L19,19 L19,10 Z"),"delete" when listAction=>IconGeometries.Delete,"to-script"=>Geometry.Parse("M2,10 L16,10 L11,5 L13,3 L22,12 L13,21 L11,19 L16,14 L2,14 Z"),"to-library"=>Geometry.Parse("M22,10 L8,10 L13,5 L11,3 L2,12 L11,21 L13,19 L8,14 L22,14 Z"),_=>null};
+        if(geometry is not null)
+        {
+            var icon=new PathIcon{Width=shared||listAction?19:14,Height=shared||listAction?19:14,Data=geometry};
+            icon.Bind(PathIcon.ForegroundProperty,this.GetResourceObservable("IconForegroundBrush"));
+            if(shared||listAction){button.Content=icon;button.Padding=new Thickness(2);button.MinHeight=29;Avalonia.Automation.AutomationProperties.SetName(button,label);}
+            else{var content=new StackPanel{Orientation=Orientation.Horizontal,Spacing=4};content.Children.Add(icon);content.Children.Add(new TextBlock{Text=label});button.Content=content;}
+        }
         ToolTip.SetTip(button,id=="styles/to-script"?"Copy the selected library preset into the current script; duplicate names get a suffix.":id=="styles/to-library"?"Copy the selected script style into this library collection; duplicate names get a suffix.":label);bar.Children.Add(button);
     }
     private void Invoke(string id)
@@ -171,9 +199,15 @@ public sealed class StylesWindow : Window
     private void Apply()
     {
         if(_applying||_draft is null||_target is null)return;
-        if(!_draft.IsChanged){SaveLibrary();return;}
+        if(!_draft.IsChanged&&_defaultChanges.Count==0){SaveLibrary();return;}
         _applying=true;_applyOk=false;
-        try{_session.Commit();SaveLibrary();_applyOk=true;_identity.Text=(ReferenceEquals(_target,_script)?"Script style · ":"Library preset · ")+_selected!.Name;_status.Text="Style applied. Rename updates script references.";}
+        try
+        {
+            foreach(var (tag,value) in _defaultChanges)if(value is not null)StyleDefaultProperties.Validate(tag,value);
+            if(_draft.IsChanged)_session.Commit();
+            if(_defaultChanges.Count>0){_target.EditStyleDefaults(_selected!,_defaultChanges);_defaultChanges.Clear();}
+            SaveLibrary();_applyOk=true;_status.Text="Style applied. Rename updates script references.";
+        }
         finally{_applying=false;}
     }
     private void SaveLibrary(){if(_target is not null&&!ReferenceEquals(_target,_script))_library.Save();}
@@ -198,19 +232,13 @@ public sealed class StylesWindow : Window
         SubtitleEditor? Target()=>library?_collection is null?null:_library.Editor(_collection):_script;
         Register(prefix+"new","New",bar,()=>{if(!Commit()||Target() is not {} editor)return;var added=editor.AddStyle();if(library)_library.Save();RefreshLists();SelectNames(library?_libraryList:_scriptList,[added]);});
         Register(prefix+"duplicate","Duplicate",bar,()=>{if(!Commit()||Target() is not {} editor)return;var added=editor.CopyStyles(SelectedStyles(library));if(library)_library.Save();RefreshLists();SelectNames(library?_libraryList:_scriptList,added);});
-        foreach(var order in Enum.GetValues<StyleOrder>())
-        {
-            var action=order;Register(prefix+action.ToString().ToLowerInvariant(),action.ToString(),bar,()=>{if(!Commit()||Target() is not {} editor)return;editor.ReorderStyles(SelectedStyles(library),action);if(library)_library.Save();RefreshLists();});
-        }
-        RegisterAsync(prefix+"copy","Copy",bar,async()=>{if(!Commit()||Target() is not {} editor||Clipboard is null)return;var data=new DataTransfer();data.Add(DataTransferItem.CreateText(editor.CopyStyleText(SelectedStyles(library))));await Clipboard.SetDataAsync(data);await Clipboard.FlushAsync();});
-        RegisterAsync(prefix+"paste","Paste",bar,async()=>{if(!Commit()||Target() is not {} editor||Clipboard is null)return;using var data=await Clipboard.TryGetDataAsync();var text=data is null?null:await data.TryGetTextAsync();if(string.IsNullOrWhiteSpace(text))return;var added=editor.PasteStyles(text);if(library)_library.Save();RefreshLists();SelectNames(library?_libraryList:_scriptList,added);});
         Register(prefix+"delete","Delete",bar,()=>
         {
             if(!Commit()||Target() is not {} editor)return;var selected=SelectedStyles(library);if(selected.Length==0)return;
             editor.DeleteStyles(selected);if(library){_library.Save();_librarySelected=null;}else _scriptSelected=null;
             _session.Select(null,null);RefreshLists();(library?_libraryList:_scriptList).SelectedIndex=0;Select(library);
         });
-        RegisterAsync(prefix+"import","Import ASS…",bar,async()=>
+        RegisterAsync(prefix+"import","Import",bar,async()=>
         {
             if(!Commit()||Target() is not {} target)return;
             var files=await StorageProvider.OpenFilePickerAsync(new(){Title="Import styles from ASS",AllowMultiple=false,FileTypeFilter=[new FilePickerFileType("ASS subtitles"){Patterns=["*.ass","*.ssa"]}]});
@@ -247,9 +275,9 @@ public sealed class StylesWindow : Window
         var target=library?_collection is null?null:_library.Editor(_collection):_script;
         var list=library?_libraryList:_scriptList;
         var next=target?.Document.Styles.FirstOrDefault(s=>s.Name==list.SelectedItem as string);
-        if(next==_selected&&target==_target)return;
+        if(next==_selected&&target==_target){_activeLibrary=library;return;}
         if(!Commit()){_refreshing=true;list.SelectedItem=(library?_librarySelected:_scriptSelected)?.Name;_refreshing=false;return;}
-        if(library)_librarySelected=next;else _scriptSelected=next;
+        _activeLibrary=library;if(library)_librarySelected=next;else _scriptSelected=next;
         _session.Select(target,next);BuildFields();RefreshLists();
     }
     private void Reload(){_session.Reload();RefreshLists();BuildFields();}
@@ -281,9 +309,9 @@ public sealed class StylesWindow : Window
         try
         {
             _fields.Children.Clear();_rightFields.Children.Clear();
-            if(_draft is null){_identity.Text="Select a script style or library preset";Preview.Clear();return;}
-            _identity.Text=(ReferenceEquals(_target,_script)?"Script style · ":"Library preset · ")+_selected!.Name;
+            if(_draft is null){Preview.Clear();return;}
             _fieldTarget=Section(_fields,"Style name");Text("Name","");
+            if(_tabs.SelectedIndex>0){BuildExtensionFields();RequestPreview();return;}
             var font=Section(_fields,"Font");_fieldTarget=font;
             var fontRow=new Grid{ColumnDefinitions=new("*,78"),ColumnSpacing=4};font.Children.Add(fontRow);
             if(_draft.Has("Fontname"))
@@ -306,6 +334,20 @@ public sealed class StylesWindow : Window
             {
                 if(!_draft.Has(pair.Item1))continue;var field=pair.Item1;
                 var input=new AssColorField{Name="Style"+field,Value=_draft.Get(field),Compact=true,RecentColorsPath=_recentColorsPath,ReportFailure=e=>_commands.ReportFailure("styles/color",e)};
+                var channel=Array.IndexOf(new[]{"PrimaryColour","SecondaryColour","OutlineColour","BackColour"},field)+1;
+                var tag=channel+"grd";var alphaTag=channel+"gra";
+                input.PaintPreview=StylePaintWindow.BrushFor(ReadDefault(tag),ReadDefault(alphaTag));
+                input.EditPaint=async owner=>
+                {
+                    if(!Commit()||_selected is not {} style)return;
+                    var initial=AssColor.TryParse(input.Value,out var parsed)?parsed:new AssColor(255,255,255,0);
+                    var result=await new StylePaintWindow(initial,ReadDefault(tag),ReadDefault(alphaTag),_recentColorsPath).ShowDialog<StylePaintResult?>(owner);
+                    if(result is null||!ReferenceEquals(style,_selected))return;
+                    if(result.Solid is {} solid){input.Value=solid.StyleValue;Changed(field,input.Value);}
+                    SetDefault(tag,result.Gradient);SetDefault(alphaTag,result.AlphaGradient);
+                    input.PaintPreview=StylePaintWindow.BrushFor(result.Gradient,result.AlphaGradient);
+                    Invoke("styles/apply");
+                };
                 input.ValueChanged+=(_,_)=>Changed(field,input.Value);input.ValueCommitted+=(_,_)=>Invoke("styles/apply");FinishOnBlur(input);
                 var column=new StackPanel{Spacing=2,Margin=new Thickness(2,0)};
                 column.Children.Add(new TextBlock{Text=pair.Item2,FontSize=10,HorizontalAlignment=HorizontalAlignment.Center});column.Children.Add(input);colors.Children.Add(column);
@@ -324,12 +366,15 @@ public sealed class StylesWindow : Window
                 var alignment=new AssAlignmentPicker{Name="StyleAlignment",Value=(int)Math.Clamp(_draft.Number("Alignment",2),1,9)};
                 alignment.ValueChanged+=(_,_)=>{Changed("Alignment",alignment.Value.ToString(CultureInfo.InvariantCulture));Invoke("styles/apply");};alignmentSection.Children.Add(alignment);
             }
-            var extensionButtons=new UniformGrid{Columns=3};_fields.Children.Add(extensionButtons);
-            foreach(var page in StyleDefaultProperties.Pages)
+            margins.Children.Add(new TextBlock{Text="Text alignment",FontSize=11});
+            var textAlignment=new UniformGrid{Name="StyleTextAlignment",Columns=3};margins.Children.Add(textAlignment);
+            var ta=ReadDefault("ta");
+            var choices=new List<ToggleButton>();
+            foreach(var (label,value) in new[]{("Left","4"),("Mid","5"),("Right","6")})
             {
-                var button=new Button{Content=page+"…",Name="StyleDefaults"+page.Replace(" ","").Replace("-",""),Margin=new Thickness(1),Padding=new Thickness(2,1),FontSize=10,MinHeight=24,HorizontalAlignment=HorizontalAlignment.Stretch};
-                ToolTip.SetTip(button,page+" defaults");
-                button.Click+=async(_,_)=>await EditDefaultsAsync(page);extensionButtons.Children.Add(button);
+                var button=new ToggleButton{Content=label,IsChecked=ta==value,Padding=new Thickness(1),FontSize=11,HorizontalAlignment=HorizontalAlignment.Stretch,HorizontalContentAlignment=HorizontalAlignment.Center,MinWidth=0};
+                choices.Add(button);textAlignment.Children.Add(button);ToolTip.SetTip(button,"\\"+"ta"+value+" · click again to inherit");
+                button.Click+=(_,_)=>{foreach(var other in choices)if(other!=button)other.IsChecked=false;SetDefault("ta",button.IsChecked==true?value:null);Invoke("styles/apply");};
             }
             var wrapValue=_target is {} target?StyleDefaultProperties.Read(target.Document,_selected!.Name,"q"):null;
             var wrap=new ComboBox{Name="StyleWrapMode",ItemsSource=StyleDefaultProperties.WrapChoices,SelectedIndex=int.TryParse(wrapValue,out var mode)&&mode is >=0 and <=3?mode+1:0,HorizontalAlignment=HorizontalAlignment.Stretch};
@@ -362,16 +407,50 @@ public sealed class StylesWindow : Window
         }
         finally{_buildingFields=false;}
     }
-    private async Task EditDefaultsAsync(string page)
+    private string? ReadDefault(string tag)=>_defaultChanges.TryGetValue(tag,out var pending)?pending:_target is {} target&&_selected is {} style?StyleDefaultProperties.Read(target.Document,style.Name,tag):null;
+    private void SetDefault(string tag,string? value)
     {
-        if(!Commit()||_target is not {} editor||_selected is not {} style)return;
-        try
-        {
-            var result=await new StyleDefaultsWindow(editor,style,page).ShowDialog<Dictionary<string,string?>?>(this);
-            if(result is null)return;
-            editor.EditStyleDefaults(style,result);SaveLibrary();RequestPreview();
-        }
+        if(_buildingFields)return;
+        _defaultChanges[tag]=value;
+        try{if(value is not null)StyleDefaultProperties.Validate(tag,value);RequestPreview();}
         catch(Exception e){_status.Text=e.Message;}
+    }
+    private void BuildExtensionFields()
+    {
+        var page=_tabs.SelectedIndex switch{1=>"Furigana",2=>"Vertical",3=>"Multi-border",_=>"Extended boxes"};
+        var fields=Section(_fields,page);
+        if(page=="Multi-border")
+        {
+            var layers=new ComboBox{ItemsSource=Enumerable.Range(1,10).Select(n=>"Border layer "+n).ToArray(),SelectedIndex=_borderLayer-1,HorizontalAlignment=HorizontalAlignment.Stretch};
+            fields.Children.Add(layers);
+            layers.SelectionChanged+=(_,_)=>{if(_buildingFields||!Commit())return;_borderLayer=Math.Max(1,layers.SelectedIndex+1);BuildFields();};
+        }
+        var definitions=StyleDefaultProperties.Fields(page,_borderLayer);
+        if(page=="Multi-border")definitions=definitions.Concat(StyleDefaultProperties.Fields("Gradient defaults",_borderLayer).Where(p=>p.Tag==$"{_borderLayer}bgrd"||p.Tag==$"{_borderLayer}bgra")).ToArray();
+        if(page=="Extended boxes")definitions=definitions.Concat(StyleDefaultProperties.Fields("Gradient defaults").Where(p=>p.Tag=="pgrd")).ToArray();
+        foreach(var field in definitions)
+        {
+            var value=ReadDefault(field.Tag);
+            var row=new Grid{ColumnDefinitions=new("*,Auto"),ColumnSpacing=4};
+            var cell=new StackPanel{Spacing=2};row.Children.Add(cell);
+            cell.Children.Add(new TextBlock{Text=field.Label,FontSize=11,TextWrapping=TextWrapping.Wrap});
+            Control input;Action reset;
+            if(field.Choices is {} choices&&(value is null||int.TryParse(value,out var index)&&index>=0&&index<choices.Length))
+            {
+                var choice=new ComboBox{ItemsSource=choices.Prepend("Inherit").ToArray(),SelectedIndex=value is null?0:int.Parse(value)+1,HorizontalAlignment=HorizontalAlignment.Stretch,MinHeight=24};
+                choice.SelectionChanged+=(_,_)=>SetDefault(field.Tag,choice.SelectedIndex<=0?null:(choice.SelectedIndex-1).ToString(CultureInfo.InvariantCulture));
+                input=choice;reset=()=>choice.SelectedIndex=0;
+            }
+            else
+            {
+                var text=new TextBox{Text=value??"",PlaceholderText=string.IsNullOrEmpty(field.Hint)?"Inherit":field.Hint,MinHeight=24};
+                text.PropertyChanged+=(_,e)=>{if(e.Property==TextBox.TextProperty)SetDefault(field.Tag,string.IsNullOrWhiteSpace(text.Text)?null:text.Text.Trim());};
+                input=text;reset=()=>text.Text="";
+            }
+            ToolTip.SetTip(input,"\\"+field.Tag+" · "+field.Hint);cell.Children.Add(input);
+            var clear=new Button{Content="Reset",VerticalAlignment=VerticalAlignment.Bottom,Padding=new Thickness(4,2)};
+            clear.Click+=(_,_)=>{reset();SetDefault(field.Tag,null);};Grid.SetColumn(clear,1);row.Children.Add(clear);fields.Children.Add(row);
+        }
     }
     private static Grid Row(string label,Control input,int labelWidth=90)
     {
@@ -391,7 +470,7 @@ public sealed class StylesWindow : Window
     }
     private void Number(string field,string label,decimal minimum,decimal maximum,decimal increment,Panel? parent=null)
     {
-        if(_draft?.Has(field)!=true)return;var value=_draft.Number(field);var input=new NumericUpDown{Name="Style"+field,Minimum=Math.Min(minimum,value),Maximum=Math.Max(maximum,value),Value=value,Increment=increment,Padding=new Thickness(4,1),MinHeight=24,FormatString=increment<1?"0.##":"0"};
+        if(_draft?.Has(field)!=true)return;var value=_draft.Number(field);var input=new NumericUpDown{Name="Style"+field,MinWidth=0,Minimum=Math.Min(minimum,value),Maximum=Math.Max(maximum,value),Value=value,Increment=increment,Padding=new Thickness(4,1),MinHeight=24,FormatString=increment<1?"0.##":"0"};
         input.ValueChanged+=(_,_)=>{if(input.Value is {} number)Changed(field,number.ToString(CultureInfo.InvariantCulture));};FinishOnBlur(input);
         input.HorizontalAlignment=HorizontalAlignment.Stretch;
         var row=Row(label,input,string.IsNullOrEmpty(label)?0:parent is null?60:58);row.Margin=string.IsNullOrEmpty(label)?new Thickness(1,0,1,1):new Thickness(0,0,3,2);
@@ -407,7 +486,7 @@ public sealed class StylesWindow : Window
     }
     private void Changed(string field,string value)
     {
-        if(_draft is null||_applying||_buildingFields)return;_draft.Set(field,value);_identity.Text=(ReferenceEquals(_target,_script)?"Script style - ":"Library preset - ")+_selected!.Name+(_draft.IsChanged?" (unapplied)":"");RequestPreview();
+        if(_draft is null||_applying||_buildingFields)return;_draft.Set(field,value);RequestPreview();
     }
     private void RequestPreview()
     {
@@ -427,6 +506,7 @@ public sealed class StylesWindow : Window
             foreach(var other in _script.Document.Styles.Where(s=>s.Name!=_selected!.Name))editor.AddStyle(other);
             var copied=editor.AddStyle(style);
             if(_target is {} target)editor.CopyPreviewStyleDefaults(target.Document,_selected!.Name,copied.Name);
+            if(_defaultChanges.Count>0)editor.EditStyleDefaults(copied,_defaultChanges);
             var line=editor.Insert(null,false);editor.SetField(line,"Style",copied.Name,"Preview");
             var wrap=StyleDefaultProperties.Read(doc,copied.Name,"q");
             editor.SetField(line,"Text",useLine?_currentLine?.Text??_sample.Text??"":(wrap is null?@"{\q2}":"")+(_sample.Text??""),"Preview");

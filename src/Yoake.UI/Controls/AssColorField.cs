@@ -27,6 +27,9 @@ public sealed class AssColorField : UserControl
     }
     public string Value {get=>GetValue(ValueProperty);set=>SetValue(ValueProperty,value);}
     public string? RecentColorsPath {get;set;}
+    public Func<Window,Task>? EditPaint {get;set;}
+    private IBrush? _paintPreview;
+    public IBrush? PaintPreview {get=>_paintPreview;set{_paintPreview=value;Refresh();}}
     public Action<Exception>? ReportFailure {get;set;}
     public event EventHandler? ValueChanged;
     public event EventHandler? ValueCommitted;
@@ -44,6 +47,7 @@ public sealed class AssColorField : UserControl
             if(TopLevel.GetTopLevel(this) is not Window owner)return;
             try
             {
+                if(EditPaint is not null){await EditPaint(owner);return;}
                 var initial=AssColor.TryParse(Value,out var parsed)?parsed:new AssColor(255,255,255,0);
                 var result=await new AssColorDialog(initial,RecentColorsPath).ShowDialog<AssColor?>(owner);
                 if(result is {} color){SetCurrentValue(ValueProperty,color.StyleValue);ValueChanged?.Invoke(this,EventArgs.Empty);ValueCommitted?.Invoke(this,EventArgs.Empty);}
@@ -58,6 +62,7 @@ public sealed class AssColorField : UserControl
         _sync=true;_exact.Text=Value;_sync=false;
         if(AssColor.TryParse(Value,out var color)){_swatch.Background=new SolidColorBrush(Color.FromArgb(color.Opacity,color.Red,color.Green,color.Blue));ToolTip.SetTip(_exact,"ASS &HAABBGGRR; alpha 00 is opaque, FF is transparent");}
         else {_swatch.Background=Brushes.Transparent;ToolTip.SetTip(_exact,"Keep the exact source value, or choose a valid ASS color.");}
+        if(_paintPreview is not null)_swatch.Background=_paintPreview;
     }
 }
 

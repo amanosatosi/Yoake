@@ -279,12 +279,12 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
         var scroll=Named<ScrollViewer>(styles,"StyleProperties");
         Require(scroll.Extent.Height<=scroll.Viewport.Height+1,$"All standard style fields must fit without scrolling at ordinary desktop size (extent {scroll.Extent}, viewport {scroll.Viewport}).");
         var names=new[]{"StyleName","StyleFont","StyleFontsize","StylePrimaryColour","StyleSecondaryColour","StyleOutlineColour","StyleBackColour","StyleScaleX","StyleScaleY","StyleSpacing","StyleAngle","StyleMarginL","StyleMarginR","StyleMarginV","StyleEncoding","StyleAlignment","StyleOutline","StyleShadow","StyleWrapMode"};
-        var fields=styles.GetVisualDescendants().OfType<Control>().Where(c=>names.Contains(c.Name)||c is Button&&c.Name?.StartsWith("StyleDefaults",StringComparison.Ordinal)==true).ToArray();
-        Require(names.All(name=>fields.Any(c=>c.Name==name))&&fields.Count(c=>c.Name?.StartsWith("StyleDefaults",StringComparison.Ordinal)==true)==6,"All standard controls and six Mangetsu default buttons must be realized.");
+        var fields=styles.GetVisualDescendants().OfType<Control>().Where(c=>names.Contains(c.Name)||c.Name=="StyleTextAlignment").ToArray();
+        Require(names.All(name=>fields.Any(c=>c.Name==name))&&fields.Any(c=>c.Name=="StyleTextAlignment"),"All standard controls and inline text alignment must be realized.");
         foreach(var field in fields)
         {
             var position=field.TranslatePoint(default,scroll)!.Value;
-            Require(position.X>=-1&&position.Y>=-1&&position.X+field.Bounds.Width<=scroll.Viewport.Width+1&&position.Y+field.Bounds.Height<=scroll.Viewport.Height+1,field.Name+" must remain fully visible with the preview.");
+            Require(position.X>=-1&&position.Y>=-1&&position.X+field.Bounds.Width<=scroll.Viewport.Width+1&&position.Y+field.Bounds.Height<=scroll.Viewport.Height+1, $"{field.Name} must remain fully visible with the preview: position {position}, bounds {field.Bounds}, viewport {scroll.Viewport}.");
         }
         var left=Named<TextBox>(styles,"StyleName").TranslatePoint(default,scroll)!.Value;
         var transform=Named<NumericUpDown>(styles,"StyleEncoding");
@@ -494,7 +494,8 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
             CheckNumber(input,input.Name is "StyleFontsize" or "StyleMarginL" or "StyleMarginR" or "StyleMarginV");
         Require(styles.GetVisualDescendants().OfType<FontPicker>().Any(p=>p.Bounds.Width>=120),"Font picker must retain a usable field.");
         Require(styles.GetVisualDescendants().OfType<AssColorField>().Count(p=>p.Compact&&p.Bounds.Width>=38)==4,"Four usable compact color swatches must fit; exact values remain available in their color dialogs.");
-        Require(StyleDefaultProperties.Pages.All(page=>styles.GetVisualDescendants().OfType<Button>().Any(b=>Equals(b.Content,page+"…"))),"All six style defaults pages must be directly accessible.");
+        Require(Named<Avalonia.Controls.Primitives.TabStrip>(styles,"StyleTabs").ItemsSource!.Cast<string>().SequenceEqual(new[]{"Main","Furigana","Vertical","Borders","Box"}),"Five inline style pages must be directly accessible.");
+        Require(Named<StackPanel>(styles,"StyleSharedToolbar").Children.OfType<Button>().Count()==7,"One shared toolbar must contain both transfers and all five ordering commands.");
         Require(!styles.ShowInTaskbar,"The modal Styles Manager must not create a second taskbar entry.");
         Require(styles.GetVisualDescendants().OfType<AssAlignmentPicker>().Any(p=>p.Bounds.Width>=110&&p.Bounds.Height>=80),"Alignment grid must be realized.");
         Require(styles.Preview.Bounds.Width>=400&&styles.Preview.Bounds.Height>=150,"Real Mangetsu preview must have useful bounds.");
