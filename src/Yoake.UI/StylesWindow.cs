@@ -27,7 +27,7 @@ public sealed class StylesWindow : Window
     private readonly CommandRegistry _commands=new();
     private readonly ListBox _scriptList=new(){Name="ScriptStyles",SelectionMode=SelectionMode.Multiple},_libraryList=new(){Name="LibraryStyles",SelectionMode=SelectionMode.Multiple};
     private readonly ComboBox _collections=new(){Name="StyleCollections",HorizontalAlignment=HorizontalAlignment.Stretch,Padding=new Thickness(4,1),MinHeight=24};
-    private readonly TextBox _collectionName=new(){Name="CollectionName",PlaceholderText="Collection name",Padding=new Thickness(4,1),MinHeight=24};
+
     private readonly StackPanel _fields=new(){Spacing=4},_rightFields=new(){Spacing=4};
     private bool _buildingFields;
     private Panel? _fieldTarget;
@@ -35,6 +35,7 @@ public sealed class StylesWindow : Window
     private readonly TabStrip _tabs=new(){Name="StyleTabs",ItemsSource=new[]{"Main","Furigana","Vertical","Borders","Box"},SelectedIndex=0,FontSize=12};
     private readonly Dictionary<string,string?> _defaultChanges=new(StringComparer.Ordinal);
     private bool _activeLibrary;
+    private IDisposable? _libraryBorderBinding,_scriptBorderBinding;
     private int _borderLayer=1;
     private readonly TextBox _sample=new(){Name="PreviewSample",Text="Yoake\\N0123 日本語 မြန်မာ",Padding=new Thickness(4,2),MinHeight=26};
     private readonly ComboBox _previewMode=new(){SelectedIndex=0,ItemsSource=new[]{"Sample text","Current subtitle line"},Padding=new Thickness(4,1),MinHeight=24};
@@ -53,13 +54,14 @@ public sealed class StylesWindow : Window
         var libraryFile=libraryPath??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Yoake","style-library.json");
         _library=new(libraryFile);_recentColorsPath=Path.Combine(Path.GetDirectoryName(libraryFile)!,"recent-colors.txt");
         if(_library.Collections.Count==0)_library.Create("Personal");
-        Title="";ShowInTaskbar=false;Width=1320;Height=740;MinWidth=940;MinHeight=570;WindowStartupLocation=WindowStartupLocation.CenterOwner;
+        Title="Style Manager";FontWeight=FontWeight.Normal;FontSize=12;ShowInTaskbar=false;Width=1320;Height=740;MinWidth=940;MinHeight=570;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         this.Bind(BackgroundProperty,this.GetResourceObservable("AppBackgroundBrush"));
+        ConfigureAppearance();
         // The dividers redistribute only their two adjacent panes. Explicit
         // widths avoid GridSplitter's star/minimum redistribution involving
         // the third pane and preserve the fixed toolbar track.
         CanResize=true;
-        var root=new Grid{Name="StyleManagerLayout",ColumnDefinitions=new("128,40,128,10,570"),RowDefinitions=new("22,28,Auto,*,Auto,Auto"),Margin=new Thickness(8),ColumnSpacing=5,RowSpacing=3,ClipToBounds=true};Content=root;
+        var root=new Grid{Name="StyleManagerLayout",ColumnDefinitions=new("128,40,128,10,570"),RowDefinitions=new("Auto,0,20,*,Auto,Auto"),Margin=new Thickness(8),ColumnSpacing=5,RowSpacing=3,ClipToBounds=true};Content=root;
         // Leave actual resize travel even at the minimum supported window.
         // Previously 144+144+570+66+16=940: every pane was hard locked.
         double[] minimum=[128,128,570];
@@ -141,23 +143,32 @@ public sealed class StylesWindow : Window
                 if(e.Key is not (Key.Left or Key.Right))return;
                 Adjust(index,(double[])widths.Clone(),e.Key==Key.Left?-12:12);e.Handled=true;
             };
-            Grid.SetColumn(splitter,index==0?1:3);Grid.SetRowSpan(splitter,5);root.Children.Add(splitter);
+            Grid.SetColumn(splitter,index==0?1:3);Grid.SetRow(splitter,index==0?2:0);Grid.SetRowSpan(splitter,index==0?3:5);root.Children.Add(splitter);
         }
         Closed+=(_,_)=>{try{if(layoutChanged)saveLayout?.Invoke(weights);}catch(Exception e){_commands.ReportFailure("styles/layout",e);}};
         void Place(Control control,int column,int row){Grid.SetColumn(control,column);At(root,control,row);}
-        Place(new TextBlock{Text="STYLE LIBRARY",FontWeight=FontWeight.SemiBold,FontSize=12},0,0);
-        Place(new TextBlock{Text="CURRENT SCRIPT",FontWeight=FontWeight.SemiBold,FontSize=12},2,0);
-        Place(_collections,0,1);
-        var collectionControls=new StackPanel{Spacing=3};collectionControls.Children.Add(_collectionName);
-        var collectionEdit=new Expander{Header="Manage collections",Content=collectionControls,FontSize=11,Padding=new Thickness(0),HorizontalAlignment=HorizontalAlignment.Stretch};Place(collectionEdit,0,2);
-        var catalogBar=new UniformGrid{Columns=3};collectionControls.Children.Add(catalogBar);
+        var catalog=new Grid{Name="StyleCatalog",ColumnDefinitions=new("*,Auto"),ColumnSpacing=6};
+        catalog.Children.Add(_collections);
+        var catalogBar=new StackPanel{Name="StyleCatalogActions",Orientation=Orientation.Horizontal,Spacing=4};Grid.SetColumn(catalogBar,1);catalog.Children.Add(catalogBar);
+        var catalogGroup=Group("Catalog of available storages",catalog);Grid.SetColumnSpan(catalogGroup,3);Place(catalogGroup,0,0);
+        var libraryHeader=new TextBlock{Text="STYLE LIBRARY",FontWeight=FontWeight.Normal,FontSize=11,VerticalAlignment=VerticalAlignment.Center};
+        var scriptHeader=new TextBlock{Text="CURRENT SCRIPT",FontWeight=FontWeight.Normal,FontSize=11,VerticalAlignment=VerticalAlignment.Center};
+        libraryHeader.Bind(TextBlock.ForegroundProperty,this.GetResourceObservable("InactiveTabTextBrush"));
+        scriptHeader.Bind(TextBlock.ForegroundProperty,this.GetResourceObservable("InactiveTabTextBrush"));
+        Place(libraryHeader,0,2);Place(scriptHeader,2,2);
+        foreach(var list in new[]{_libraryList,_scriptList})
+        {
+            list.Padding=new Thickness(3);list.BorderThickness=new Thickness(1);list.CornerRadius=new CornerRadius(3);
+            list.Bind(ListBox.BackgroundProperty,this.GetResourceObservable("SubtitleEditorBackgroundBrush"));
+        }
+        UpdateActiveListAppearance();
         var libraryBar=new StackPanel{Orientation=Orientation.Horizontal,Spacing=2};Place(libraryBar,0,4);Place(_libraryList,0,3);
         var scriptBar=new StackPanel{Orientation=Orientation.Horizontal,Spacing=2};Place(scriptBar,2,4);Place(_scriptList,2,3);
         var copyBar=new StackPanel{Name="StyleSharedToolbar",Spacing=4,Width=30,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center};Place(copyBar,1,3);
         var pane=new Grid{Name="StyleEditorPane",RowDefinitions=new("30,*"),RowSpacing=5};Grid.SetColumn(pane,4);Grid.SetRowSpan(pane,5);root.Children.Add(pane);
         _tabs.Styles.Add(new Style(selector=>selector.OfType<TabStripItem>())
         {
-            Setters={new Setter(TabStripItem.FontSizeProperty,12d),new Setter(TabStripItem.PaddingProperty,new Thickness(8,3)),new Setter(TabStripItem.MinWidthProperty,0d),new Setter(TabStripItem.MinHeightProperty,0d)}
+            Setters={new Setter(TabStripItem.FontSizeProperty,12d),new Setter(TabStripItem.FontWeightProperty,FontWeight.Normal),new Setter(TabStripItem.PaddingProperty,new Thickness(8,3)),new Setter(TabStripItem.MinWidthProperty,0d),new Setter(TabStripItem.MinHeightProperty,0d)}
         });
         var form=new Grid{Name="StyleEditorForm",ColumnDefinitions=new("1.2*,*"),RowDefinitions=new("*"),ColumnSpacing=7};
         var properties=new ScrollViewer{Name="StyleProperties",Content=_fields,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
@@ -179,8 +190,19 @@ public sealed class StylesWindow : Window
         Register("styles/undo","Undo",editBar,()=>{if(!Commit())return;_target?.Undo.Undo();SaveLibrary();Reload();});
         Register("styles/redo","Redo",editBar,()=>{if(!Commit())return;_target?.Undo.Redo();SaveLibrary();Reload();});
         Register("styles/close","Close",editBar,()=>{if(Commit())Close();});
-        Register("library/create","New",catalogBar,()=>{if(!Commit())return;_collection=_library.Create(_collectionName.Text??"");ResetLibrarySelection();RefreshCollections();});
-        Register("library/rename","Rename",catalogBar,()=>{if(_collection is null||!Commit())return;_library.Rename(_collection,_collectionName.Text??"");RefreshCollections();});
+        RegisterAsync("library/create","New",catalogBar,async()=>
+        {
+            if(!Commit())return;
+            var name=await AskCollectionName(null);if(name is null)return;
+            _collection=_library.Create(name);ResetLibrarySelection();RefreshCollections();
+        });
+        _commands.Register(new AppCommand(new("library/rename","Rename collection","Rename collection","Styles"),async(_,_) =>
+        {
+            if(_collection is not {} collection||!Commit())return;
+            var name=await AskCollectionName(collection);if(name is null)return;
+            _library.Rename(collection,name);RefreshCollections();
+        }));
+        _collections.ContextMenu=new ContextMenu{ItemsSource=new[]{new MenuItem{Header="Rename collection…",Command=new RegistryCommand(_commands,"library/rename",()=>new())}}};
         RegisterAsync("library/delete","Delete",catalogBar,async()=>
         {
             if(_collection is null||!Commit()||!await ConfirmDeleteCollection())return;
@@ -213,7 +235,7 @@ public sealed class StylesWindow : Window
         _scriptList.SelectionChanged+=(_,_)=>Select(false);_libraryList.SelectionChanged+=(_,_)=>Select(true);
         SelectOnFocus(_scriptList,false);SelectOnFocus(_libraryList,true);
         _sample.PropertyChanged+=(_,e)=>{if(e.Property==TextBox.TextProperty)RequestPreview();};_previewMode.SelectionChanged+=(_,_)=>RequestPreview();
-        Closing+=(_,e)=>{if(!Commit())e.Cancel=true;};Closed+=(_,_)=>Preview.Dispose();
+        Closing+=(_,e)=>{if(!Commit())e.Cancel=true;};Closed+=(_,_)=>{_libraryBorderBinding?.Dispose();_scriptBorderBinding?.Dispose();Preview.Dispose();};
         AddHandler(KeyDownEvent,(_,e)=>
         {
             if(e.KeyModifiers==KeyModifiers.Control&&e.Key is Key.Z or Key.Y){Invoke(e.Key==Key.Z?"styles/undo":"styles/redo");e.Handled=true;}
@@ -231,6 +253,51 @@ public sealed class StylesWindow : Window
             if(list.IsKeyboardFocusWithin)Select(library);
         });
     }
+    private void UpdateActiveListAppearance()
+    {
+        _libraryBorderBinding?.Dispose();_scriptBorderBinding?.Dispose();
+        _libraryBorderBinding=_libraryList.Bind(ListBox.BorderBrushProperty,this.GetResourceObservable(_activeLibrary?"VisualToolPrimaryBrush":"DividerBrush"));
+        _scriptBorderBinding=_scriptList.Bind(ListBox.BorderBrushProperty,this.GetResourceObservable(_activeLibrary?"DividerBrush":"VisualToolPrimaryBrush"));
+    }
+
+    private void ConfigureAppearance()
+    {
+        // Scope Fluent state resources to this dialog, not the entire editor.
+        // Keep native controls, focus, keyboard and accessibility semantics.
+        foreach(var dark in new[]{false,true})
+        {
+            var resources=new ResourceDictionary();
+            IBrush B(string light,string night)=>new SolidColorBrush(Color.Parse(dark?night:light));
+            var normal=B("#F6F7F9","#2C3037");var hover=B("#E7EAF0","#383E47");
+            var pressed=B("#DCE1E8","#22262D");var border=B("#C8CDD6","#414650");
+            var text=B("#252A32","#D9DCE3");var muted=B("#535C68","#AEB5C0");
+            var accent=B("#B65B15","#F3A15D");var selected=B("#FFF0DF","#4B3528");
+            var selectedHover=B("#FFE2C3","#593E2C");var selectedText=B("#43270F","#FFCC9E");
+            void Set(IBrush brush,params string[] keys){foreach(var key in keys)resources[key]=brush;}
+            Set(normal,"ButtonBackground","ToggleButtonBackground");
+            Set(hover,"ButtonBackgroundPointerOver","ToggleButtonBackgroundPointerOver","SystemControlHighlightListLowBrush");
+            Set(pressed,"ButtonBackgroundPressed","ToggleButtonBackgroundPressed","SystemControlHighlightListMediumBrush");
+            Set(border,"ButtonBorderBrush","ToggleButtonBorderBrush");
+            Set(accent,"ButtonBorderBrushPointerOver","ToggleButtonBorderBrushPointerOver","TabItemHeaderSelectedPipeFill","ToggleButtonBorderBrushChecked","ToggleButtonBorderBrushCheckedPointerOver","ToggleButtonBorderBrushCheckedPressed");
+            Set(text,"ButtonForeground","ButtonForegroundPointerOver","ToggleButtonForeground","SystemControlHighlightAltBaseHighBrush");
+            Set(selected,"SystemControlHighlightListAccentLowBrush","TabItemHeaderBackgroundSelected","ToggleButtonBackgroundChecked","ToggleButtonBackgroundCheckedPressed","AccentButtonBackground");
+            Set(selectedHover,"SystemControlHighlightListAccentMediumBrush","SystemControlHighlightListAccentHighBrush","TabItemHeaderBackgroundSelectedPointerOver","TabItemHeaderBackgroundSelectedPressed","ToggleButtonBackgroundCheckedPointerOver","AccentButtonBackgroundPointerOver");
+            Set(accent,"TabItemHeaderForegroundSelected","TabItemHeaderForegroundSelectedPointerOver","TabItemHeaderForegroundSelectedPressed","AccentButtonBorderBrush","AccentButtonBorderBrushPointerOver");
+            Set(selectedText,"ToggleButtonForegroundChecked","ToggleButtonForegroundCheckedPointerOver","ToggleButtonForegroundCheckedPressed","AccentButtonForeground","AccentButtonForegroundPointerOver");
+            Set(muted,"TabItemHeaderForegroundUnselected");
+            Set(Brushes.Transparent,"TabItemHeaderBackgroundUnselected");
+            Set(hover,"TabItemHeaderBackgroundUnselectedPointerOver");
+            Set(pressed,"TabItemHeaderBackgroundUnselectedPressed");
+            Resources.ThemeDictionaries[dark?ThemeVariant.Dark:ThemeVariant.Light]=resources;
+        }
+        Styles.Add(new Style(x=>x.OfType<ListBoxItem>()){Setters={
+            new Setter(ListBoxItem.FontWeightProperty,FontWeight.Normal),
+            new Setter(ListBoxItem.FontSizeProperty,12d),new Setter(ListBoxItem.PaddingProperty,new Thickness(6,4)),
+            new Setter(ListBoxItem.MinHeightProperty,26d),new Setter(ListBoxItem.CornerRadiusProperty,new CornerRadius(2))}});
+        Styles.Add(new Style(x=>x.OfType<Button>()){Setters={new Setter(Button.FontWeightProperty,FontWeight.Normal),new Setter(Button.CornerRadiusProperty,new CornerRadius(3))}});
+        Styles.Add(new Style(x=>x.OfType<ToggleButton>()){Setters={new Setter(ToggleButton.FontWeightProperty,FontWeight.Normal),new Setter(ToggleButton.CornerRadiusProperty,new CornerRadius(3))}});
+    }
+
     private void Register(string id,string label,Panel bar,Action action)=>RegisterAsync(id,label,bar,()=>{action();return Task.CompletedTask;});
     private void RegisterAsync(string id,string label,Panel bar,Func<Task> action)
     {
@@ -244,8 +311,22 @@ public sealed class StylesWindow : Window
         {
             var icon=new PathIcon{Width=shared||listAction?19:14,Height=shared||listAction?19:14,Data=geometry};
             icon.Bind(PathIcon.ForegroundProperty,this.GetResourceObservable("IconForegroundBrush"));
-            if(shared||listAction){button.Content=icon;button.Padding=new Thickness(2);button.MinWidth=0;button.MinHeight=29;Avalonia.Automation.AutomationProperties.SetName(button,label);}
+            if(shared||listAction)
+            {
+                var artwork=new StyleActionGlyph(operation){Width=18,Height=18};
+                artwork.Bind(StyleActionGlyph.PrimaryProperty,this.GetResourceObservable("VisualToolPrimaryBrush"));
+                artwork.Bind(StyleActionGlyph.DetailProperty,this.GetResourceObservable("VisualToolDetailBrush"));
+                artwork.Bind(StyleActionGlyph.WarningProperty,this.GetResourceObservable("VisualToolWarningBrush"));
+                button.Content=artwork;button.Padding=new Thickness(2);button.MinWidth=0;button.MinHeight=26;button.Height=26;
+                if(shared){button.Width=28;button.Margin=new Thickness(0);}
+                Avalonia.Automation.AutomationProperties.SetName(button,label);
+            }
             else{var content=new StackPanel{Orientation=Orientation.Horizontal,Spacing=4};content.Children.Add(icon);content.Children.Add(new TextBlock{Text=label});button.Content=content;}
+        }
+        if(id=="styles/apply")button.Classes.Add("accent");
+        if(id is "library/create" or "library/delete")
+        {
+            button.Width=58;button.MinWidth=0;button.Height=26;button.Margin=new Thickness(0);
         }
         if(listAction)
         {
@@ -317,7 +398,7 @@ public sealed class StylesWindow : Window
     }
     private void RefreshCollections()
     {
-        _refreshing=true;_collections.ItemsSource=_library.Collections.Select(c=>c.Name).ToArray();_collections.SelectedItem=_collection?.Name;_collectionName.Text=_collection?.Name??"";_refreshing=false;RefreshLists();
+        _refreshing=true;_collections.ItemsSource=_library.Collections.Select(c=>c.Name).ToArray();_collections.SelectedItem=_collection?.Name;_refreshing=false;RefreshLists();
     }
     private void RefreshLists(string? previousName=null)
     {
@@ -343,9 +424,9 @@ public sealed class StylesWindow : Window
         var target=library?_collection is null?null:_library.Editor(_collection):_script;
         var list=library?_libraryList:_scriptList;
         var next=target?.Document.Styles.FirstOrDefault(s=>s.Name==list.SelectedItem as string);
-        if(next==_selected&&target==_target){_activeLibrary=library;return;}
+        if(next==_selected&&target==_target){_activeLibrary=library;UpdateActiveListAppearance();return;}
         if(!Commit()){_refreshing=true;list.SelectedItem=(library?_librarySelected:_scriptSelected)?.Name;_refreshing=false;return;}
-        _activeLibrary=library;if(library)_librarySelected=next;else _scriptSelected=next;
+        _activeLibrary=library;UpdateActiveListAppearance();if(library)_librarySelected=next;else _scriptSelected=next;
         _session.Select(target,next);BuildFields();RefreshLists();
     }
     private void Reload(){_session.Reload();RefreshLists();BuildFields();}
@@ -362,7 +443,7 @@ public sealed class StylesWindow : Window
         border.Bind(Border.BorderBrushProperty,this.GetResourceObservable("DividerBrush"));
         border.Bind(Border.BackgroundProperty,this.GetResourceObservable("PanelBrush"));
         group.Children.Add(border);
-        var legend=new Border{Child=new TextBlock{Text=title,FontWeight=FontWeight.SemiBold,FontSize=12},Padding=new Thickness(3,0),Margin=new Thickness(8,0,0,0),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,IsHitTestVisible=false};
+        var legend=new Border{Child=new TextBlock{Text=title,FontWeight=FontWeight.Normal,FontSize=12},Padding=new Thickness(3,0),Margin=new Thickness(8,0,0,0),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,IsHitTestVisible=false};
         legend.Bind(Border.BackgroundProperty,this.GetResourceObservable("AppBackgroundBrush"));
         group.Children.Add(legend);
         return group;
@@ -526,7 +607,7 @@ public sealed class StylesWindow : Window
         if(!string.IsNullOrEmpty(label)){row.Children.Add(new TextBlock{Text=label,FontSize=12,VerticalAlignment=VerticalAlignment.Center});Grid.SetColumn(input,1);}
         row.Children.Add(input);return row;
     }
-    private void Heading(string text)=>(_fieldTarget??_fields).Children.Add(new TextBlock{Text=text,FontWeight=FontWeight.SemiBold,FontSize=12,Margin=new Thickness(0,5,0,1)});
+    private void Heading(string text)=>(_fieldTarget??_fields).Children.Add(new TextBlock{Text=text,FontWeight=FontWeight.Normal,FontSize=12,Margin=new Thickness(0,5,0,1)});
     private void Text(string field,string label)
     {
         if(_draft?.Has(field)!=true)return;var input=new TextBox{Name="Style"+field,Text=_draft.Get(field),Padding=new Thickness(4,1),MinHeight=24};input.PropertyChanged+=(_,e)=>{if(e.Property==TextBox.TextProperty)Changed(field,input.Text??"");};FinishOnBlur(input);(_fieldTarget??_fields).Children.Add(Row(label,input,string.IsNullOrEmpty(label)?0:90));
@@ -590,6 +671,28 @@ public sealed class StylesWindow : Window
         }
         catch(Exception exception){_status.Text="Draft: "+exception.Message;Preview.ReportPreparationError(exception);}
     }
+    private async Task<string?> AskCollectionName(StyleCollection? existing)
+    {
+        var dialog=new Window{Title=existing is null?"New collection":"Rename collection",Width=340,SizeToContent=SizeToContent.Height,CanResize=false,ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.CenterOwner,FontWeight=FontWeight.Normal,FontSize=12};
+        var panel=new StackPanel{Margin=new Thickness(12),Spacing=8};
+        var name=new TextBox{Name="CollectionName",Text=existing?.Name??"",PlaceholderText="Collection name"};
+        var error=new TextBlock{FontSize=11,TextWrapping=TextWrapping.Wrap};
+        error.Bind(TextBlock.ForegroundProperty,this.GetResourceObservable("VisualToolWarningBrush"));
+        panel.Children.Add(new TextBlock{Text="Collection name"});panel.Children.Add(name);panel.Children.Add(error);
+        var bar=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Spacing=5};
+        var ok=new Button{Content=existing is null?"Create":"Rename",IsDefault=true};var cancel=new Button{Content="Cancel",IsCancel=true};
+        ok.Click+=(_,_)=>
+        {
+            var value=(name.Text??"").Trim();
+            if(value.Length==0||_library.Collections.Any(c=>c!=existing&&c.Name.Equals(value,StringComparison.OrdinalIgnoreCase)))
+            {error.Text="Enter a unique, non-empty collection name.";return;}
+            dialog.Close(value);
+        };
+        cancel.Click+=(_,_)=>dialog.Close(null);bar.Children.Add(ok);bar.Children.Add(cancel);panel.Children.Add(bar);dialog.Content=panel;
+        dialog.Opened+=(_,_)=>{name.Focus();name.SelectAll();};
+        return await dialog.ShowDialog<string?>(this);
+    }
+
     private async Task<bool> ConfirmDeleteCollection()
     {
         var dialog=new Window{Title="Delete style collection",Width=360,SizeToContent=SizeToContent.Height,CanResize=false,WindowStartupLocation=WindowStartupLocation.CenterOwner};

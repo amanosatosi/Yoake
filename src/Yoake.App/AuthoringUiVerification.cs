@@ -289,7 +289,14 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
             Require(splitter.IsEffectivelyVisible&&splitter.IsHitTestVisible&&splitter.Bounds.Width>0&&splitter.Bounds.Height>0&&ReferenceEquals(styles.InputHitTest(center),splitter),
                 name+" must be a real hit-testable divider between content panes.");
         }
+        var catalog=Named<Grid>(styles,"StyleCatalog");
+        var catalogActions=Named<StackPanel>(styles,"StyleCatalogActions").Children.OfType<Button>().ToArray();
+        Require(catalogActions.Select(b=>b.Tag as string).SequenceEqual(new[]{"library/create","library/delete"}),"Catalog must have direct New and Delete buttons, not a separate management expander.");
         var library=Named<ListBox>(styles,"LibraryStyles");var script=Named<ListBox>(styles,"ScriptStyles");
+        var catalogPosition=catalog.TranslatePoint(default,layout)!.Value;
+        var scriptPosition=script.TranslatePoint(default,layout)!.Value;
+        Require(catalogPosition.X+catalog.Bounds.Width>scriptPosition.X&&catalogPosition.Y+catalog.Bounds.Height<scriptPosition.Y,"Catalog must span both lists above their headers.");
+        Require(styles.GetVisualDescendants().OfType<TextBlock>().Where(b=>b.Text is "STYLE LIBRARY" or "CURRENT SCRIPT" or "Catalog of available storages").All(b=>b.FontWeight==FontWeight.Normal),"Style Manager labels must use regular weight.");
         var left=library.TranslatePoint(default,layout)!.Value;var right=script.TranslatePoint(default,layout)!.Value;
         Require(Math.Abs(left.Y-right.Y)<=1&&Math.Abs(library.Bounds.Height-script.Bounds.Height)<=1,
             "Library and script lists must start and end on the same rows.");
