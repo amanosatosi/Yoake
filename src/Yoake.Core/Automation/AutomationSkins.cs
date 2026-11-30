@@ -60,7 +60,7 @@ public sealed class AutomationSkinLibrary
                         using var stream = File.OpenRead(file);
                         if (stream.Length > 262144) throw new FormatException("Appearance exceeds 256 KiB.");
                         var bytes = new byte[checked((int)stream.Length + 1)];
-                        var length = stream.ReadAtLeast(bytes, bytes.Length, throwIfEndOfStream: false);
+                        var length = stream.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
                         if (length == bytes.Length) throw new FormatException("Appearance changed during reading. Rescan to apply it.");
                         var start = bytes.AsSpan(0, length).StartsWith("\uFEFF"u8) ? 3 : 0;
                         using var json = JsonDocument.Parse(bytes.AsMemory(start, length - start),
