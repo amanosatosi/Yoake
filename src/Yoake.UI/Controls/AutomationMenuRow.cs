@@ -64,11 +64,17 @@ internal sealed class AutomationMenuAppearance
 // and automation peers. The row deals solely with measurement and painting.
 internal sealed class AutomationMenuRow : Panel
 {
+    private sealed class Chrome(AutomationMenuRow row) : Control
+    {
+        public override void Render(DrawingContext context) => row.DrawChrome(context);
+    }
+
     private readonly AutomationMenuAppearance _appearance;
     private readonly MenuItem? _item;
     private readonly bool _submenu;
     private readonly bool _decorations;
     private readonly TextBlock _header;
+    private readonly Chrome _chrome;
     private readonly TextBlock _shortcut = new()
     {
         IsHitTestVisible = false, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center
@@ -93,11 +99,14 @@ internal sealed class AutomationMenuRow : Panel
         _previewState = previewState;
         _window = window;
         ClipToBounds = true;
+        Background = Brushes.Transparent;
+        _chrome = new Chrome(this) { IsHitTestVisible = false };
         _header = item is null ? new TextBlock() : new AccessText();
         _header.Text = title;
         _header.IsHitTestVisible = false;
         _header.TextTrimming = TextTrimming.CharacterEllipsis;
         _header.VerticalAlignment = VerticalAlignment.Center;
+        Children.Add(_chrome);
         Children.Add(_header);
         Children.Add(_shortcut);
         _styles = appearance.ForTheme(false);
@@ -158,7 +167,7 @@ internal sealed class AutomationMenuRow : Panel
             InvalidateMeasure();
         }
         else if (e.Property == MenuItem.ToggleTypeProperty) InvalidateMeasure();
-        else if (e.Property == MenuItem.IsCheckedProperty) InvalidateVisual();
+        else if (e.Property == MenuItem.IsCheckedProperty) _chrome.InvalidateVisual();
         else if (e.Property == InputElement.IsFocusedProperty || e.Property == InputElement.IsPointerOverProperty ||
             e.Property == InputElement.IsEffectivelyEnabledProperty || e.Property == MenuItem.IsSubMenuOpenProperty || e.Property == MenuItem.IsSelectedProperty)
             RefreshState();
@@ -197,7 +206,7 @@ internal sealed class AutomationMenuRow : Panel
         }
         _header.Foreground = _shortcut.Foreground = foreground;
         _header.Opacity = _shortcut.Opacity = _state == AutomationVisualState.Disabled ? .6 : 1;
-        InvalidateVisual();
+        _chrome.InvalidateVisual();
     }
 
     protected override Size MeasureOverride(Size availableSize)
@@ -212,6 +221,7 @@ internal sealed class AutomationMenuRow : Panel
         _right = Math.Max(padding.Right, _art > 0 ? _art + 8 : (_submenu ? 0 : 10));
         _top = padding.Top;
         _bottom = padding.Bottom;
+        _chrome.Measure(availableSize);
         _header.Measure(Size.Infinity);
         _shortcut.Measure(Size.Infinity);
         var left = _left + (_item?.ToggleType == MenuItemToggleType.CheckBox ? 18 : 0);
@@ -248,21 +258,22 @@ internal sealed class AutomationMenuRow : Panel
         var artLeft = _art > 0 ? left + toggle + textWidth + gap + shortcut + 4 : artRight;
         _artRect = new(Math.Min(artLeft, artRight), 2, Math.Max(0, artRight - artLeft), artHeight);
         _extensionRect = new(width - extension, 1, Math.Max(0, extension - 1), Math.Max(0, height - 2));
+        _chrome.Arrange(new Rect(finalSize));
         _header.Arrange(new(left + toggle, _top, textWidth, textHeight));
         _shortcut.Arrange(new(left + toggle + textWidth + gap, _top, shortcut, textHeight));
         if (Bounds.Size != finalSize) _geometry.Clear();
+        _chrome.InvalidateVisual();
         return finalSize;
     }
 
-    public override void Render(DrawingContext context)
+    private void DrawChrome(DrawingContext context)
     {
-        base.Render(context);
-        if (Bounds.Width < 3 || Bounds.Height < 3) return;
-        context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
+        var size = _chrome.Bounds.Size;
+        if (size.Width < 3 || size.Height < 3) return;
         var visual = _styles[(int)_state];
-        var rect = new Rect(Bounds.Size).Deflate(1);
+        var rect = new Rect(size).Deflate(1);
         var corners = visual.Corners ?? AutomationCorners.Uniform(0);
-        var key = (Bounds.Size, _state);
+        var key = (size, _state);
         if (!_geometry.TryGetValue(key, out var geometry))
         {
             var innerCorners = new AutomationCorners(corners.Chamfer, Math.Max(0, corners.TopLeft - .5), Math.Max(0, corners.TopRight - .5),
