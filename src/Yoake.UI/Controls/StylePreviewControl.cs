@@ -20,6 +20,7 @@ public sealed class StylePreviewControl : UserControl, IDisposable
     private readonly TextBlock _status=new(){FontSize=10,TextWrapping=TextWrapping.Wrap,IsVisible=false};
     private byte[] _pixels=[];
     private Func<int,int,string>? _source;
+    private double _time = .5;
     private Window? _owner;
     private BackgroundJobHandle? _job;
     private MangetsuSubtitleRenderer? _renderer;
@@ -53,15 +54,16 @@ public sealed class StylePreviewControl : UserControl, IDisposable
         LastError=exception.Message;_status.Text="Preview: "+exception.Message;_status.IsVisible=true;
     }
     private void OwnerScalingChanged(object? sender,EventArgs e)=>RenderPreview();
-    public void Update(string assSource)=>Update((_,_)=>assSource);
-    public void Update(Func<int,int,string> source)
+    public void Update(string assSource, double time = .5)=>Update((_,_)=>assSource, time);
+    public void Update(Func<int,int,string> source, double time = .5)
     {
-        if(_disposed)return;_source=source;RenderPreview();
+        if(_disposed)return;_source=source;_time=time;RenderPreview();
     }
     private void RenderPreview()
     {
         if(_disposed||_source is not {} source)return;
         var scale=TopLevel.GetTopLevel(this)?.RenderScaling??1;
+        var time = _time;
         var width=(int)Math.Round(_viewport.Bounds.Width*scale);
         var height=(int)Math.Round(_viewport.Bounds.Height*scale);
         if(width<=0||height<=0)return;
@@ -84,7 +86,7 @@ public sealed class StylePreviewControl : UserControl, IDisposable
                         var i=(y*width+x)*4;var light=(x/10+y/10)%2==0;
                         _pixels[i]=(byte)(light?65:49);_pixels[i+1]=(byte)(light?53:39);_pixels[i+2]=(byte)(light?43:31);_pixels[i+3]=255;
                     }
-                    _renderer.Composite(new(width,height,width*4,_pixels),0.5);
+                    _renderer.Composite(new(width,height,width*4,_pixels),time);
                     token.ThrowIfCancellationRequested();
                     await Dispatcher.UIThread.InvokeAsync(()=>
                     {

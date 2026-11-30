@@ -114,7 +114,9 @@ public static class AssFormatting
         position=Math.Clamp(position,0,text.Length);
         var boundaries=StringInfo.ParseCombiningCharacters(text);
         if(position<text.Length && !boundaries.Contains(position)) position=forward?boundaries.FirstOrDefault(i=>i>position,text.Length):boundaries.LastOrDefault(i=>i<position);
-        foreach(var tag in AssSyntax.Tags(text)) if(position>tag.BlockStart && position<=tag.BlockEnd) return forward?Math.Min(text.Length,tag.BlockEnd+1):tag.BlockStart;
+        foreach (var block in AssTextOperations.Blocks(text))
+            if (position > block.Start && (block.Closed ? position < block.End : position <= block.End))
+                return forward && block.Closed ? block.End : block.Start;
         if(position>0&&position<text.Length&&text[position-1]=='\\'&&text[position] is 'N' or 'n' or 'h') position+=forward?1:-1;
         return position;
     }

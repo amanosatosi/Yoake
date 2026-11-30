@@ -142,6 +142,27 @@ internal sealed class AuthoringInputVerification(MainWindow window,MainWindowVie
                 Require(model.SelectedEvent!.Text.EndsWith("<|>",StringComparison.Ordinal)&&Text.IsKeyboardFocusWithin&&
                     Text.CaretIndex==Text.Text!.Length-1,"Furigana template insertion must restore focus at the reading delimiter.");
                 model.HotkeyProfile.ResetCommand(Yoake.Core.Hotkeys.HotkeyContext.SubtitleEdit,"edit/bracket");
+                _stable=@"{\1grd(0,&H00FFFF&,&H4060FF&)\1grds15\future(keep)}日本語 မြန်မာ";
+                Text.SetCurrentValue(AssTextBox.SourceTextProperty,_stable);
+                model.CommitDraft();Caret(Text.Text!.Length,Text.Text.Length);
+                model.Actions["edit/mangetsu/gradient"].Execute(null);return false;
+            case 12:
+                _dialog=window.OwnedWindows.OfType<Window>().Single(w=>w.Name=="GradientEditor");
+                var preview=_dialog.FindControl<StylePreviewControl>("GradientPreview")!;
+                Require(preview.LastError is null,"The gradient editor must render its draft with Mangetsu.");
+                if(!preview.HasCurrentFrame){_stage--;return false;}
+                Require(_dialog.FindControl<TextBox>("GradientArguments")!.Text=="(0,&H00FFFF&,&H4060FF&)","The native editor must load the applicable gradient.");
+                _dialog.FindControl<TextBox>("GradientGlobalSlide")!.Text="30";return false;
+            case 13:
+                Require(model.SelectedEvent!.Text==_stable,"Gradient preview must leave ASS unchanged until Apply.");
+                _dialog!.FindControl<Button>("GradientApply")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Require(model.SelectedEvent.Text.Contains(@"\grds30\1grd",StringComparison.Ordinal)&&model.SelectedEvent.Text.Contains(@"\1grds15\future(keep)",StringComparison.Ordinal),
+                    "Apply must change the global slide width and preserve per-target width and unrelated tags.");
+                _dialog.Close();return false;
+            case 14:
+                window.Activate();
+                Text.Focus();PressKey(Key.Z,KeyModifiers.Control);
+                Require(model.SelectedEvent!.Text==_stable,"One editor Undo must restore the original gradient source.");
                 Text.SetCurrentValue(AssTextBox.SourceTextProperty,_original);model.CommitDraft();return true;
             default:return true;
         }

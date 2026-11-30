@@ -12,6 +12,18 @@ public static class VisualMeasurement
         var snapshot=line.Clone();snapshot.Text=text;
         return "[Events]\nFormat: "+string.Join(',',snapshot.FieldNames)+"\n"+snapshot.Serialize()+"\n";
     }
+    public static Func<string, string> AuthoringPreview(AssDocument document, AssEvent line)
+    {
+        var header = Header(document) + "\n[Events]\n";
+        var metadata = string.Concat(MangetsuMetadata.Initial(document).Select(row =>
+            "Format: " + string.Join(',', row.FieldNames) + "\n" + row.Serialize() + "\n"));
+        var sample = line.Clone();
+        return text =>
+        {
+            sample.Text = text;
+            return header + metadata + "Format: " + string.Join(',', sample.FieldNames) + "\n" + sample.Serialize() + "\n";
+        };
+    }
     public static string Track(AssDocument document,AssEvent line,string text,double x,double y)
     {
         if(!document.Events.Contains(line))throw new ArgumentException("Line does not belong to document.");

@@ -1,5 +1,6 @@
 using Yoake.Core.Commands;
 using Yoake.Core.Subtitles;
+using Yoake.UI.Services;
 
 namespace Yoake.UI.ViewModels;
 
@@ -103,6 +104,42 @@ public sealed partial class MainWindowViewModel
                     && HasSelectedEvent && !HasGesture && Dialogs is not null));
             Actions[id] = new Yoake.UI.Commands.RegistryCommand(_registry,id,CurrentContext,hotkeys:()=>HotkeyProfile);
         }
+        const string raw = "edit/color/insert_value";
+        _registry.Register(new(new(raw, "Insert Color Value…", "Insert an ASS color value at the caret", "Edit"),
+            async (_, token) =>
+            {
+                if (Dialogs is null || CaptureFormattingTarget() is not { } current) return;
+                var initial = Formatting.Primary ?? new AssColor(255, 255, 255, 0);
+                var chosen = await Dialogs.ChooseColorAsync(initial, token);
+                token.ThrowIfCancellationRequested();
+                if (chosen is { } color && current())
+                    FormatText("Insert color value", (text, start, end, _) => AssTransformColors.InsertValue(text, start, end, color));
+            }, context => !_disposed && _activeId is not null && (context.DocumentId is null || context.DocumentId == _activeId) &&
+                HasSelectedEvent && !HasGesture && Dialogs is not null));
+        Actions[raw] = new Yoake.UI.Commands.RegistryCommand(_registry, raw, CurrentContext, hotkeys: () => HotkeyProfile);
+        const string gradients = "edit/mangetsu/gradient";
+        _registry.Register(new(new(gradients, "Subtitle Gradients…", "Edit Mangetsu and VSFilterMod paint gradients", "Edit"),
+            async (_, token) =>
+            {
+                if (Dialogs is null || !CommitDraft() || ActiveEditor is not { } editor ||
+                    SelectedEvent is not { IsComment: false, IsVisualLocked: false } line || CaptureFormattingTarget() is not { } current) return;
+                var start = line.StartMilliseconds ?? 0;
+                var end = Math.Max(start + 1, line.EndMilliseconds ?? start + 1);
+                var time = CurrentTimeSeconds >= start / 1000d && CurrentTimeSeconds < end / 1000d
+                    ? CurrentTimeSeconds : (start + Math.Min(500d, (end - start) / 2d)) / 1000d;
+                var preview = VisualMeasurement.AuthoringPreview(editor.Document, line);
+                bool Apply(AssTextEdit edit)
+                {
+                    if (!current() || line.IsVisualLocked) return false;
+                    FormatText("Edit subtitle gradients", (_, _, _, _) => edit);
+                    current = CaptureFormattingTarget() ?? (() => false);
+                    return true;
+                }
+                await Dialogs.ShowGradientEditorAsync(new(new(line.Text, TextSelectionStart, TextSelectionEnd), preview,
+                    time, RecentColorsPath, Apply), token);
+            }, context => !_disposed && _activeId is not null && (context.DocumentId is null || context.DocumentId == _activeId) &&
+                SelectedEvent is { IsComment: false, IsVisualLocked: false } && !HasGesture && Dialogs is not null));
+        Actions[gradients] = new Yoake.UI.Commands.RegistryCommand(_registry, gradients, CurrentContext, hotkeys: () => HotkeyProfile);
     }
     // A modal result belongs to the exact editor, draft and text range that opened
     // it. Neither tab activation nor edits/undo while it is pending may redirect it.
@@ -129,11 +166,18 @@ public sealed partial class MainWindowViewModel
     }
     private async ValueTask FormatColorAsync(int channel,CancellationToken token)
     {
-        if(Dialogs is null || CaptureFormattingTarget() is not {} current)return;
+        if(Dialogs is null || Draft is null || CaptureFormattingTarget() is not {} current)return;
         var state=CaretFormatState();
         AssColor.TryParse(state.GetValueOrDefault(channel+"c"),out var rgb);AssColor.TryParse(state.GetValueOrDefault(channel+"a"),out var alpha);
-        var color=await Dialogs.ChooseColorAsync(rgb with{Transparency=alpha.Red},token);
+        var initial = rgb with { Transparency = alpha.Red };
+        var transform = AssTransformColors.Resolve(Draft.Text, TextSelectionStart, TextSelectionEnd);
+        if (transform is { } scope) initial = AssTransformColors.Read(Draft.Text, scope, channel, initial);
+        var color=await Dialogs.ChooseColorAsync(initial,token);
         token.ThrowIfCancellationRequested();
-        if(color is {} chosen && current())FormatText("Change subtitle color",(text,start,end,style)=>AssFormatting.Apply(text,start,end,new Dictionary<string,string>{{channel+"c",chosen.RgbOverride},{channel+"a",chosen.AlphaOverride}},style,ResolveFormatStyle),true);
+        if (color is not { } chosen || !current()) return;
+        if (transform is not null)
+            FormatText("Change transformation color", (text, start, end, _) => AssTransformColors.Apply(text, start, end, channel, chosen));
+        else
+            FormatText("Change subtitle color",(text,start,end,style)=>AssFormatting.Apply(text,start,end,new Dictionary<string,string>{{channel+"c",chosen.RgbOverride},{channel+"a",chosen.AlphaOverride}},style,ResolveFormatStyle),true);
     }
 }

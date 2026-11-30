@@ -53,4 +53,10 @@ The initial audit introduced this ledger. The baseline passed [GitHub Actions ru
 - The pinned FFMS2 build exposes metadata from its existing format context while the indexer owns it. `FfmsMediaSession` copies real channel count, language and title with the original stream index and codec. This reuses the same demuxer and preserves independent audio and video ownership. The existing FFMS2 license remains packaged.
 - Core tests cover trims, splits, bidirectional boundaries, minimum duration, duplicate fields and lossless undo. Managed tests cover zoom and reload command behavior. Packaged audio acceptance exercises Shift+drag overlay, capture loss, split, selection, preview and single-action undo. The native media ownership check verifies stream indexes, codecs and channels against the actual fixture.
 
+### Gradient and transform paint
+
+- The tag families and renderer rules were checked at [Mangetsu revision 576539e](https://github.com/amanosatosi/libassmod/commit/576539e65ad0bb7cbed22680ec468ebc51c89317). The dialogue command opens a native pending editor with a Mangetsu frame preview, attached and four-corner paint, positioned values, global slide width and independent target widths. The scope engine preserves other channels and nested transforms while restoring the applicable paint after selected text.
+- The color buttons resolve the innermost enclosing transform or use the normal grapheme-aware formatting path. The configurable Insert Color Value command writes only an ASS BGR value.
+- Core tests exercise nested transforms, transform headers, scope boundaries, metadata first-valid lookup, inline precedence, and slide isolation. Managed command and packaged dialog cases cover preview, Apply and lossless Undo. Style metadata editing and a direct video gradient placement gesture remain in the later renderer authoring checkpoints.
+
 OCR, region detection, PaddleOCR, 39/Miku K-Timing, application-specific packaging and unrelated dependency upgrades are outside this migration.

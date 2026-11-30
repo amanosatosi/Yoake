@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Yoake.UI.Controls;
+using Yoake.UI.Services;
 using Yoake.UI.ViewModels;
 
 namespace Yoake.UI;
@@ -16,6 +17,13 @@ public partial class MainWindow
         var choice = await dialog.ShowDialog<string?>(this);
         if (choice is not null and not ("ruby-reading" or "ruby-base")) _lastJapaneseBracket = choice;
         return choice;
+    }
+    public async Task ShowGradientEditorAsync(GradientEditorRequest request, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var dialog = new GradientEditorWindow(request);
+        using var registration = token.Register(() => Dispatcher.UIThread.Post(() => { if (dialog.IsVisible) dialog.Close(); }));
+        await dialog.ShowDialog(this);
     }
 
     private void RefreshJapaneseBrackets()

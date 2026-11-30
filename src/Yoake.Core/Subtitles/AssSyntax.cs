@@ -13,7 +13,7 @@ public static class AssTagCatalog
 {
     private const string Standard = "b i u s fn fs fscx fscy fsp fr frx fry frz fax fay fe r a an pos move org fad fade bord xbord ybord shad xshad yshad blur be c 1c 2c 3c 4c alpha 1a 2a 3a 4a clip iclip t p pbo q";
     private const string Karaoke = "k K kf ko kO kt";
-    private const string Mangetsu = "readmark readtime vert vtype vdir vcolsp vsp ctan wtan ctx cty ct colsp colan col rnds rndx rndy rndz rnd distort xblur yblur scale fsc furiplaceauto furichangepos furipos furifsp furistyle furisx furisy furis furiap furi fsvp fshp movevc mover moves3 moves4 frs z ortho tan ta jitter0 blend clippos clips img 1img 2img 3img 4img vc 1vc 2vc 3vc 4vc va 1va 2va 3va 4va 5c 5a msg msgleft msgright msgtitle msgm msgshowname msgstartcount msgtime msganim msgtitlegbc msgtitlec bubbc bubba bubbs bubc buba bc ba bs bbs bbc bba boxpx boxpy boxp boxr box grd 1grd 2grd 3grd 4grd 5grd 1gra 2gra 3gra 4gra 5gra pgrd 1pgrd cyc polc pols scroll scrollsl scrollt 3sc 3svc 3sgrd";
+    private const string Mangetsu = "readmark readtime vert vtype vdir vcolsp vsp ctan wtan ctx cty ct colsp colan col rnds rndx rndy rndz rnd distort mpersp xblur yblur scale fsc furiplaceauto furichangepos furipos furifsp furistyle furisx furisy furis furiap furi fsvp fshp movevc mover moves3 moves4 frs z ortho tan ta jitter0 blend clippos clips img 1img 2img 3img 4img vc 1vc 2vc 3vc 4vc va 1va 2va 3va 4va 5c 5a msg msgleft msgright msgtitle msgm msgshowname msgstartcount msgtime msganim msgtitlegbc msgtitlec bubbc bubba bubbs bubc buba bc ba bs bbs bbc bba boxpx boxpy boxp boxr box grd 1grd 2grd 3grd 4grd 5grd 1gra 2gra 3gra 4gra 5gra pgrd 1pgrd 2pgrd 3pgrd 4pgrd 5pgrd pgrdalpha grds grdsd grdsoff cyc polc pols scroll scrollsl scrollt 3sc 3svc 3sgrd";
     private static readonly Dictionary<string, AssSyntaxKind> Entries = Build();
     private static readonly string[] Names = Entries.Keys.OrderByDescending(n => n.Length).ToArray();
     private static Dictionary<string, AssSyntaxKind> Build()
@@ -23,8 +23,14 @@ public static class AssTagCatalog
         foreach (var name in Mangetsu.Split(' ')) entries[name] = AssSyntaxKind.MangetsuTag;
         foreach (var name in Karaoke.Split(' ')) entries[name] = AssSyntaxKind.Karaoke;
         for(var layer=1;layer<=10;layer++)
-            foreach(var suffix in new[]{"bs","bsx","bsy","bc","ba","bblur","bbe","bsc","bgrd","bgra"})
+            foreach(var suffix in new[]{"bs","bsx","bsy","bc","ba","bblur","bbe","bsc","bgrd","bga","bgra","bvc","bva","bpgrd","bbs","bbc","bba","bbgrd","bbga","bbvc","bbva"})
                 entries[layer.ToString(CultureInfo.InvariantCulture)+suffix]=AssSyntaxKind.MangetsuTag;
+        foreach (var name in AssGradientEditing.SlideNames)
+        {
+            entries[name] = AssSyntaxKind.MangetsuTag;
+            entries[name + "off"] = AssSyntaxKind.MangetsuTag;
+        }
+        foreach (var name in new[] { "bbgrd", "bbga", "bbvc", "bbva" }) entries[name] = AssSyntaxKind.MangetsuTag;
         return entries;
     }
     public static (int Length, AssSyntaxKind Kind) Match(ReadOnlySpan<char> source)
@@ -167,20 +173,30 @@ public static class AssSyntax
             if (source[i] == '\\' && i + 1 < source.Length && source[i + 1] is '{' or '}') { i++; continue; }
             if (source[i] != '{') continue;
             var blockStart = i; var close = source.IndexOf('}', i + 1); if (close < 0) close = source.Length;
-            for (i++; i < close;)
-            {
-                if (source[i] != '\\') { i++; continue; }
-                var start = i++; var name = AssTagCatalog.Match(source.AsSpan(i));
-                var tag = source.Substring(i, name.Length); i += name.Length; var valueStart = i; var depth = 0;
-                while (i < close)
-                {
-                    if (source[i] == '(') depth++; else if (source[i] == ')') depth = Math.Max(0, depth - 1);
-                    if (source[i] == '\\' && depth == 0) break;
-                    i++;
-                }
-                yield return new(start, i, tag, valueStart, blockStart, close);
-            }
+            foreach (var tag in TagsInRange(source, i + 1, close, blockStart, close)) yield return tag;
             i = close;
+        }
+    }
+
+    internal static IEnumerable<AssSyntaxTagSpan> TagsInRange(string source, int first, int end, int blockStart, int blockEnd)
+    {
+        for (var i = first; i < end;)
+        {
+            if (source[i] != '\\') { i++; continue; }
+            var start = i++;
+            var name = AssTagCatalog.Match(source.AsSpan(i, end - i));
+            var tag = source.Substring(i, name.Length);
+            i += name.Length;
+            var valueStart = i;
+            var depth = 0;
+            while (i < end)
+            {
+                if (source[i] == '(') depth++;
+                else if (source[i] == ')') depth = Math.Max(0, depth - 1);
+                if (source[i] == '\\' && depth == 0) break;
+                i++;
+            }
+            yield return new(start, i, tag, valueStart, blockStart, blockEnd);
         }
     }
 }
