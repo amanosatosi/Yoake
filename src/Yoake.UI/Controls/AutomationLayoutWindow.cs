@@ -24,8 +24,8 @@ public sealed class AutomationLayoutWindow : Window
     private readonly Dictionary<string, AutomationMenuAppearance> _appearances = new(StringComparer.Ordinal);
     private readonly List<Row> _rows = [];
     private readonly ListBox _list = new() { Name = "AutomationLayoutRows" };
-    private readonly TextBox _groupName = new() { PlaceholderText = "Group name", MaxLength = 100, MinWidth = 135 };
-    private readonly ComboBox _destinations = new() { MinWidth = 125, PlaceholderText = "Move to…" };
+    private readonly TextBox _groupName = new() { Name = "AutomationLayoutGroupName", PlaceholderText = "Group name", MaxLength = 100, MinWidth = 135 };
+    private readonly ComboBox _destinations = new() { Name = "AutomationLayoutDestinations", MinWidth = 125, PlaceholderText = "Move to…" };
     private readonly Button _rename;
     private readonly Button _delete;
     private readonly Button _up;
@@ -63,7 +63,7 @@ public sealed class AutomationLayoutWindow : Window
         var edit = new StackPanel { Spacing = 5, Margin = new Thickness(0, 6, 0, 0) };
         var groups = new WrapPanel { Orientation = Orientation.Horizontal };
         groups.Children.Add(_groupName);
-        Add(groups, "New group", () => Rebuild(_draft.AddGroup(_groupName.Text ?? "")));
+        Add(groups, "New group", () => Rebuild(_draft.AddGroup(_groupName.Text ?? "")), "AutomationLayoutNewGroup");
         _rename = Add(groups, "Rename", () =>
         {
             if (Selected is not { } row) return;
@@ -92,7 +92,7 @@ public sealed class AutomationLayoutWindow : Window
         {
             if (Selected is not { } row || _destinations.SelectedItem is not Destination destination) return;
             if (_draft.Move(row.Entry, destination.Id)) Rebuild(row.Entry.Id);
-        });
+        }, "AutomationLayoutMove");
         Add(ordering, "Group by author", () => { _draft.GroupUnassigned(true); Rebuild(); });
         Add(ordering, "Group by compatibility", () => { _draft.GroupUnassigned(false); Rebuild(); });
         edit.Children.Add(ordering);
@@ -102,9 +102,9 @@ public sealed class AutomationLayoutWindow : Window
         actions.Children.Add(reset);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         DockPanel.SetDock(buttons, Dock.Right);
-        var apply = new Button { Content = "Apply", IsDefault = true, MinWidth = 72 };
+        var apply = new Button { Name = "AutomationLayoutApply", Content = "Apply", IsDefault = true, MinWidth = 72 };
         apply.Click += (_, _) => Close(_draft.Layout);
-        var cancel = new Button { Content = "Cancel", IsCancel = true, MinWidth = 72 };
+        var cancel = new Button { Name = "AutomationLayoutCancel", Content = "Cancel", IsCancel = true, MinWidth = 72 };
         cancel.Click += (_, _) => Close();
         buttons.Children.Add(apply);
         buttons.Children.Add(cancel);
@@ -121,9 +121,9 @@ public sealed class AutomationLayoutWindow : Window
 
     private Row? Selected => _rows.FirstOrDefault(row => ReferenceEquals(row.Item, _list.SelectedItem));
 
-    private static Button Add(Panel panel, string label, Action action)
+    private static Button Add(Panel panel, string label, Action action, string? name = null)
     {
-        var button = new Button { Content = label, Margin = new Thickness(4, 0, 0, 0) };
+        var button = new Button { Name = name, Content = label, Margin = new Thickness(4, 0, 0, 0) };
         button.Click += (_, _) => action();
         panel.Children.Add(button);
         return button;

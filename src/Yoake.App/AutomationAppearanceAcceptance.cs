@@ -113,30 +113,34 @@ internal sealed class AutomationAppearanceAcceptance(IClassicDesktopStyleApplica
         try
         {
             var initialLayout = model.AutomationPreferences.Layout;
+            var existingEditors = desktop.Windows.OfType<AutomationLayoutWindow>().ToHashSet();
             var edit = model.Registry.InvokeAsync(CommandIds.AutomationLayout, new()).AsTask();
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
-            var first = desktop.Windows.OfType<AutomationLayoutWindow>().Single(window => window.IsVisible);
-            first.GetVisualDescendants().OfType<TextBox>().Single().Text = "Cancelled group";
-            Click(Button(first, "New group"));
-            Click(Button(first, "Cancel"));
+            var first = desktop.Windows.OfType<AutomationLayoutWindow>()
+                .Single(window => window.IsVisible && !existingEditors.Contains(window));
+            first.FindControl<TextBox>("AutomationLayoutGroupName")!.Text = "Cancelled group";
+            Click(AutomationButton(first, "AutomationLayoutNewGroup"));
+            Click(AutomationButton(first, "AutomationLayoutCancel"));
             Require(await edit && ReferenceEquals(initialLayout, model.AutomationPreferences.Layout), "Cancel must discard the layout draft.");
 
             const string groupName = "Automation Acceptance Group";
             stage = "opening the layout editor for apply";
+            existingEditors = desktop.Windows.OfType<AutomationLayoutWindow>().ToHashSet();
             edit = model.Registry.InvokeAsync(CommandIds.AutomationLayout, new()).AsTask();
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
-            var editor = desktop.Windows.OfType<AutomationLayoutWindow>().Single(window => window.IsVisible);
-            editor.GetVisualDescendants().OfType<TextBox>().Single().Text = groupName;
-            Click(Button(editor, "New group"));
-            var list = editor.GetVisualDescendants().OfType<ListBox>().Single();
+            var editor = desktop.Windows.OfType<AutomationLayoutWindow>()
+                .Single(window => window.IsVisible && !existingEditors.Contains(window));
+            editor.FindControl<TextBox>("AutomationLayoutGroupName")!.Text = groupName;
+            Click(AutomationButton(editor, "AutomationLayoutNewGroup"));
+            var list = editor.FindControl<ListBox>("AutomationLayoutRows")!;
             list.SelectedItem = list.Items.OfType<ListBoxItem>().First(item => AutomationProperties.GetName(item) == "Apply karaoke template");
-            var destinations = editor.GetVisualDescendants().OfType<ComboBox>().Single();
+            var destinations = editor.FindControl<ComboBox>("AutomationLayoutDestinations")!;
             destinations.SelectedItem = destinations.Items.Cast<object>().Single(item => Equals(item.ToString(), groupName));
-            Click(Button(editor, "Move"));
+            Click(AutomationButton(editor, "AutomationLayoutMove"));
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
             Capture(editor, Path.Combine(folder, "automation-layout.png"));
             stage = "applying the layout draft";
-            Click(Button(editor, "Apply"));
+            Click(AutomationButton(editor, "AutomationLayoutApply"));
             Require(await edit, "The layout command did not return after applying the draft.");
             var group = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, groupName));
             Require(group.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "Apply karaoke template") && item.Command is not null),
@@ -150,6 +154,9 @@ internal sealed class AutomationAppearanceAcceptance(IClassicDesktopStyleApplica
 
     private static Button Button(Control root, string label) =>
         root.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, label));
+
+    private static Button AutomationButton(Control root, string name) =>
+        root.GetVisualDescendants().OfType<Button>().Single(button => button.Name == name);
 
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
 
