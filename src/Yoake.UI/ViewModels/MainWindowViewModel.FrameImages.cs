@@ -1,6 +1,7 @@
 using Avalonia.Media.Imaging;
 using Yoake.Core.Commands;
 using Yoake.Core.Media;
+using Yoake.Core.Subtitles;
 using Yoake.Native;
 using Yoake.UI.Commands;
 
@@ -83,7 +84,8 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private DecodedVideoFrame RenderFrameSubtitles(DecodedVideoFrame frame, double seconds, string? source, long revision, FrameImageKind kind)
+    private DecodedVideoFrame RenderFrameSubtitles(DecodedVideoFrame frame, double seconds, string? source, long revision, FrameImageKind kind,
+        string? perspectiveMarker = null, Action<AssPerspectiveLayout?>? readLayout = null)
     {
         if (string.IsNullOrEmpty(source)) return frame;
         lock (_subtitleRendererGate)
@@ -93,7 +95,9 @@ public sealed partial class MainWindowViewModel
             else if (!string.Equals(_subtitleRendererSource,source,StringComparison.Ordinal))
             { _subtitleRenderer.UpdateTrack(source); _subtitleRendererSource = source; }
             if (kind == FrameImageKind.Subtitles) return _subtitleRenderer.RenderSubtitles(frame.Width, frame.Height, seconds);
-            _subtitleRenderer.Composite(frame, seconds); return frame;
+            _subtitleRenderer.Composite(frame, seconds);
+            if (perspectiveMarker is not null) readLayout?.Invoke(_subtitleRenderer.GetPerspectiveLayout(perspectiveMarker));
+            return frame;
         }
     }
 }

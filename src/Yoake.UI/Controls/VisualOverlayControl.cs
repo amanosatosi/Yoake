@@ -20,6 +20,8 @@ public sealed class VisualOverlayControl : Control
     {
         ["Crosshair"]=new CrosshairTool(),["Position"]=new PositionTool(),["RotateZ"]=new RotateZTool(),["RotateXY"]=new RotateXYTool(),
         ["Scale"]=new ScaleTool(),["Clip"]=new RectangleClipTool(),["VectorClip"]=new VectorClipTool(),["Distort"]=new DistortTool(),
+        ["Perspective"]=new PerspectiveTool(),
+        ["CurvedText"]=new CurvedTextTool(),
         ["Drawing"]=new VectorDrawingTool(),["Shear"]=new ShearTool(),["Shift"]=new ShiftGeometryTool(),["Tags"]=new NumericTagsTool()
     };
     private PositionTool PositionTool => (PositionTool)_tools["Position"];
@@ -69,6 +71,8 @@ public sealed class VisualOverlayControl : Control
     private void GestureEnded(object? sender,EventArgs e){ReleaseCapture();_tool?.Cancel();Refresh();}
     private void Changed(object? sender,PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MainWindowViewModel.PerspectiveLayout)) { Refresh(); return; }
+        if (e.PropertyName == nameof(MainWindowViewModel.CurvedTextMode)) { Cancel(); Refresh(); return; }
         if(e.PropertyName==nameof(MainWindowViewModel.VideoVisualAutohide))InvalidateVisual();
         if(e.PropertyName==nameof(MainWindowViewModel.IsPlaying))
         {

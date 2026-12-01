@@ -262,14 +262,20 @@ public sealed partial class MainWindowViewModel
         DecodedVideoFrame frame,
         double seconds,
         string? assText,
-        long revision)
+        long revision,
+        string? perspectiveMarker,
+        out AssPerspectiveLayout? layout)
     {
+        layout = null;
         if (string.IsNullOrEmpty(assText))
             return null;
 
         try
         {
-            RenderFrameSubtitles(frame, seconds, assText, revision, Yoake.Core.Media.FrameImageKind.Full);
+            AssPerspectiveLayout? result = null;
+            RenderFrameSubtitles(frame, seconds, assText, revision, FrameImageKind.Full, perspectiveMarker,
+                perspectiveMarker is null ? null : value => result = value);
+            layout = result;
             return null;
         }
         catch (Exception exception)

@@ -8,6 +8,7 @@ namespace Yoake.UI.VisualTools;
 public sealed class DistortTool : OriginTool
 {
     private int _corner;
+    private bool _dragPosition;
     private readonly Dictionary<AssEvent,AssBox> _boxes=[];
     private static readonly AssPoint[] Identity=[new(0,0),new(1,0),new(1,1),new(0,1)];
     private static AssPoint Project(VisualLine line,AssBox box,AssPoint normalized,double layout)
@@ -47,27 +48,33 @@ public sealed class DistortTool : OriginTool
         }
         // Origin is exposed on Alt to keep it from hiding a corner/center pin.
         if(c.Pointer.Alt)Origin(c);
+        else c.Handle(active.Position,HandleShape.Triangle,Initial is not null&&_dragPosition);
     }
     public override bool Press(VisualToolContext c,VisualPointer p)
     {
         if(c.Active is not {} active||c.Model.VisualBounds(active) is not {} box)return false;
-        if(AssVisualTags.Scan(active.Text).Any(t=>t.Name=="distort")&&AssVisualTags.Distort(active.Text) is null)return false;
         _corner=-1;DragOrigin=p.Alt&&c.Near(active.Origin,p.Screen);
+        _dragPosition=!p.Alt&&!p.Ctrl&&c.Near(active.Position,p.Screen,6);
         var pins=AssVisualTags.Distort(active.Text)??Identity;var layout=c.Model.VisualLayoutScale;
         for(var i=0;i<4;i++)if(c.Near(Project(active,box,pins[i],layout),p.Screen)){_corner=i;break;}
         var center=pins.Select(x=>Project(active,box,x,layout)).Aggregate(new AssPoint(),VisualGeometry.Add);
-        if(!DragOrigin&&_corner<0&&!c.Near(VisualGeometry.Multiply(center,0.25),p.Screen))return false;
+        if(!DragOrigin&&!_dragPosition&&_corner<0&&!c.Near(VisualGeometry.Multiply(center,0.25),p.Screen))return false;
         _boxes.Clear();foreach(var line in c.Lines)if(c.Model.VisualBounds(line) is {} bounds)_boxes[line.Line]=bounds;
         return Begin(c,p,"Distort subtitles");
     }
     public override void Move(VisualToolContext c,VisualPointer p)
     {
         if(UpdateOrigin(c,p)||Initial is null)return;var delta=Delta(p);var corner=_corner;var layout=c.Model.VisualLayoutScale;
+        if (_dragPosition)
+        {
+            c.Apply(line => delta == default ? line.Text : AssVisualTags.ShiftPosition(line.Text, line.Position, delta, shiftOrigin:false));
+            return;
+        }
         c.Apply(line=>
         {
-            if(!_boxes.TryGetValue(line.Line,out var box))return line.Text;var pins=(AssVisualTags.Distort(line.Text)??Identity).ToArray();
+            if(delta==default||!_boxes.TryGetValue(line.Line,out var box))return line.Text;var pins=(AssVisualTags.Distort(line.Text)??Identity).ToArray();
             for(var i=0;i<4;i++)if(corner<0||i==corner)pins[i]=Unproject(line,box,VisualGeometry.Add(Project(line,box,pins[i],layout),delta),layout,pins[i]);
-            return AssVisualTags.SetDistort(line.Text,pins);
+            return AssVisualTags.SetDistort(line.Text,pins,corner);
         });
     }
     public override StandardCursorType Cursor(VisualToolContext? c,VisualPointer p)=>StandardCursorType.SizeAll;

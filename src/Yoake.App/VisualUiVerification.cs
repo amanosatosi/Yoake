@@ -172,16 +172,18 @@ internal sealed class VisualUiVerification(MainWindow window,MainWindowViewModel
                 }
                 Fixture(At(_position)+@"\distort(1,0,1,1,0,1)}DISTORT");Tool("Distort");return false;
             case 11:
+            {
                 if(model.VisibleVisualLines().FirstOrDefault() is not {} line||model.VisualBounds(line) is not {} bounds)return Retry();
                 if(model.DisplayedPreviewRevision<model.PreviewRevision)return Retry();
                 ShotBoth("distort",5);_baseline=_line!.Text;_baselinePixels=pixels();
                 var corner=Add(_position,bounds.Left,bounds.Top);Press(corner);Move(Add(corner,Size.Width*.04,-Size.Height*.04));WaitForPreview();return false;
+            }
             case 12:
                 if(!Ready)return Retry();
                 Require(!_baselinePixels!.AsSpan().SequenceEqual(pixels()),"Distort corner dragging must change actual Mangetsu pixels before commit.");
                 Require(model.HasGesture&&AssVisualTags.Distort(_line!.Text) is {Count:4},"Distort corner drag must edit four normalized points.");
                 Require(AssVisualTags.Scan(_line!.Text).Last(t=>t.Name=="distort").Arguments.Split(',').Length==8,"Intentional distort edit must upgrade six to eight slots.");
-                Require(!_line.Text.Contains(@"\perspective",StringComparison.Ordinal),"Visual tool must never emit perspective.");
+                Require(!_line.Text.Contains(@"\mpersp",StringComparison.Ordinal),"Distort must keep its own tag family.");
                 capture(window,"visual-distort-live-drag",1);Escape();Require(_line!.Text==_baseline,"Distort cancel must restore original legacy syntax.");
                 // Visibility and multi-line checks use the same overlay host.
                 Fixture(At(_position)+"}MULTI");var second=model.Events.First(e=>!ReferenceEquals(e,_line)&&!e.IsComment);
@@ -320,8 +322,67 @@ internal sealed class VisualUiVerification(MainWindow window,MainWindowViewModel
                     Math.Abs(AssVisualTags.Scalar(_line.Text,"fscy",100)-150)<.01,
                     "Fit rectangle derives both scale factors from measured outline bounds.");
                 Invoke(CommandIds.EditUndo);Require(_line.Text==_baseline,"Fitting scale is one undoable action.");
-                model.ScaleMode="Drag";Tool("Position");
-                return true;
+                model.ScaleMode="Drag";
+                Fixture(At(new(Size.Width*.5,Size.Height*.45))+@"\fs50}PINS");
+                Tool("Perspective");WaitForPreview();return false;
+            }
+            case 23:
+            {
+                if(!Ready)return Retry();
+                var bounds=model.PerspectiveLayout;
+                Require(bounds is { Rectangle.Width:>0, Rectangle.Height:>0 },"Perspective must measure the selected event through Mangetsu.");
+                var corner=bounds!.Corners[0];
+                var target=Add(corner,bounds.Rectangle.Width*.14,bounds.Rectangle.Height*.14);
+                _baseline=_line!.Text;
+                Press(corner);Move(target);
+                Require(model.HasGesture&&_line.Text.Contains(@"\mpersp(",StringComparison.Ordinal),"Pointer motion must author true perspective during the gesture.");
+                Escape();Require(_line.Text==_baseline,"Cancel must restore the original source.");
+                WaitForPreview();return false;
+            }
+            case 24:
+            {
+                if(!Ready)return Retry();
+                var layout=model.PerspectiveLayout!;
+                var corner=layout.Corners[0];
+                var target=Add(corner,layout.Rectangle.Width*.14,layout.Rectangle.Height*.14);
+                Press(corner);Move(target);Release(target);
+                Require(_line!.Text.Contains(@"\mpersp(",StringComparison.Ordinal)&&!model.HasGesture,"Release must commit the perspective gesture.");
+                Invoke(CommandIds.EditUndo);Require(_line.Text==_baseline,"A perspective drag must undo in one operation.");
+                Fixture(_baseline.Replace("}PINS",@"\t(0,1000,\mpersp(0.2,0.1,1,0,1,1,0,1))}WIDER\NPINS",StringComparison.Ordinal));
+                WaitForPreview();return false;
+            }
+            case 25:
+            {
+                if(!Ready)return Retry();
+                Require(model.PerspectiveLayout is {} layout&&layout.RelativePins[0].X>0.02,"Perspective must show the renderer-evaluated animated pins.");
+                var corner=model.PerspectiveLayout!.Corners[0];
+                var original=_line!.Text;
+                Press(corner);Move(Add(corner,12,4));Release(Add(corner,12,4));
+                Require(_line.Text==original&&!model.HasGesture,"Animated perspective must preserve transform source.");
+                Fixture(At(new(Size.Width*.5,Size.Height*.48))+@"\ta5\ct(m -100 0 l 100 0)}CURVE");
+                Tool("CurvedText");WaitForPreview();return false;
+            }
+            case 26:
+            {
+                if(!Ready)return Retry();
+                Require(window.FindControl<ComboBox>("CurvedTextModePicker") is { IsVisible:true },"Curved Text must expose its contextual modes.");
+                _baseline=_line!.Text;_baselinePixels=pixels();
+                _position=AssVisualTags.Position(_line.Text)!.Value;
+                Press(_position);Move(Add(_position,0,-Math.Min(Size.Height*.1,60)));WaitForPreview();return false;
+            }
+            case 27:
+            {
+                if(!Ready)return Retry();
+                Require(model.HasGesture&&AssCurvedText.ReadPath(_line!.Text)!.Curves().Single().Cubic,"An arc drag must edit the actual baseline in the open gesture.");
+                Require(!_baselinePixels!.AsSpan().SequenceEqual(pixels()),"Moving the curve must change the real Mangetsu frame during the drag.");
+                Escape();Require(_line.Text==_baseline,"Esc must roll back a curved text gesture losslessly.");
+                var target=Add(_position,0,-Math.Min(Size.Height*.1,60));
+                Press(_position);Move(target);Release(target);
+                Require(!model.HasGesture&&_line.Text.Contains(@"\ta5",StringComparison.Ordinal),"Curved Text must preserve text alignment while committing the curve.");
+                Invoke(CommandIds.EditUndo);Require(_line.Text==_baseline,"One undo must restore the baseline.");
+                Invoke("video/curve/anchor/8");Require(AssCurvedText.Anchor(_line.Text,0)==8,"The curve anchoring command must set the requested number.");
+                Invoke(CommandIds.EditUndo);Require(_line.Text==_baseline,"Undo must restore the original anchor.");
+                Tool("Position");return true;
             }
             default:return true;
         }

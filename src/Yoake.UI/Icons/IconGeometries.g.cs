@@ -165,6 +165,11 @@ public static class IconGeometries
     {
         internal static readonly Geometry Value = Build(("F1 M 2.25,2.25 L 12,2.25 L 15.75,6 L 15.75,20.25 L 2.25,20.25 L 2.25,2.25 z", false, 0.75, PenLineCap.Round, PenLineJoin.Round), ("F1 M 5.0625,6.5625 L 9.75,6.5625 L 5.0625,6.5625 z M 5.0625,9.1875 L 12.9375,9.1875 L 5.0625,9.1875 z M 5.0625,11.8125 L 12.9375,11.8125 L 5.0625,11.8125 z M 5.0625,14.4375 L 12.9375,14.4375 L 5.0625,14.4375 z M 5.0625,17.0625 L 12.9375,17.0625 L 5.0625,17.0625 z M 15.75,6 L 12,6 L 12,2.25", false, 0.75, PenLineCap.Round, PenLineJoin.Round), ("F1 M 8.25,4.5 L 18,4.5 L 21.75,8.25 L 21.75,22.5 L 8.25,22.5 L 8.25,4.5 z", false, 0.75, PenLineCap.Round, PenLineJoin.Round), ("F1 M 11.0625,8.8125 L 15.75,8.8125 L 11.0625,8.8125 z M 11.0625,11.4375 L 18.9375,11.4375 L 11.0625,11.4375 z M 11.0625,14.0625 L 18.9375,14.0625 L 11.0625,14.0625 z M 11.0625,16.6875 L 18.9375,16.6875 L 11.0625,16.6875 z M 11.0625,19.3125 L 18.9375,19.3125 L 11.0625,19.3125 z M 21.75,8.25 L 18,8.25 L 18,4.5", false, 0.75, PenLineCap.Round, PenLineJoin.Round));
     }
+    public static Geometry CurvedText => CurvedTextHolder.Value;
+    private static class CurvedTextHolder
+    {
+        internal static readonly Geometry Value = Build(("F1 M2.5 20 C7 12 17 12 21.5 20 M8 11 L12 4 L16 11 M10 8.5 H14", false, 1.5, PenLineCap.Round, PenLineJoin.Round));
+    }
     public static Geometry Cut => CutHolder.Value;
     private static class CutHolder
     {
@@ -309,6 +314,11 @@ public static class IconGeometries
     private static class PasteHolder
     {
         internal static readonly Geometry Value = Build(("F1 M 5.0625,3 L 17.0625,3 C 17.8125,3 18.5625,3.75 18.5625,4.5 L 18.5625,21.75 C 18.5625,22.5 17.8125,23.25 17.0625,23.25 L 5.0625,23.25 C 4.3125,23.25 3.5625,22.5 3.5625,21.75 L 3.5625,4.5 C 3.5625,3.75 4.3125,3 5.0625,3 z", false, 0.75, PenLineCap.Round, PenLineJoin.Round), ("F1 M 6.5625,2.25 L 4.6875,4.875 L 17.4375,4.875 L 15.5625,2.25 L 12.5625,2.25 C 12.5625,1.3125 12,0.75 11.0625,0.75 C 10.125,0.75 9.5625,1.3125 9.5625,2.25 L 6.5625,2.25 z", false, 0.75, PenLineCap.Round, PenLineJoin.Round), ("F1 M 10.5,7.125 L 17.8125,7.125 L 20.625,9.9375 L 20.625,20.625 L 10.5,20.625 L 10.5,7.125 z", false, 0.65, PenLineCap.Round, PenLineJoin.Round), ("F1 M 12.5625,10.3125 L 16.125,10.3125 L 12.5625,10.3125 z M 12.5625,12.375 L 18.5625,12.375 L 12.5625,12.375 z M 12.5625,14.4375 L 18.5625,14.4375 L 12.5625,14.4375 z M 12.5625,16.5 L 18.5625,16.5 L 12.5625,16.5 z M 12.5625,18.5625 L 18.5625,18.5625 L 12.5625,18.5625 z M 20.625,9.9375 L 17.8125,9.9375 L 17.8125,7.125", false, 0.65, PenLineCap.Round, PenLineJoin.Round));
+    }
+    public static Geometry Perspective => PerspectiveHolder.Value;
+    private static class PerspectiveHolder
+    {
+        internal static readonly Geometry Value = Build(("F1 M4 3 L20 7 L20 17 L4 21 Z M4 9 L20 10 M4 15 L20 14 M11 4.75 L11 19.25", false, 1.5, PenLineCap.Round, PenLineJoin.Round));
     }
     public static Geometry Position => PositionHolder.Value;
     private static class PositionHolder

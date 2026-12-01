@@ -156,16 +156,6 @@ public static partial class AssVisualTags
         var tag=Scan(text).LastOrDefault(t=>t.Name is "clip" or "iclip");
         if(tag.Length==0)return text;return Splice(text,tag,"\\"+(tag.Name=="clip"?"iclip":"clip")+"("+tag.Arguments+")");
     }
-    public static IReadOnlyList<AssPoint>? Distort(string text)
-    {
-        var tag=Scan(text).LastOrDefault(t=>t.Name=="distort");var n=Numbers(tag.Arguments);
-        return n is {Length:6 or 8}?[n.Length==8?new(n[6],n[7]):new(0,0),new(n[0],n[1]),new(n[2],n[3]),new(n[4],n[5])]:null;
-    }
-    public static string SetDistort(string text,IReadOnlyList<AssPoint> points)
-    {
-        if(points.Count!=4)throw new ArgumentException("Four corners required.",nameof(points));
-        return SetTuple(text,"distort",new[]{1,2,3,0}.SelectMany(i=>new[]{points[i].X,points[i].Y}));
-    }
     public static string SetVector(string text,bool inverse,int scale,string drawing)
     {
         if(scale is <1 or >30)throw new ArgumentOutOfRangeException(nameof(scale));

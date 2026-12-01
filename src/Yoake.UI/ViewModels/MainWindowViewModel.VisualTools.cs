@@ -11,7 +11,7 @@ public sealed partial class MainWindowViewModel
     private VisualLine[] _visualBaseline=[];
     public bool HasGesture=>_gesture is not null||_audioTimingGesture is not null||_karaokeGesture is not null||_dialogTimeGesture is not null;
     public event EventHandler? GestureEnded;
-    public static readonly string[] VisualToolNames=["Crosshair","Position","RotateZ","RotateXY","Scale","Clip","VectorClip","Distort","Drawing","Shear","Shift","Tags"];
+    public static readonly string[] VisualToolNames=["Crosshair","Position","RotateZ","RotateXY","Scale","Clip","VectorClip","Distort","Perspective","CurvedText","Drawing","Shear","Shift","Tags"];
     public static readonly string[] VectorModes=["Select","Line","Bicubic","Convert","Insert","Remove","Freehand","Smooth"];
     private string _vectorMode="Select";
     public string VectorMode {get=>VisualState?.VectorMode??_vectorMode;private set{if(VisualState is {} state)state.VectorMode=value;SetField(ref _vectorMode,value);OnPropertyChanged();OnPropertyChanged(nameof(VisualHint));foreach(var mode in VectorModes)OnPropertyChanged("IsVector"+mode);}}
@@ -95,7 +95,9 @@ public sealed partial class MainWindowViewModel
         "Shear"=>"Drag horizontally for fax, vertically for fay · Shift: one axis",
         "Shift"=>"Shift "+ShiftMode.ToLowerInvariant()+" by dragging · Shift: one axis",
         "Tags"=>"Drag horizontally to edit "+VisualNumericTag+" · Shift: fine adjustment",
-        "Distort"=>"Drag corners: bilinear distortion · center: translate · eight normalized values",
+        "Distort"=>"Drag corners to distort · triangle: position · Ctrl+center: translate pins · Alt: origin",
+        "Perspective"=>"Drag a corner to adjust perspective",
+        "CurvedText"=>"Shape the text baseline, edit its points, or adjust the curve offsets",
         _=>""
     };
     // Mangetsu's projection distance is 20000/64 layout pixels. The provider
@@ -165,7 +167,16 @@ public sealed partial class MainWindowViewModel
     }
     private void SelectVisualTool(string tool)
     {
+        var previewChanges = IsPerspectiveTool != (tool == "Perspective");
+        var boundsChange = IsDistortTool != (tool == "Distort");
         CancelGesture();ActiveVisualTool=tool;
+        if (boundsChange) CancelVisualBounds();
+        if (previewChanges)
+        {
+            _perspectiveLayout = null;
+            InvalidateSubtitlePreview(true);
+            OnPropertyChanged(nameof(PreviewRevision));
+        }
         if(tool=="Drawing"&&HasSelectedEvent&&DrawingMode=="Select"&&DrawingPreset=="No preset"&&AssDrawingEditing.PrepareNewDrawing(VisualText) is not null)
             DrawingMode="Line";
         NotifyVisualToolState();
@@ -173,6 +184,7 @@ public sealed partial class MainWindowViewModel
     private void NotifyVisualToolState()
     {
         OnPropertyChanged(nameof(ActiveVisualTool));OnPropertyChanged(nameof(VectorMode));
+        OnPropertyChanged(nameof(IsCurvedTextTool));OnPropertyChanged(nameof(CurvedTextMode));
         foreach(var mode in VectorModes)OnPropertyChanged("IsVector"+mode);
         foreach(var property in new[]{nameof(IsCrosshairTool),nameof(IsPositionTool),nameof(IsRotateZTool),nameof(IsRotateXYTool),nameof(IsScaleTool),nameof(IsClipTool),nameof(IsVectorClipTool),nameof(IsDistortTool),nameof(IsClipFamily),nameof(IsDrawingTool),nameof(IsTagsTool),nameof(IsShiftTool),nameof(PositionMode),nameof(ScaleMode),nameof(RotateZMode),nameof(ShiftMode),nameof(DrawingMode),nameof(DrawingPreset),nameof(VisualNumericTag),nameof(VisualTagOperation),nameof(VisualHint)})OnPropertyChanged(property);
     }
@@ -191,6 +203,22 @@ public sealed partial class MainWindowViewModel
         {
             var tool=name;var id="video/tool/"+(tool=="Position"?"position":tool.ToLowerInvariant());
             Register(id,tool+" tool",()=>SelectVisualTool(tool),()=>ActiveVisualTool==tool);
+        }
+        foreach (var (mode, id) in CurvedModes.Zip(CurvedModeIds))
+            Register("video/curve/" + id, "Curved Text: " + mode, () =>
+            { SelectVisualTool("CurvedText"); CurvedTextMode = mode; }, () => IsCurvedTextTool && CurvedTextMode == mode);
+        Register("video/curve/straighten", "Straighten curve", () => EditCurve("Straighten curve", text =>
+            AssCurvedText.ReadPath(text) is { } path ? AssCurvedText.SetPath(text, AssCurvedText.Straighten(path)) : text), () => false, CanEditCurve);
+        Register("video/curve/reverse", "Reverse curve", () => EditCurve("Reverse curve", text =>
+            AssCurvedText.ReadPath(text) is { } path ? AssCurvedText.SetPath(text, AssCurvedText.Reverse(path)) : text), () => false, CanEditCurve);
+        Register("video/curve/remove", "Remove curve", () => EditCurve("Remove curve", AssCurvedText.RemovePath), () => false, CanEditCurve);
+        Register("video/curve/anchor/inherit", "Inherit curve anchor", () => EditCurve("Inherit curve anchor", text =>
+            AssCurvedText.SetAnchor(text, 0)), () => false, CanEditCurve);
+        for (var alignment = 1; alignment <= 9; alignment++)
+        {
+            var value = alignment;
+            Register("video/curve/anchor/" + value, "Curve anchor " + value, () => EditCurve("Change curve anchor", text =>
+                AssCurvedText.SetAnchor(text, value)), () => IsCurvedTextTool && AssCurvedText.Anchor(VisualText, 0) == value, CanEditCurve);
         }
         foreach(var name in VectorModes)
         {

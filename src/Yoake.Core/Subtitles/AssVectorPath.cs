@@ -99,10 +99,10 @@ public sealed class AssVectorPath
         }
         if(has&&closing&&last!=first)yield return new(~Commands.Count,last,last,first,first,false);
     }
-    public (AssCurve Curve,double T,double Distance)? Nearest(AssPoint point)
+    public (AssCurve Curve,double T,double Distance)? Nearest(AssPoint point,bool closing=true)
     {
         (AssCurve Curve,double T,double Distance)? best=null;
-        foreach(var curve in Curves(true))
+        foreach(var curve in Curves(closing))
         {
             var bestT=0d;var distance=double.MaxValue;
             for(var k=0;k<=64;k++){var t=k/64d;var d=VisualGeometry.Distance(curve.At(t),point);if(d<distance){distance=d;bestT=t;}}

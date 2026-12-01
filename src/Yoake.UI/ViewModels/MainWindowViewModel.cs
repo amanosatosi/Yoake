@@ -32,6 +32,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         public Dictionary<AssEvent,KaraokeEntry> Karaoke = [];
         public string KaraokeStatus="";
         public string VisualTool="Crosshair",VectorMode="Select";
+        public string CurvedTextMode = "Arc";
         public string PositionMode="Endpoints",ScaleMode="Drag",RotateZMode="Ring",ShiftMode="All",DrawingMode="Select",DrawingPreset="No preset",NumericVisualTag="bord",VisualTagOperation="Adjust";
         public FastActorState FastActor = new();
         public bool ShowMotionData;
@@ -634,10 +635,23 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             var times=session.FrameTimes;
             var index=FrameNavigation.AtTime(times,seconds);var frameTime=times[index];
             string? subtitleText;
-            if(frameLocal)
+            var marker = IsPerspectiveTool && !IsPlaying && editingLine is { IsComment: false, IsVisualLocked: false } ? _perspectiveMarker : null;
+            if(frameLocal || marker is not null)
             {
-                try{subtitleText=_activeSubtitleDocument?.SerializeFramePreview(editingLine,AudioPreviewValues(),(long)Math.Round(Math.Max(0,frameTime)*1000));}
-                catch(ArgumentException){subtitleText=PreviewSource();}
+                try
+                {
+                    var draft = AudioPreviewValues();
+                    if (marker is not null)
+                    {
+                        var measured = draft is null ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                            : new Dictionary<string, string>(draft, StringComparer.OrdinalIgnoreCase);
+                        var text = measured.GetValueOrDefault("Text", editingLine!.Text);
+                        measured["Text"] = text + marker;
+                        draft = measured;
+                    }
+                    subtitleText = _activeSubtitleDocument?.SerializeFramePreview(editingLine, draft, (long)Math.Round(Math.Max(0,frameTime)*1000));
+                }
+                catch(ArgumentException){subtitleText=PreviewSource();marker=null;}
             }
             else subtitleText=PreviewSource();
             await _videoRequestGate.WaitAsync(cancellationToken);
@@ -658,7 +672,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                         frame=provider.GetFrame(index,_decodedPixels);_decodedPixels=frame.Pixels;
                         _rawPreviewFrame=frameLocal?(provider,index,frame with {Pixels=(byte[])frame.Pixels.Clone()}):null;
                     }
-                    return (Frame:frame,Error:CompositeSubtitles(frame,frameTime,subtitleText,revision));
+                    var error = CompositeSubtitles(frame, frameTime, subtitleText, revision, marker, out var perspective);
+                    return (Frame: frame, Error: error, Perspective: perspective);
                 });
                 // During one ongoing gesture, display completed frames even if a
                 // newer pointer sample arrived while rendering. The serial pump
@@ -689,6 +704,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                 }
                 else _successfulPreviewFrame=null;
                 DisplayedPreviewRevision=result.Error is null?revision:-1;
+                if (marker is not null && IsPerspectiveTool && ReferenceEquals(editingLine, SelectedEvent))
+                    PublishPerspectiveLayout(editingLine!, index, revision, frame.Width, frame.Height, result.Perspective);
                 OnPropertyChanged(nameof(DisplayedPreviewRevision));FrameReady?.Invoke(this,EventArgs.Empty);
             }
             finally { _videoRequestGate.Release(); }

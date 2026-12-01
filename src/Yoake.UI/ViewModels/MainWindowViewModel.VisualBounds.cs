@@ -17,9 +17,10 @@ public sealed partial class MainWindowViewModel
     {
         if(_disposed||!(IsDistortTool||IsScaleTool&&ScaleMode=="Fit rectangle")||HasGesture||ActiveEditor is not {} editor||VideoFrame is null)return;
         var lines=VisibleVisualLines();var size=ScriptSize;var width=(int)Math.Clamp(size.Width,1,4096);var height=(int)Math.Clamp(size.Height,1,2160);
-        var source=PreviewRevision+":"+size+":"+VideoFrame.PixelSize+":"+string.Join(',',lines.Select(l=>l.Line.Number));if(source==_boundsSource)return;_boundsSource=source;
+        var source=ActiveVisualTool+":"+PreviewRevision+":"+size+":"+VideoFrame.PixelSize+":"+string.Join(',',lines.Select(l=>l.Line.Number));if(source==_boundsSource)return;_boundsSource=source;
         var header=VisualMeasurement.Header(editor.Document);
-        var snapshots=lines.Select(l=>(l.Line,Snapshot:VisualMeasurement.Snapshot(l.Line,l.Text))).ToArray();
+        var snapshots=lines.Select(l=>(l.Line,Snapshot:VisualMeasurement.Snapshot(l.Line,
+            IsDistortTool ? AssVisualTags.DistortMeasurementSource(l.Text) : l.Text))).ToArray();
         var key=header+string.Join('\n',snapshots.Select(s=>s.Snapshot));if(key==_boundsRequest)return;_boundsRequest=key;
         _boundsCancellation?.Cancel();_boundsCancellation?.Dispose();var cancellation=new CancellationTokenSource();_boundsCancellation=cancellation;
         VisualBoundsPending=true;_=MeasureVisualBoundsAsync(header,snapshots,size,width,height,cancellation.Token);
