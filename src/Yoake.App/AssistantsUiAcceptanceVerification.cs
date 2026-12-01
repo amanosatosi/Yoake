@@ -25,6 +25,8 @@ internal sealed class AssistantsUiAcceptanceVerification(IClassicDesktopStyleApp
     private string _postprocessBefore="",_recombineBefore="";
     private KanjiTimingWindow? _kanji;
     private string _kanjiBefore="",_sortMetadataBefore="",_karaokeAbsoluteBefore="";
+    private bool _originalMetadataVisibility;
+    private int _karaokeSelectionPhase;
     private SubtitleTrackWindow? _track;
     private Task? _extract;
     private Guid _originalDocument;
@@ -250,18 +252,38 @@ internal sealed class AssistantsUiAcceptanceVerification(IClassicDesktopStyleApp
                         "Comment: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,mangetsu-style,{\\bord2}\r\n"+
                         "Comment: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,{uketsugu},base\r\n"+
                         "Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,{uketsugu}{\\an8\\kt20\\k30}日本{\\kt100\\kf20}မြန်မာ{\\kt50\\ko10}é\r\n");
-                    Require(model.OpenSubtitle(absolutePath),"Open absolute karaoke fixture.");_karaokeAbsoluteBefore=model.ActiveEditor!.Document.Serialize();return;
+                    Require(model.OpenSubtitle(absolutePath),"Open absolute karaoke fixture.");_karaokeAbsoluteBefore=model.ActiveEditor!.Document.Serialize();
+                    _originalMetadataVisibility=model.ShowMangetsuMetadata;
+                    if(model.ShowMangetsuMetadata)await Invoke("grid/display/mangetsu-metadata");return;
                 case 37:
-                    var karaokeGrid=window.FindControl<ListBox>("SubtitleRows")!;var karaokeRow=karaokeGrid.ContainerFromIndex(0) as Control;Require(karaokeRow is { Bounds.Height:>0 }&&karaokeRow.Focus(),"Focus an actual grid row for selection-wide karaoke splitting.");
-                    karaokeRow!.RaiseEvent(new KeyEventArgs { RoutedEvent=InputElement.KeyDownEvent,Key=Avalonia.Input.Key.A,KeyModifiers=KeyModifiers.Control,Source=karaokeRow });return;
+                    // Ctrl+A acts on the projected grid, not hidden renderer records.
+                    // Exercise both visibility modes using the shipping keyboard router.
+                    if(_karaokeSelectionPhase==0)
+                    {
+                        Require(model.Events.Count==3&&model.GridEvents.SequenceEqual(model.Events.Skip(1)),
+                            "Hidden style metadata must leave two visible rows without removing source events.");
+                        SelectAllKaraokeGrid();
+                        _karaokeSelectionPhase=1;_stage--;return;
+                    }
+                    if(_karaokeSelectionPhase==1)
+                    {
+                        RequireKaraokeGridSelection(model.Events.Skip(1).ToArray());
+                        await Invoke("grid/display/mangetsu-metadata");
+                        _karaokeSelectionPhase=2;_stage--;return;
+                    }
+                    Require(model.ShowMangetsuMetadata&&model.GridEvents.SequenceEqual(model.Events),
+                        "Showing Mangetsu metadata must expose all three source records.");
+                    SelectAllKaraokeGrid();return;
                 case 38:
-                    Require(model.SelectedEvents.Count==3,"Select metadata and dialogue through the real grid keyboard router.");window.FindControl<MenuItem>("SubtitleMenu")!.IsSubMenuOpen=true;Press(window.FindControl<MenuItem>("SplitByKaraokeMenu")!);return;
+                    RequireKaraokeGridSelection(model.Events.ToArray());
+                    window.FindControl<MenuItem>("SubtitleMenu")!.IsSubMenuOpen=true;Press(window.FindControl<MenuItem>("SplitByKaraokeMenu")!);return;
                 case 39:
                     Require(model.Events.Count==5&&MangetsuMetadata.Kind(model.Events[0])==MangetsuMetadataKind.Style&&MangetsuMetadata.IsInherited(model.Events[1]),"Karaoke splitting must retain renderer records and produce three dialogue syllables.");
                     var absoluteLines=model.Events.Skip(2).ToArray();Require(absoluteLines.Select(e=>e.Start).SequenceEqual(new[] { "0:00:01.20","0:00:02.00","0:00:01.50" })&&absoluteLines.Select(e=>e.End).SequenceEqual(new[] { "0:00:01.50","0:00:02.20","0:00:04.00" }),"Absolute karaoke starts must retain gaps and backwards resets.");
                     Require(absoluteLines.All(e=>!e.Text.Contains(@"\kt",StringComparison.Ordinal))&&absoluteLines[1].Text.Contains("မြန်မာ",StringComparison.Ordinal)&&absoluteLines[2].Text.Contains("é",StringComparison.Ordinal),"Split timing is relative while Unicode and karaoke tag modes survive.");
                     var absoluteAfter=model.ActiveEditor!.Document.Serialize();await Invoke(CommandIds.EditUndo);Require(model.ActiveEditor.Document.Serialize()==_karaokeAbsoluteBefore,"Absolute splitting undoes in one step.");await Invoke(CommandIds.EditRedo);Require(model.ActiveEditor.Document.Serialize()==absoluteAfter,"Absolute split redo restores exact records.");
                     var absoluteSaved=Path.Combine(options.ProfileDirectory!,"absolute-split.ass");await VerifyViewAwareRoundTrip(absoluteSaved,absoluteAfter,"Absolute karaoke splitting must round-trip through save/reopen.");
+                    if(model.ShowMangetsuMetadata!=_originalMetadataVisibility)await Invoke("grid/display/mangetsu-metadata");
                     return;
                 case 40:
                     await Invoke(CommandIds.GridInsertAfter);model.Draft!.Text="日本語 é မြန်မာ";await Invoke(CommandIds.EditCommit);
@@ -317,6 +339,32 @@ internal sealed class AssistantsUiAcceptanceVerification(IClassicDesktopStyleApp
         catch(Exception error) { _timer.Stop();Program.Fatal("Assistants acceptance stage "+_stage,error);desktop.Shutdown(1); }
         finally { _ticking=false; }
     }
+    private void SelectAllKaraokeGrid()
+    {
+        var grid=window.FindControl<ListBox>("SubtitleRows")!;
+        // Begin from exactly one selected dialogue, so Ctrl+A must actually
+        // expand selection rather than accidentally passing with stale rows.
+        var dialogue=model.GridEvents.Last();
+        model.SelectedEvent=dialogue;
+        model.SetSelectedEvents([dialogue]);
+        var row=grid.ContainerFromIndex(0) as Control;
+        Require(row is {Bounds.Height:>0}&&row.Focus()&&grid.IsKeyboardFocusWithin,
+            "Focus an actual grid row for selection-wide karaoke splitting.");
+        var key=new KeyEventArgs { RoutedEvent=InputElement.KeyDownEvent,Key=Avalonia.Input.Key.A,KeyModifiers=KeyModifiers.Control,Source=row };
+        row!.RaiseEvent(key);
+        Require(key.Handled,"Ctrl+A must be handled by the real grid keyboard router.");
+    }
+
+    private void RequireKaraokeGridSelection(AssEvent[] expected)
+    {
+        var grid=window.FindControl<ListBox>("SubtitleRows")!;
+        Require(model.SelectedEvents.Count==expected.Length&&model.SelectedEvents.ToHashSet().SetEquals(expected)&&
+            grid.SelectedItems is { } selected&&selected.Count==expected.Length&&selected.OfType<AssEvent>().ToHashSet().SetEquals(expected),
+            $"Ctrl+A must select exactly the visible rows in the model and grid: expected {expected.Length}, model {model.SelectedEvents.Count}, grid {grid.SelectedItems?.Count}, metadata shown {model.ShowMangetsuMetadata}.");
+        Require(model.ActiveEditor!.Document.Serialize()==_karaokeAbsoluteBefore,
+            "Selecting rows and changing metadata visibility must not modify the ASS document.");
+    }
+
     private async Task Invoke(string id) { Require(await model.Registry.InvokeAsync(id,new(model.ActiveDocumentId)),"Assistant command failed: "+id+" · "+model.SubtitleStatus); }
     private static void Press(Control control) { Require(control.Focus(),"Assistant action must be focusable.");Key(control,Avalonia.Input.Key.Enter); }
     private static void Key(Control control,Key key)=>control.RaiseEvent(new KeyEventArgs { RoutedEvent=InputElement.KeyDownEvent,Key=key,Source=control });
