@@ -55,7 +55,7 @@ internal sealed class RecoveryUiAcceptanceVerification(IClassicDesktopStyleAppli
                 window.FindControl<MenuItem>("EditMenu")!.IsSubMenuOpen=true;Press(window.FindControl<MenuItem>("OptionsMenu")!,Key.Enter);return;
             case 3:
                 _options=window.OwnedWindows.OfType<OptionsWindow>().SingleOrDefault();if(_options is null){_stage--;return;}
-                Require(_options.TryGetPlatformHandle() is {Handle:not 0},"Real Options dialog.");_options.FindControl<ListBox>("OptionsCategories")!.SelectedItem="Recovery";return;
+                Require(_options.TryGetPlatformHandle() is {Handle:not 0},"Real Options dialog.");_options.SelectSettingsPage("Backup & Recovery");return;
             case 4:
                 var optionsDialog=_options??throw new InvalidOperationException("Expected the recovery Options dialog.");
                 optionsDialog.FindControl<NumericUpDown>("AutosaveInterval")!.Value=1;

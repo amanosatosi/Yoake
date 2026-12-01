@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Presenters;
+using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -40,11 +42,12 @@ internal sealed class OptionsUiAcceptanceVerification(IClassicDesktopStyleApplic
                     _source=model.ActiveEditor!.Document.Serialize();
                     Open();return;
                 case 1:
-                    Require(!Get<ListBox>("OptionsCategories").Items.Cast<object>().Any(item=>Equals(item,"External tools")),"Retired external tools category must not appear.");
+                    Require(!Get<TreeView>("OptionsCategories").Items.OfType<TreeViewItem>().Any(item=>Equals(item.Tag,"External tools")),"Retired external tools category must not appear.");
+                    Require(!Get<Button>("OptionsApply").IsEnabled,"Apply starts disabled with an unchanged draft.");
                     Require(!model.Actions.ContainsKey("tool/assdraw"),"Retired standalone drawing command must not be registered.");
                     if(!_shortcutSearchChecked){Get<TextBox>("OptionsSearch").Text="assistant translation";_stage=11;return;}
                     Require(_dialog!.TryGetPlatformHandle() is { Handle:not 0 }&&!_dialog.ShowInTaskbar,"Options must be a real owned native window without a separate taskbar entry.");
-                    Get<ListBox>("OptionsCategories").SelectedItem="Appearance";
+                    _dialog!.SelectSettingsPage("Appearance/Fonts");
                     Get<NumericUpDown>("UiFontSize").Value=24;Get<FontPicker>("UiFontFamily").OpenBrowser();return;
                 case 2:
                     if(Get<FontPicker>("UiFontFamily").InstalledFamilies.Count==0){_stage--;return;}
@@ -77,26 +80,33 @@ internal sealed class OptionsUiAcceptanceVerification(IClassicDesktopStyleApplic
                 case 5:
                     Get<TextBox>("OptionsSearch").Text="lead-out";return;
                 case 6:
-                    Require(Get<NumericUpDown>("AudioLeadOut").IsEffectivelyVisible,"Search must find individual settings across categories.");
-                    Require(!Get<NumericUpDown>("UiFontSize").IsEffectivelyVisible,"Search must filter unrelated settings.");
-                    Get<TextBox>("OptionsSearch").Text="";Get<ListBox>("OptionsCategories").SelectedItem="Keyboard shortcuts";
+                    NavigateResult("Lead-out");
+                    Require(_dialog!.CurrentSettingsPage=="Audio/Timing"&&Get<NumericUpDown>("AudioLeadOut").IsEffectivelyVisible,"Search navigates to the actual setting on its page.");
+                    Require(!Get<NumericUpDown>("UiFontSize").IsEffectivelyVisible,"Search must hide unrelated settings.");
+                    Get<NumericUpDown>("AudioLeadOut").Value=425;
+                    _dialog.SelectSettingsPage("Hotkeys");
                     Get<CheckBox>("GlobalTimingHotkeysEditor").IsChecked=true;
-                    Get<TextBox>("OptionsSearch").Text="global";
-                    Require(Get<CheckBox>("GlobalTimingHotkeys").IsChecked==true,"The searchable setting must share the shortcut workspace draft.");
-                    Get<TextBox>("OptionsSearch").Text="";Get<ListBox>("OptionsCategories").SelectedItem="Recovery";
+                    Get<TextBox>("OptionsSearch").Text="global timing";
+                    NavigateResult("Global timing keypad overrides");
+                    Require(Get<CheckBox>("GlobalTimingHotkeysEditor").IsChecked==true,"Search must retain the staged shortcut value.");
+                    _dialog.SelectSettingsPage("Backup & Recovery");
                     Get<NumericUpDown>("AutosaveInterval").Value=90;
-                    Get<ListBox>("OptionsCategories").SelectedItem="Audio";
+                    _dialog!.SelectSettingsPage("Audio");
                     Require(Get<CheckBox>("AudioLinkVolume").IsEffectivelyVisible,"Audio options expose the amplitude/volume link.");
                     Get<CheckBox>("AudioLinkVolume").IsChecked=true;
+                    _dialog.SelectSettingsPage("Audio/Display");
                     Get<CheckBox>("AudioWheelZoom").IsChecked=true;
                     Get<CheckBox>("AudioDialogueKeyframes").IsChecked=false;
                     Get<NumericUpDown>("AudioBoundaryThickness").Value=4;
                     Get<ComboBox>("AudioInactiveLines").SelectedItem=AudioInactiveLineMode.PreviousAndNext;
-                    Get<ListBox>("OptionsCategories").SelectedItem="Appearance";
+                    _dialog!.SelectSettingsPage("Appearance/Fonts");
                     Get<NumericUpDown>("UiFontSize").Value=null;Press(Get<Button>("OptionsApply"));
                     Require(model.UiFontSize==_initialSize,"An incomplete numeric setting must not partially save any category.");
-                    Get<NumericUpDown>("UiFontSize").Value=15;Get<ComboBox>("ThemePreference").SelectedItem=ThemePreference.Dark;
+                    Get<NumericUpDown>("UiFontSize").Value=15;
+                    Get<NumericUpDown>("EditFontSize").Value=19;
                     Get<FontPicker>("UiFontFamily").FontName="Yoake missing test font 日本語";
+                    _dialog.SelectSettingsPage("Appearance/Themes");
+                    Get<ComboBox>("ThemePreference").SelectedItem=ThemePreference.Dark;
                     Press(Get<Button>("OptionsApply"));return;
                 case 7:
                     Require(model.UiFontSize==15&&model.AutosaveIntervalSeconds==90&&model.GlobalTimingHotkeys&&model.AudioVolumeLinked&&!model.IsVolumeIndependent,"Apply must publish all categories together, including linked volume.");
@@ -104,37 +114,94 @@ internal sealed class OptionsUiAcceptanceVerification(IClassicDesktopStyleApplic
                     Require(Application.Current!.ActualThemeVariant==Avalonia.Styling.ThemeVariant.Dark,"Applying dark appearance must update the real native window theme.");
                     Require(model.UiFontFamily=="Yoake missing test font 日本語","Missing families must retain the requested name with fallback rendering.");
                     var saved=new SettingsStore(Path.Combine(options.ProfileDirectory!,"settings.json")).Load();
-                    Require(saved.UiFontSize==15&&saved.AutosaveIntervalSeconds==90,"Apply must persist all categories.");
+                    Require(saved.UiFontSize==15&&saved.AutosaveIntervalSeconds==90&&saved.AudioLeadOut==425&&saved.EditorPreferences?.EditFont.Size==19,"Apply must persist all categories.");
                     Require(saved.AudioWheelZoom==true&&saved.AudioDialogueKeyframes==false&&saved.AudioBoundaryThickness==4&&saved.AudioInactiveLines==AudioInactiveLineMode.PreviousAndNext,"Audio preferences must persist.");
-                    Press(Get<Button>("RestoreOptionsDefaults"));return;
+                    Require(!Get<Button>("OptionsApply").IsEnabled,"Apply disables after a successful commit.");
+                    _dialog!.SelectSettingsPage("Appearance/Fonts");
+                    Get<MenuItem>("ResetSettingsCategory").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));return;
                 case 8:
                     Require(Get<NumericUpDown>("UiFontSize").Value==12,"Restore category defaults resets appearance draft.");
-                    Get<ListBox>("OptionsCategories").SelectedItem="Recovery";
+                    _dialog!.SelectSettingsPage("Backup & Recovery");
                     Require(Get<NumericUpDown>("AutosaveInterval").Value==90,"Restore defaults must preserve other categories.");
                     Get<TextBox>("RecoveryDirectory").Focus();return;
                 case 9:
                     var presenter=Get<TextBox>("RecoveryDirectory").GetVisualDescendants().OfType<TextPresenter>().Single();
                     presenter.PreeditText="မြန်မာ";Key(Get<TextBox>("RecoveryDirectory"),Avalonia.Input.Key.Escape);
                     Require(_dialog!.IsVisible&&presenter.PreeditText=="မြန်မာ","IME preedit Escape must not close Options.");
-                    presenter.PreeditText=null;Press(Get<Button>("OptionsCancel"));return;
+                    presenter.PreeditText=null;
+                    _dialog.SelectSettingsPage("Appearance/Themes");
+                    Get<ComboBox>("ThemePreference").SelectedItem=ThemePreference.Light;
+                    Require(Application.Current!.ActualThemeVariant==ThemeVariant.Light,"Theme previews before Apply.");
+                    Press(Get<Button>("OptionsCancel"));return;
                 case 10:
                     Require(model.UiFontSize==15&&model.AutosaveIntervalSeconds==90,"Cancel after Apply keeps the applied values and discards later resets.");
                     Require(_source==model.ActiveEditor!.Document.Serialize(),"Settings must preserve exact subtitle source.");
-                    File.WriteAllText(Path.Combine(options.ProfileDirectory!,"options-tested"),"passed");
-                    _timer.Stop();options.FinishVerification("PASS: native Options draft, cross-setting and shortcut-command search, compact 700×400/24pt layout, monitor working-area sizing, Unicode font preview, fallback, Apply/Cancel, scoped defaults, IME preedit and restart persistence.\n");
-                    StartupDiagnostics.Complete();desktop.Shutdown(0);return;
+                    Require(Application.Current!.ActualThemeVariant==ThemeVariant.Dark,"Cancel restores the last applied theme.");
+                    Open();
+                    Require(_dialog!.CurrentSettingsPage=="Appearance/Themes","Reopening Settings restores the selected page.");
+                    _dialog.Width=820;_dialog.Height=580;
+                    _stage=13;return;
                 case 11:
-                    Require(Get<Button>("OptionsShortcutSearch").IsEffectivelyVisible,"Global search must discover individual shortcut commands by their words.");Press(Get<Button>("OptionsShortcutSearch"));return;
+                    NavigateResult("Translation Assistant");return;
                 case 12:
-                    Require(Get<ListBox>("OptionsCategories").SelectedItem as string=="Keyboard shortcuts"&&Get<TextBox>("HotkeyFilter").Text=="assistant translation","Shortcut search must navigate without losing the query.");
+                    Require(_dialog!.CurrentSettingsPage=="Hotkeys"&&Get<TextBox>("HotkeyFilter").Text=="assistant translation","Shortcut search must navigate without losing the query.");
                     Require(Get<ListBox>("HotkeyCommands").Items.Cast<object>().Any(item=>item.ToString()!.EndsWith(" · tool/translation_assistant",StringComparison.Ordinal)),"Multi-word shortcut filtering must find the actual Translation Assistant command.");
                     _shortcutSearchChecked=true;_stage=1;return;
+                case 13:
+                    _timer.Stop();
+                    await CapturePagesAsync();
+                    _dialog!.Close();
+                    File.WriteAllText(Path.Combine(options.ProfileDirectory!,"options-tested"),"passed");
+                    options.FinishVerification("PASS: Native Settings navigation and search, shared draft, compact layout, fonts, theme preview and rollback, scoped defaults, IME, profile restart, and both theme screenshot sets.\n");
+                    StartupDiagnostics.Complete();desktop.Shutdown(0);return;
             }
         }
         catch(Exception error) { _timer.Stop();Program.Fatal("Options acceptance stage "+_stage,error);desktop.Shutdown(1); }
         finally { _ticking=false; }
         await Task.CompletedTask;
     }
+    private void NavigateResult(string label)
+    {
+        var results = Get<ListBox>("OptionsSearchResults");
+        Require(results.IsEffectivelyVisible, "Search results must be visible.");
+        var match = results.Items.FirstOrDefault(item => item?.ToString()?.StartsWith(label, StringComparison.OrdinalIgnoreCase) == true);
+        Require(match is not null, "Search result is missing: " + label);
+        results.SelectedItem = match;
+        Key(results, Avalonia.Input.Key.Enter);
+    }
+
+    private async Task CapturePagesAsync()
+    {
+        var directory = Path.Combine(Path.GetDirectoryName(options.VerificationReport!)!, Path.GetFileNameWithoutExtension(options.VerificationReport!) + "-settings");
+        Directory.CreateDirectory(directory);
+        string[] pages =
+        [
+            "General", "General/Default Styles", "Subtitle Editing", "Subtitle Editing/Edit Box", "Subtitle Editing/Subtitle Grid",
+            "Subtitle Editing/Character Counter", "Audio", "Audio/Timing", "Audio/Display", "Audio/Karaoke", "Video",
+            "Video/Playback & Navigation", "Video/Visual Tools", "Video/Resolution & Color Matrix", "Appearance",
+            "Appearance/Themes", "Appearance/Fonts", "Appearance/Colors", "Appearance/Icons & Toolbar", "Hotkeys",
+            "Backup & Recovery", "Automation", "Automation/Script Loading", "Automation/Script Appearance", "Advanced",
+            "Advanced/Audio", "Advanced/Video", "Advanced/Renderer", "Advanced/Performance"
+        ];
+        foreach (var (theme, name) in new[] { (ThemeVariant.Light, "light"), (ThemeVariant.Dark, "dark") })
+        {
+            _dialog!.RequestedThemeVariant = theme;
+            Get<ComboBox>("OptionsColorScheme").SelectedIndex = theme == ThemeVariant.Dark ? 1 : 0;
+            foreach (var page in pages)
+            {
+                _dialog.SelectSettingsPage(page);
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                Require(_dialog.CurrentSettingsPage == page, "Cannot open Settings page: " + page);
+                Require(_dialog.ActualThemeVariant == theme, "Settings screenshot must use the requested theme.");
+                var size = _dialog.ClientSize;
+                using var capture = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height)), new Vector(96, 96));
+                capture.Render(_dialog);
+                var file = page.Replace("/", "-").Replace(" & ", "-").Replace(" ", "-").ToLowerInvariant();
+                capture.Save(Path.Combine(directory, name + "-" + file + ".png"));
+            }
+        }
+    }
+
     private void Open() { _dialog=new(model);_dialog.Show(window); }
     private static void Press(Control control) { Require(control.Focus(),"Options action must be focusable.");Key(control,Avalonia.Input.Key.Enter); }
     private static void Key(Control control,Key key) => control.RaiseEvent(new KeyEventArgs { RoutedEvent=InputElement.KeyDownEvent,Key=key,Source=control });

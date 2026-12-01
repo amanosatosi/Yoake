@@ -72,7 +72,7 @@ internal sealed class HotkeyUiAcceptanceVerification(IClassicDesktopStyleApplica
                     _options=window.OwnedWindows.OfType<OptionsWindow>().Single();
                     Require(_options.IsVisible&&_options.ClientSize.Width>=650&&_options.ClientSize.Height>=460,"Keyboard settings must have usable real-window geometry.");
                     Require(InOptions<ComboBox>("HotkeyContext").Items.Count==Enum.GetValues<HotkeyContext>().Length,"All reference and Yoake contexts must be selectable.");
-                    InOptions<ListBox>("OptionsCategories").SelectedItem="Keyboard shortcuts";
+                    _options!.SelectSettingsPage("Hotkeys");
                     await Choose(CommandIds.SubtitleNew);Capture(Key.K,KeyModifiers.Control|KeyModifiers.Alt);
                     var previousShortcut=model.Actions[CommandIds.SubtitleNew].Shortcut;
                     Press(InOptions<Button>("ChangeHotkey"),Key.Enter);
@@ -150,7 +150,7 @@ internal sealed class HotkeyUiAcceptanceVerification(IClassicDesktopStyleApplica
                     Require(ReferenceEquals(waveform,model.WaveformSamples)&&ReferenceEquals(times,model.FrameTimes)&&model.CurrentFrame==_frame,"View changes must retain the providers and keyboard playback position.");
                     Press(Grid,Key.O,KeyModifiers.Alt);return;
                 case 13:
-                    _options=window.OwnedWindows.OfType<OptionsWindow>().Single();InOptions<ListBox>("OptionsCategories").SelectedItem="Keyboard shortcuts";
+                    _options=window.OwnedWindows.OfType<OptionsWindow>().Single();_options!.SelectSettingsPage("Hotkeys");
                     // Let the newly visible page realize before sending native keyboard focus.
                     await Dispatcher.UIThread.InvokeAsync(()=>
                     {

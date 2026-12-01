@@ -171,7 +171,7 @@ internal sealed class AutomationAppearanceAcceptance(IClassicDesktopStyleApplica
             var command = model.Registry.InvokeAsync(CommandIds.AppOptions, new()).AsTask();
             await Until(() => desktop.Windows.OfType<OptionsWindow>().Any(candidate => candidate.IsVisible), "Settings did not open.");
             var settings = desktop.Windows.OfType<OptionsWindow>().Single(candidate => candidate.IsVisible);
-            settings.FindControl<ListBox>("OptionsCategories")!.SelectedItem = "Automation Appearance";
+            settings.SelectSettingsPage("Automation/Script Appearance");
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
             return (settings, command);
         }

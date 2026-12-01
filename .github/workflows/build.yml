@@ -360,7 +360,7 @@ jobs:
         if: ${{ !cancelled() && steps.portable_package.conclusion == 'success' }}
         shell: pwsh
         run: .\ci\smoke_windows.ps1 -Executable artifacts\Yoake\Yoake.exe -VerificationRoot artifacts\ui-startup-verification -MediaFixturesRoot artifacts\editor-fixtures -FullAcceptance
-      - name: Verify separate packaged keyboard and settings acceptance
+      - name: Verify separate packaged keyboard and editor acceptance
         shell: pwsh
         run: .\ci\acceptance_windows.ps1 -Executable artifacts\Yoake\Yoake.exe -VerificationRoot artifacts\ui-keyboard-acceptance -MediaFixturesRoot artifacts\editor-fixtures
       - name: Verify packaged editor domain and native media/rendering providers
@@ -373,6 +373,16 @@ jobs:
           if (-not $process.WaitForExit(60000)) { $process.Kill(); throw 'Packaged editor verification timed out.' }
           if (Test-Path $report) { Get-Content $report }
           if ($process.ExitCode -ne 0) { throw "Packaged editor verification failed: $($process.ExitCode)" }
+      - name: Verify packaged Settings in a clean and restored profile
+        if: ${{ !cancelled() && steps.portable_package.conclusion == 'success' }}
+        shell: pwsh
+        run: .\ci\acceptance_settings_windows.ps1 -Executable artifacts\Yoake\Yoake.exe -VerificationRoot artifacts\settings-verification -MediaFixturesRoot artifacts\editor-fixtures
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Yoake-Windows-Settings-screenshots
+          path: artifacts/settings-verification
+          if-no-files-found: warn
       - name: Verify packaged style import and line folding
         if: ${{ !cancelled() && steps.portable_package.conclusion == 'success' }}
         shell: pwsh
