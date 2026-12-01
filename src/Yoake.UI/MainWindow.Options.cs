@@ -26,6 +26,14 @@ public partial class MainWindow
         await dialog.ShowDialog(this);
     }
 
+    public async Task ShowChatStyleEditorAsync(ChatStyleEditorRequest request, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var dialog = new ChatStyleEditorWindow(request);
+        using var registration = token.Register(() => Dispatcher.UIThread.Post(() => { if (dialog.IsVisible) dialog.Close(); }));
+        await dialog.ShowDialog(this);
+    }
+
     private void RefreshJapaneseBrackets()
     {
         var flyout=new Avalonia.Controls.MenuFlyout();

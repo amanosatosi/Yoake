@@ -140,6 +140,25 @@ public sealed partial class MainWindowViewModel
             }, context => !_disposed && _activeId is not null && (context.DocumentId is null || context.DocumentId == _activeId) &&
                 SelectedEvent is { IsComment: false, IsVisualLocked: false } && !HasGesture && Dialogs is not null));
         Actions[gradients] = new Yoake.UI.Commands.RegistryCommand(_registry, gradients, CurrentContext, hotkeys: () => HotkeyProfile);
+        const string chat = "edit/chat/style";
+        _registry.Register(new(new(chat, "Mangetsu Chat Style…", "Edit the active event’s chat appearance", "Edit"), async (_, token) =>
+        {
+            if (Dialogs is null || !CommitDraft() || ActiveEditor is not { } editor || SelectedEvent is not { } line ||
+                CaptureFormattingTarget() is not { } current) return;
+            var style = editor.Document.Styles.FirstOrDefault(style => style.Name == line.Style);
+            bool Apply(AssTextEdit edit)
+            {
+                if (!current()) return false;
+                FormatText("Edit Mangetsu chat style", (_, _, _, _) => edit);
+                current = CaptureFormattingTarget() ?? (() => false);
+                return true;
+            }
+            var presets = Path.Combine(Path.GetDirectoryName(RecentColorsPath)!, "chat-appearance-presets.json");
+            await Dialogs.ShowChatStyleEditorAsync(new(new(line.Text, TextSelectionStart, TextSelectionEnd),
+                AssChatStyle.Defaults(style), RecentColorsPath, presets, Apply), token);
+        }, context => !_disposed && _activeId is not null && (context.DocumentId is null || context.DocumentId == _activeId) &&
+            SelectedEvent is { IsComment: false } && !HasGesture && Dialogs is not null));
+        Actions[chat] = new Yoake.UI.Commands.RegistryCommand(_registry, chat, CurrentContext, hotkeys: () => HotkeyProfile);
     }
     // A modal result belongs to the exact editor, draft and text range that opened
     // it. Neither tab activation nor edits/undo while it is pending may redirect it.

@@ -34,6 +34,7 @@ public interface IEditorDialogs
     Task<FontChoice?> ChooseFontAsync(string family,string size,CancellationToken token=default)=>Task.FromResult<FontChoice?>(null);
     Task<AssColor?> ChooseColorAsync(AssColor color,CancellationToken token=default)=>Task.FromResult<AssColor?>(null);
     Task ShowGradientEditorAsync(GradientEditorRequest request, CancellationToken token) => Task.CompletedTask;
+    Task ShowChatStyleEditorAsync(ChatStyleEditorRequest request, CancellationToken token) => Task.CompletedTask;
     Task<ulong?> ChooseSubtitleTrackAsync(IReadOnlyList<Yoake.Core.Media.MatroskaSubtitleTrack> tracks,CancellationToken token=default)=>Task.FromResult<ulong?>(null);
     Task<int?> ChooseAudioTrackAsync(IReadOnlyList<Yoake.Core.Media.AudioTrackInfo> tracks,int? current,CancellationToken token=default)=>Task.FromResult<int?>(null);
     Task<int?> ChooseSubtitleEncodingAsync()=>Task.FromResult<int?>(null);

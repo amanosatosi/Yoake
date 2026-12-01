@@ -33,6 +33,9 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
     private AssStyle? _first, _second;
     private AssColorDialog? _colors;
     private Task<bool>? _mediaLoading;
+    private Task<bool>? _chatEditing;
+    private AssEvent? _chatLine;
+    private const string ChatSource = @"{\chatmode2\msgtitle(Preview)\t(0,500,\msgtitlec&H123456&)}|Aki:\Nおはよう||May:\Nမင်္ဂလာပါ|";
     private long _draftRevision;
     private byte[]? _beforeDraft;
     private string? _committedText;
@@ -234,12 +237,56 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
                 if (!_motionInput.Tick()) { _stage--; return false; }
                 var restore=model.Registry.InvokeAsync(CommandIds.WorkspaceActivateTab,new(),_originalTab);
                 Require(restore.IsCompletedSuccessfully&&restore.Result,"Restore the original document after tracking verification.");return false;
+            case 21:
+                _chatLine=model.Events.First(line=>!line.IsComment);
+                model.SelectedEvent=_chatLine;
+                model.ActiveEditor!.SetField(_chatLine,"Text",ChatSource,"Chat appearance fixture");
+                OpenChatEditor();return false;
+            case 22:
+            {
+                var dialog=window.OwnedWindows.SingleOrDefault(owned=>owned.Name=="MangetsuChatStyle");
+                if(dialog is not {IsVisible:true}){_stage--;return false;}
+                Require(dialog.FindControl<Control>("ChatPhonePreview") is {Bounds.Height:>=240},"Chat editor needs a usable phone preview.");
+                Capture(dialog,"mangetsu-chat-style",1);
+                PressChatButton(dialog,"ChatOk");return false;
+            }
+            case 23:
+                if(!_chatEditing!.IsCompleted){_stage--;return false;}
+                Require(_chatEditing.Result&&_chatLine!.Text==ChatSource,"Closing unchanged must preserve every source byte.");
+                OpenChatEditor();return false;
+            case 24:
+            {
+                var dialog=window.OwnedWindows.SingleOrDefault(owned=>owned.Name=="MangetsuChatStyle");
+                if(dialog is not {IsVisible:true}){_stage--;return false;}
+                dialog.FindControl<ComboBox>("ChatSurface")!.SelectedItem="Read receipt";
+                dialog.FindControl<ComboBox>("ChatReceipt")!.SelectedIndex=2;
+                dialog.FindControl<NumericUpDown>("ChatReadDelay")!.Value=750;
+                Require(_chatLine!.Text==ChatSource,"The phone preview must keep pending edits local.");
+                PressChatButton(dialog,"ChatApply");
+                Require(_chatLine.Text.Contains(@"\readmark2\readtime750",StringComparison.Ordinal),"Apply must emit the actual Mangetsu receipt syntax.");
+                dialog.FindControl<NumericUpDown>("ChatReadDelay")!.Value=1250;
+                PressChatButton(dialog,"ChatCancel");return false;
+            }
+            case 25:
+                if(!_chatEditing!.IsCompleted){_stage--;return false;}
+                Require(_chatEditing.Result&&_chatLine!.Text.Contains(@"\readtime750",StringComparison.Ordinal),"Cancel must preserve only the applied appearance.");
+                Invoke(model.Registry,CommandIds.EditUndo);
+                Require(_chatLine.Text==ChatSource,"One undo must restore the exact chat dialogue and transform source.");return false;
             default:
                 Require(styles.Preview.LastError is null,"Latest style preview failed: "+styles.Preview.LastError);
                 if(!styles.Preview.HasCurrentFrame||styles.Preview.DisplayedRevision<_previewRevision)return false;
                 CheckStyleFields();Capture(styles,"styles-dark-narrow",1);
                 return true;
         }
+    }
+
+    private void OpenChatEditor() => _chatEditing=model.Registry.InvokeAsync("edit/chat/style",new()).AsTask();
+
+    private static void PressChatButton(Window dialog,string name)
+    {
+        var button=dialog.FindControl<Button>(name)!;
+        Require(button.Command?.CanExecute(null)==true,$"{name} must have a usable command.");
+        button.Command!.Execute(null);
     }
     private void CheckVirtualizedGrid()
     {
@@ -625,7 +672,7 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
     {
         var entry=input.GetVisualDescendants().OfType<TextBox>().Single(t=>t.Name=="PART_TextBox");
         Require(entry.Bounds.Width>=(compact?24:48)&&entry.Bounds.Height>=20,$"{input.Name}: editable numeric area collapsed to {entry.Bounds}.");
-        Require(input.Bounds.Width>=(compact?52:86),$"{input.Name}: numeric field width must be usable.");
+        Require(input.Bounds.Width>=(compact?52:86),$"{input.Name}: numeric field width must be usable (field {input.Bounds}, editable area {entry.Bounds}).");
         Require(input.Bounds.Height<=30,$"{input.Name}: compact numeric field must not retain a tall inner Fluent control (field {input.Bounds}, entry {entry.Bounds}).");
     }
 

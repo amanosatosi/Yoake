@@ -110,6 +110,11 @@ public static class IconGeometries
     {
         internal static readonly Geometry Value = Build(("F1 M 18.4453,2.82422 L 17.6367,5.30859 L 17.9297,7.67578 L 14.9531,8.47266 L 14.0273,6.26953 L 12.082,4.53516 L 10.2539,5.58984 L 10.7812,8.14453 L 12.2227,10.043 L 10.043,12.2227 L 8.14453,10.7812 L 5.58984,10.2539 L 4.53516,12.082 L 6.26953,14.0273 L 8.47266,14.9531 L 7.67578,17.9297 L 5.30859,17.6367 L 2.82422,18.4453 L 2.82422,20.5664 L 5.30859,21.375 L 17.625,21.375 C 17.625,19.305 19.305,17.625 21.375,17.625 L 21.375,5.30859 L 20.5664,2.82422 L 18.4453,2.82422 z", false, 0.75, PenLineCap.Round, PenLineJoin.Round), ("F1 M 10.875,21.375 L 14.625,21.375 C 14.625,17.649 17.649,14.625 21.375,14.625 L 21.375,10.875 C 15.579,10.875 10.875,15.579 10.875,21.375 z", true, 0.75, PenLineCap.Round, PenLineJoin.Round));
     }
+    public static Geometry ChatStyle => ChatStyleHolder.Value;
+    private static class ChatStyleHolder
+    {
+        internal static readonly Geometry Value = Build(("F1 M6 2 H18 A2 2 0 0 1 20 4 V20 A2 2 0 0 1 18 22 H6 A2 2 0 0 1 4 20 V4 A2 2 0 0 1 6 2 Z M8 7 H15 V11 H10 L8 13 Z M11 14 H16 V18 H11 Z", false, 1.5, PenLineCap.Round, PenLineJoin.Round));
+    }
     public static Geometry Clip => ClipHolder.Value;
     private static class ClipHolder
     {
