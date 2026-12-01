@@ -266,6 +266,29 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
             {
                 var dialog=window.OwnedWindows.SingleOrDefault(owned=>owned.Name=="MangetsuChatStyle");
                 if(dialog is not {IsVisible:true}){_stage--;return false;}
+                dialog.FindControl<ComboBox>("ChatSurface")!.SelectedItem="Right message";
+                PressChatButton(dialog,"ChatColor");return false;
+            }
+            case 25:
+            {
+                var dialog=window.OwnedWindows.SingleOrDefault(owned=>owned.Name=="MangetsuChatStyle");
+                var picker=dialog?.OwnedWindows.OfType<AssColorDialog>().SingleOrDefault();
+                if(picker is not {IsVisible:true}){_stage--;return false;}
+                var hex=picker.GetVisualDescendants().OfType<TextBox>().Single(input=>input.Name=="HtmlHex");
+                hex.Text="#D23861";
+                Require(picker.SelectedColor==new AssColor(210,56,97,0),"Nested chat picker must update the actual selected color.");
+                var ok=picker.GetVisualDescendants().OfType<Button>().Single(button=>button.IsDefault&&button.Content is "OK");
+                Require(ok.Command?.CanExecute(null)==true,"Nested picker must allow accepting valid color.");
+                ok.Command!.Execute(null);return false;
+            }
+            case 26:
+            {
+                var dialog=window.OwnedWindows.SingleOrDefault(owned=>owned.Name=="MangetsuChatStyle");
+                if(dialog is not {IsVisible:true}||dialog.OwnedWindows.OfType<AssColorDialog>().Any()){_stage--;return false;}
+                var swatch=dialog.FindControl<Button>("ChatColor")!;
+                var paint=(Grid)swatch.Content!;
+                Require(paint.Children.OfType<Border>().Single().Background is ISolidColorBrush brush&&brush.Color==Color.FromRgb(210,56,97),"Accepted nested picker color must reach the chat swatch.");
+                Require(_chatLine!.Text==ChatSource,"Accepting a nested color must update the swatch without applying the subtitle.");
                 dialog.FindControl<ComboBox>("ChatSurface")!.SelectedItem="Right bubble";
                 dialog.FindControl<NumericUpDown>("ChatBorderWidth")!.Value=3;
                 dialog.FindControl<NumericUpDown>("ChatOutlineWidth")!.Value=2;
@@ -276,12 +299,12 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
                 PressChatButton(dialog,"ChatApply");
                 Require(_chatLine.Text.Contains(@"\readmark2\readtime750",StringComparison.Ordinal),"Apply must emit the actual Mangetsu receipt syntax.");
                 var chat=AssChatStyle.Read(_chatLine.Text,AssChatStyle.Defaults());
-                Require(chat.Right.BorderWidth==3&&chat.Right.OutlineWidth==2&&chat.Right.Background==AssChatStyle.DefaultPalette().Right.Background,
+                Require(chat.Right.BorderWidth==3&&chat.Right.OutlineWidth==2&&chat.Right.Background==AssChatStyle.DefaultPalette().Right.Background&&chat.Right.Text==new AssColor(210,56,97,0),
                     "Apply must serialize independent stroke widths and the actual default green palette.");
                 dialog.FindControl<NumericUpDown>("ChatReadDelay")!.Value=1250;
                 PressChatButton(dialog,"ChatCancel");return false;
             }
-            case 25:
+            case 27:
                 if(!_chatEditing!.IsCompleted){_stage--;return false;}
                 Require(_chatEditing.Result&&_chatLine!.Text.Contains(@"\readtime750",StringComparison.Ordinal),"Cancel must preserve only the applied appearance.");
                 Invoke(model.Registry,CommandIds.EditUndo);

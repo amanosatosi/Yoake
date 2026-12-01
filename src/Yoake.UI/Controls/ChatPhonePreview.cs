@@ -68,16 +68,16 @@ internal sealed class ChatPhonePreview(ChatAppearance appearance) : Control
 
     private void Bubble(DrawingContext context, Rect box, ChatBubbleStyle bubble, string name, string text, int index)
     {
-        var border = bubble.BorderWidth > 0 ? new Pen(Brush(bubble.Border), Math.Min(8, bubble.BorderWidth)) : null;
-        var outline = bubble.OutlineWidth > 0 ? new Pen(Brush(bubble.Outline), Math.Min(9, 2 * bubble.OutlineWidth)) : null;
+        var border = bubble.BorderWidth > 0 ? new Pen(Brush(bubble.Border), Math.Min(8, 2 * Math.Log(1 + bubble.BorderWidth))) : null;
+        var outline = bubble.OutlineWidth > 0 ? new Pen(Brush(bubble.Outline), Math.Min(3, Math.Log(1 + bubble.OutlineWidth))) : null;
         context.DrawRectangle(Brush(bubble.Background), border, box, 13, 13);
         var nameText = Text(name, bubble.Name, 13);
         var body = Text(text, bubble.Text, 14);
         body.MaxTextWidth = box.Width - 20;
         var namePosition = new Point(box.X + 12, box.Y + 8);
         var bodyPosition = namePosition + new Vector(0, 20);
-        PaintText(context, nameText, bubble.Name, null, namePosition);
-        PaintText(context, body, bubble.Text, outline, bodyPosition);
+        context.DrawText(nameText, namePosition);
+        PaintText(context, body, outline, bodyPosition);
         _targets.Add((new(namePosition, new Size(nameText.Width + 3, nameText.Height)), index + 1));
         var bodyBounds = new Rect(bodyPosition, new Size(body.Width, body.Height));
         _targets.Add((bodyBounds, index));
@@ -95,9 +95,12 @@ internal sealed class ChatPhonePreview(ChatAppearance appearance) : Control
     private static FormattedText Text(string value, AssColor color, double size) =>
         new(value, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, size, Brush(color));
 
-    private static void PaintText(DrawingContext context, FormattedText text, AssColor fill, Pen? outline, Point origin)
+    private static void PaintText(DrawingContext context, FormattedText text, Pen? outline, Point origin)
     {
-        if (outline is not null && text.BuildGeometry(origin) is { } geometry) context.DrawGeometry(null, outline, geometry);
+        // The miniature uses 14-DIP glyphs, not full script-sized text.
+        // Keep the outline behind the shaped glyph fill and scale its width.
+        if (outline is not null && text.BuildGeometry(origin) is { } geometry)
+            context.DrawGeometry(null, outline, geometry);
         // Paint the original glyphs over the stroke, not the geometry fill.
         context.DrawText(text, origin);
     }

@@ -113,7 +113,7 @@ public sealed class AssColorDialog : Window
         _dropper.SamplingFailed+=e=>_commands.ReportFailure("color/eyedropper",e);
         dropperButton.VerticalAlignment=VerticalAlignment.Center;
         dropperRow.Children.Add(dropperButton);dropperRow.Children.Add(_dropper);
-        var recent=Palette("Recent colors",_recent.Load(),true,8);recent.Name="RecentColors";
+        var recent=Palette("Recent colors",LoadRecentColors(),true,8);recent.Name="RecentColors";
         var sampling=new Grid{Name="SamplingAndRecent",ColumnDefinitions=new("Auto,*"),ColumnSpacing=6};sampling.Children.Add(dropperRow);Grid.SetColumn(recent,1);sampling.Children.Add(recent);right.Children.Add(sampling);
         var palette=Palette("Palette",fixedColors.Select(rgb=>new AssColor((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,0)),false,16);
         right.Children.Add(palette);
@@ -121,10 +121,21 @@ public sealed class AssColorDialog : Window
         // Style mode uses the text fields’ native clipboard context menus.
         ActionButton(clipboardBar,"color/copy","Copy exact",async()=>{if(Clipboard is null)return;var data=new DataTransfer();data.Add(DataTransferItem.CreateText(_color.StyleValue));await Clipboard.SetDataAsync(data);await Clipboard.FlushAsync();});
         ActionButton(clipboardBar,"color/paste","Paste",async()=>{if(Clipboard is null)return;using var data=await Clipboard.TryGetDataAsync();var text=data is null?null:await data.TryGetTextAsync();if(ColorSpace.TryHtml(text,_color.Transparency,out var c)||AssColor.TryParse(text,out c)){_color=c;Refresh();}else Invalid("Clipboard does not contain an ASS or HTML color.");});
-        ActionButton(bar,"color/accept","OK",()=>{if(_valid){_recent.Remember(_color);Close((AssColor?)_color);}return Task.CompletedTask;},accept:true);
+        ActionButton(bar,"color/accept","OK",()=>{if(_valid){RememberColor();Close((AssColor?)_color);}return Task.CompletedTask;},accept:true);
         ActionButton(bar,"color/cancel","Cancel",()=>{Close();return Task.CompletedTask;},cancel:true);
         AddHandler(KeyDownEvent,(_,e)=>{if(e.Key==Key.Escape&&_dropper.IsSampling){_dropper.Cancel();e.Handled=true;}},RoutingStrategies.Tunnel);
         Deactivated+=(_,_)=>_dropper.Cancel();Closed+=(_,_)=>_dropper.Cancel();Refresh();
+    }
+    // Color history is optional; failure must not block color selection.
+    private IReadOnlyList<AssColor> LoadRecentColors()
+    {
+        try{return _recent.Load();}
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException){System.Diagnostics.Debug.WriteLine(e.Message);return [];}
+    }
+    private void RememberColor()
+    {
+        try{_recent.Remember(_color);}
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException){System.Diagnostics.Debug.WriteLine(e.Message);}
     }
     private void ActionButton(Panel bar,string id,string text,Func<Task> action,bool enabled=true,bool cancel=false,bool accept=false)
     {

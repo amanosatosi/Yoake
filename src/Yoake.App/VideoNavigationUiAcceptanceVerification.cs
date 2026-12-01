@@ -110,7 +110,7 @@ internal sealed class VideoNavigationUiAcceptanceVerification(IClassicDesktopSty
                     var motion=window.FindControl<Button>("VisualMotionTrack")!;
                     var visualLock=window.FindControl<Avalonia.Controls.Primitives.ToggleButton>("VideoVisualLock")!;
                     var speed=window.FindControl<ComboBox>("VideoPlaybackSpeed")!;
-                    Require(utility.Children.SequenceEqual(new Control[]{motion,visualLock})&&Grid.GetColumn(utility)+1==Grid.GetColumn(speed),"Motion tracking and LOCK must be immediately left of playback speed.");
+                    Require(utility.Children.SequenceEqual(new Control[]{motion,visualLock})&&Avalonia.Controls.Grid.GetColumn(utility)+1==Avalonia.Controls.Grid.GetColumn(speed),"Motion tracking and LOCK must be immediately left of playback speed.");
                     Require(ReferenceEquals(motion.Command,model.Actions["video/motion-track"])&&ReferenceEquals(visualLock.Command,model.Actions["video/visual/lock"]),"Video utility controls must invoke the real commands.");
                     var row=window.FindControl<Grid>("VideoPlaybackControls")!;
                     var aligned=new Control[]{transport,motion,visualLock,speed,window.FindControl<VideoZoomControl>("VideoZoom")!};
