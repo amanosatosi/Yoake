@@ -314,7 +314,8 @@ internal sealed class HotkeyUiAcceptanceVerification(IClassicDesktopStyleApplica
     private void Click(string name)
     {
         Press(InOptions<Button>(name),Key.Enter);
-        if(name!="OptionsApply")Press(InOptions<Button>("OptionsApply"),Key.Enter);
+        var apply=InOptions<Button>("OptionsApply");
+        if(name!="OptionsApply"&&apply.IsEnabled)Press(apply,Key.Enter);
     }
     private async Task VerifyDocumentTabsAsync()
     {

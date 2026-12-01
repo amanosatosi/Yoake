@@ -137,7 +137,7 @@ public sealed partial class OptionsWindow : Window
         var actions=new StackPanel { Orientation=Orientation.Horizontal, Spacing=8 }; Grid.SetColumn(actions,1);footer.Children.Add(actions);
         foreach(var (label,name) in new[] { ("OK","OptionsOk"),("Cancel","OptionsCancel"),("Apply","OptionsApply") })
         {
-            var button=new Button { Content=label, Name=name, MinWidth=72, IsCancel=label=="Cancel", IsDefault=label=="OK" }; Register(button);actions.Children.Add(button);
+            var button=new Button { Content=label, Name=name, MinWidth=72, IsCancel=label=="Cancel", IsDefault=label=="OK", IsEnabled=label!="Apply" }; Register(button);actions.Children.Add(button);
             if(label=="Apply")_applyButton=button;
             button.Click+=async (_,_)=>{ if(label=="Cancel")Close(); else if(await SaveAsync()&&label=="OK")Close(); };
         }
@@ -151,7 +151,7 @@ public sealed partial class OptionsWindow : Window
         Opened+=(_,_)=>ScheduleWorkingAreaFit();ScalingChanged+=(_,_)=>ScheduleWorkingAreaFit();
         Closing+=(_,e)=> { if(_applying)e.Cancel=true; };
         Closed+=(_,_)=>{_closed=true;_model.RestoreOptionsPreview();_model.RememberSettingsWindow(CurrentSettingsPage,ClientSize.Width,ClientSize.Height);};
-        Reload(); SelectSettingsPage(_model.SettingsLastPage); _names.Complete();
+        Reload(); UpdateApplyButton(); SelectSettingsPage(_model.SettingsLastPage); _names.Complete();
     }
 
     private void ScheduleWorkingAreaFit()=>Avalonia.Threading.Dispatcher.UIThread.Post(()=>
@@ -230,7 +230,11 @@ public sealed partial class OptionsWindow : Window
         var control=new CheckBox { Name=name,Content=new TextBlock { Text=label,TextWrapping=TextWrapping.Wrap } };
         Avalonia.Automation.AutomationProperties.SetName(control,label);
         Add(category,label,description,control,()=>control.IsChecked=get(_draft),()=>_draft=set(_draft,get(defaults)));
-        control.IsCheckedChanged+=(_,_)=>{if(!_loading) _draft=set(_draft,control.IsChecked==true);};
+        control.IsCheckedChanged+=(_,_)=>
+        {
+            var value=control.IsChecked==true;
+            if(!_loading&&get(_draft)!=value)_draft=set(_draft,value);
+        };
     }
     private void Number(string category,string label,string description,string name,decimal min,decimal max,Func<AppSettings,decimal> get,Func<AppSettings,decimal,AppSettings> set,AppSettings defaults)
     {
