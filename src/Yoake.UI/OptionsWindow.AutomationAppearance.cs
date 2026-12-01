@@ -26,8 +26,11 @@ public sealed partial class OptionsWindow
         const string category = "Automation/Script Appearance";
         var defaultSkin = defaults.AutomationWorkspace?.GlobalSkin ?? new();
         AutomationGlobalSkinPreferences DraftSkin() => _draft.AutomationWorkspace?.GlobalSkin ?? defaultSkin;
-        void Edit(AutomationGlobalSkinPreferences skin) =>
+        void Edit(AutomationGlobalSkinPreferences skin)
+        {
+            if (DraftSkin() == skin) return;
             _draft = _draft with { AutomationWorkspace = (_draft.AutomationWorkspace ?? new()) with { GlobalSkin = skin } };
+        }
 
         var modes = new GlobalSkinModeChoice[]
         {
