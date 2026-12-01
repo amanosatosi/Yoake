@@ -6,6 +6,21 @@ namespace Yoake.Core.Tests;
 public sealed class AssChatStyleTests
 {
     [Fact]
+    public void NewChatDefaultsToZeroOutlineOnBothSides()
+    {
+        foreach(var appearance in new[]{AssChatStyle.Defaults(),AssChatStyle.DefaultPalette()})
+        {
+            Assert.Equal(0,appearance.Left.OutlineWidth);
+            Assert.Equal(0,appearance.Right.OutlineWidth);
+            Assert.Equal(0,appearance.Left.BorderWidth);
+            Assert.Equal(0,appearance.Right.BorderWidth);
+            var authored=AssChatStyle.Read(@"{\bs3}Message",appearance);
+            Assert.Equal(3,authored.Left.OutlineWidth);
+            Assert.Equal(3,authored.Right.OutlineWidth);
+        }
+    }
+
+    [Fact]
     public void RendererTupleOrderColorAndTransparencyAreIndependentForBothSides()
     {
         const string tuple = "(&H112233&,10,$white,$32,8899AA,&H03&,00FFEE,04,11000,010203,05,-2)";

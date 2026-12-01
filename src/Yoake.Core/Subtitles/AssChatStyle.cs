@@ -25,7 +25,9 @@ public static class AssChatStyle
         var name = Read("SecondaryColour", new(255, 0, 0, 0));
         var fill = Read("OutlineColour", new(0, 0, 0, 0));
         var panel = Read("BackColour", new(0, 0, 0, 0));
-        var width = TryWidth(style?.Get("Outline"), out var outlineWidth) ? outlineWidth : 2;
+        // A new chat has no text outline. A supplied subtitle style is only
+        // used to resolve existing inherited paint, so Apply can replace it.
+        var width = TryWidth(style?.Get("Outline"), out var outlineWidth) ? outlineWidth : 0;
         var side = new ChatBubbleStyle(text, name, fill, fill, 0, fill, width);
         return new(panel, null, null, side, side, 0, 0);
     }
