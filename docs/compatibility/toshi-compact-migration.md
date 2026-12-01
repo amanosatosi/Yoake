@@ -76,6 +76,22 @@ The initial audit introduced this ledger. The baseline passed [GitHub Actions ru
 
 - View → Show Mangetsu Metadata projects the existing event collection without initial style declarations by default. Actor Colorcoding, ordinary comments and late declarations remain visible. The setting preserves source row coordinates for project scroll restoration. Grid navigation, drag selection, Find/Replace and adjoining timing use the visible rows. Automation and document serialization still use the full event collection.
 - The Effect parser recognizes flat braced annotations around the reserved identifier. A top-level `{uketsugu}` marks inheritance, including when other Effect text is present. The editor preserves the original Effect. The full-track preview, frame-local preview and gradient authoring preview canonicalize initial metadata identifiers only in the renderer’s copy.
-- Tests cover annotated and malformed Effects, nested inheritance markers, renderer-only normalization, byte-identical visibility changes, searches and adjoining timing. Style Editor pending state, linked operands and style import conflict resolution remain open.
+- Tests cover annotated and malformed Effects, nested inheritance markers, renderer-only normalization, byte-identical visibility changes, searches and adjoining timing.
+
+### Style import
+
+- The existing Import actions open a native conflict dialog. Script imports show both authoring resolutions when they differ. Replace, Replace All, Skip and Keep Both cover same-name conflicts, including styles referenced by inherited events. Keep Both accepts a custom name. Cancel leaves the import unapplied. Import keeps the source values and the destination resolution.
+- `StyleImportSession` checks both document revisions before publishing one undo operation. It retains custom style fields, replaces covered declarations, remaps renamed styles, resets and actor whitelist entries, and imports inherited events in source order. A skipped definition continues using the existing destination style. Existing catalog transfer and clipboard commands still use their normal paths.
+- Core tests cover mixed conflict choices, annotated metadata, references, cancellation, stale sessions and undo/redo. The independent packaged check exercises the existing Styles Manager Import command, the native resolution warning, Cancel and Replace All.
+
+### Line folding
+
+- Subtitle → Line folds and the grid context menu offer creation, toggle, expand, collapse and removal. A row marker opens and closes its fold directly. Nested folds retain their own expanded state. The grid projects visible events, while the document, Mangetsu and Automation retain every event. Fold changes undo as one operation.
+- `AegisubExtradata` preserves unrelated entries and reads and writes the Aegisub `[Aegisub Extradata]` section, `{=id}` references and `_aegi_folddata` endpoint values. Clipboard copies and duplicates remap complete pairs. Partial copies omit fold markers without losing their dialogue. Sorting keeps fold boundaries fixed and sorts within the resulting segments. Invalid or orphaned markers cannot hide dialogue.
+- Core tests cover nested folds, invalid ranges, sorting, deletion and undo, clipboard remapping, renderer input, and ASS round-trips. Managed UI tests cover projection and command routing. The independent packaged check exercises the grid gutter control, nested undo and save/reopen.
+
+### Deferred at the end of this pass
+
+- Extended Style Editor property editing and pending state, Automation compatibility and startup work, Burmese localization, advanced motion tracking, and the outstanding renderer authoring parity checks are deferred. The Styles Manager layout and color picker are outside the narrowed migration. Earlier packaged acceptance runs reported unrelated Styles Manager numeric width failures, including `StyleMarginL` and `StyleOutline`. [Windows acceptance run 46671927493](https://github.com/amanosatosi/Yoake/actions/runs/46671927493)
 
 OCR, region detection, PaddleOCR, 39/Miku K-Timing, application-specific packaging and unrelated dependency upgrades are outside this migration.

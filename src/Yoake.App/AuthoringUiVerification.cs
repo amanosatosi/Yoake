@@ -498,7 +498,8 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
         GridLayoutVerification.Verify(window,model.Events);
         var header=window.FindControl<Grid>("ColumnHeader")!;
         Require(header.Children.OfType<TextBlock>().All(t=>t.IsVisible),"Populated metadata fixture must expose every grid column.");
-        Require(!window.FindControl<Border>("SubtitleGridRegion")!.GetVisualDescendants().OfType<Button>().Any(),"Grid must not have a permanent button toolbar.");
+        Require(!window.FindControl<Border>("SubtitleGridRegion")!.GetVisualDescendants().OfType<Button>()
+            .Any(button=>!button.Classes.Contains("fold-toggle")),"Grid must not have a permanent button toolbar.");
         Require(rows.GetVisualDescendants().OfType<Grid>().Any(g=>g.Classes.Contains("comment")),"Comment state must reach the theme-aware row class.");
     }
     private static void CheckNavigation(AssTextBox text)

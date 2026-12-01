@@ -83,6 +83,7 @@ public sealed partial class SubtitleEditor
             if (change.Kind == DialogTimeChangeKind.Split)
             {
                 other = active.Clone();
+                StripFoldReference(other);
                 other.Start = AssTime.Format(interval.StartMilliseconds);
                 other.End = AssTime.Format(interval.EndMilliseconds);
                 var copy = other;

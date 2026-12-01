@@ -369,6 +369,28 @@ jobs:
           if (-not $process.WaitForExit(60000)) { $process.Kill(); throw 'Packaged editor verification timed out.' }
           if (Test-Path $report) { Get-Content $report }
           if ($process.ExitCode -ne 0) { throw "Packaged editor verification failed: $($process.ExitCode)" }
+      - name: Verify packaged style import and line folding
+        if: ${{ !cancelled() && steps.portable_package.conclusion == 'success' }}
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path artifacts/Yoake/Yoake.exe).Path
+          $output = New-Item -ItemType Directory -Force -Path artifacts/style-import-fold-verification
+          $report = Join-Path $output.FullName 'verification.txt'
+          $profile = Join-Path $output.FullName 'profile'
+          $arguments = '--verify-ui-style-import-folds "{0}" --profile-directory "{1}" --diagnostics-directory "{2}"' -f $report, $profile, $output.FullName
+          $process = Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Hidden -PassThru
+          if (-not $process.WaitForExit(60000)) { $process.Kill(); throw 'Style import and folding verification timed out.' }
+          if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
+          if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report) -or
+              (Get-Content -LiteralPath $report -Raw) -notmatch '(?m)^PASS:') {
+            throw "Style import and folding verification failed: $($process.ExitCode)"
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Yoake-style-import-fold-verification
+          path: artifacts/style-import-fold-verification
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v7
         if: always()
         with:

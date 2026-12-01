@@ -76,7 +76,7 @@ public sealed partial class MainWindowViewModel
     private void CancelGestureCore() { FinishDialogTimeChange();FinishKaraokeGesture(false);FinishAudioTimingGesture(false);var gesture=_gesture; _gesture=null; gesture?.Dispose(); _visualBaseline=[]; if(gesture is not null){ReloadDraft();OnPropertyChanged(nameof(IsDrawingGesture));GestureEnded?.Invoke(this,EventArgs.Empty);} }
     public (double Width,double Height) ScriptSize => (int.TryParse(_activeSubtitleDocument?.GetScriptInfo("PlayResX"),out var w)&&w>0?w:384,int.TryParse(_activeSubtitleDocument?.GetScriptInfo("PlayResY"),out var h)&&h>0?h:288);
     private AssEvent[] Selection() => SelectedEvents.Where(Events.Contains).DefaultIfEmpty(SelectedEvent).OfType<AssEvent>()
-        .Where(line => !_hiddenStyleEvents.Contains(line)).Distinct().ToArray();
+        .Where(line => !_hiddenStyleEvents.Contains(line) && FoldHeaderFor(line) is null).Distinct().ToArray();
     private void Select(AssEvent? line) { SetSelectedEvents(line is null?Array.Empty<AssEvent>():new[]{line}); SelectedEvent=line; }
     private void Navigate(int delta)
     {
@@ -103,7 +103,8 @@ public sealed partial class MainWindowViewModel
         IsSynchronizingSelection=true;
         try{if(redo)_undo.Redo();else _undo.Undo();}
         finally{IsSynchronizingSelection=false;}
-        if(SelectedEvent is null||GridIndexOf(SelectedEvent)<0)Select(GridEvents.ElementAtOrDefault(Math.Max(0,Math.Min(previous,GridEvents.Count-1))));
+        if(SelectedEvent is { } active && FoldHeaderFor(active) is { } header)Select(header);
+        else if(SelectedEvent is null||GridIndexOf(SelectedEvent)<0)Select(GridEvents.ElementAtOrDefault(Math.Max(0,Math.Min(previous,GridEvents.Count-1))));
         SetSelectedEvents(SelectedEvents.Where(Events.Contains).ToArray());
         ReloadDraft();OnPropertyChanged(nameof(SelectedEvent));OnPropertyChanged(nameof(StyleNames));OnPropertyChanged(nameof(ActorNames));
     }

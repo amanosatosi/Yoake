@@ -88,7 +88,7 @@ public sealed partial class SubtitleEditor(AssDocument document)
     public AssEvent Insert(AssEvent? reference, bool after, long start = 0)
     {
         if (reference is not null) Require(reference);
-        var line = reference?.Clone() ?? Document.NewEvent(); line.Text = "";
+        var line = reference?.Clone() ?? Document.NewEvent(); StripFoldReference(line); line.Text = "";
         line.Start = AssTime.Format(start); line.End = AssTime.Format(start + 2000);
         var index = reference is null ? Document.Events.Count : Document.Events.IndexOf(reference) + (after ? 1 : 0);
         var before = Document.Events.ElementAtOrDefault(index);
@@ -131,7 +131,7 @@ public sealed partial class SubtitleEditor(AssDocument document)
     public IReadOnlyList<AssEvent> Duplicate(IEnumerable<AssEvent> selection)
     {
         var lines = Ordered(selection); var copies = lines.Select(l => l.Clone()).ToArray(); if (lines.Length == 0) return copies;
-        InsertCopies(lines,copies,"Duplicate subtitles");return copies;
+        InsertCopies(lines,copies,"Duplicate subtitles",keepFolds:true);return copies;
     }
     public void ToggleComment(IEnumerable<AssEvent> selection)
     {
@@ -158,7 +158,7 @@ public sealed partial class SubtitleEditor(AssDocument document)
     {
         var lines = Ordered(selection); if (lines.Length == 0) return; var set = lines.ToHashSet();
         var step=Math.Sign(direction);
-        if(step==0||!lines.Any(line=>{var i=Document.Events.IndexOf(line)+step;return i>=0&&i<Document.Events.Count&&!set.Contains(Document.Events[i]);}))return;
+        if(step==0||!lines.Any(line=>{var i=Document.Events.IndexOf(line)+step;return i>=0&&i<Document.Events.Count&&!set.Contains(Document.Events[i])&&CanReorderAcrossFold(line,Document.Events[i]);}))return;
         if (direction > 0) Array.Reverse(lines);
         Structure("Move subtitles", () =>
         {
@@ -166,7 +166,7 @@ public sealed partial class SubtitleEditor(AssDocument document)
             foreach(var line in lines)
             {
                 var from=order.IndexOf(line);var to=from+Math.Sign(direction);
-                if(to<0||to>=order.Count||set.Contains(order[to]))continue;
+                if(to<0||to>=order.Count||set.Contains(order[to])||!CanReorderAcrossFold(line,order[to]))continue;
                 Document.Swap(line,order[to]);(order[from],order[to])=(order[to],order[from]);
             }
         });
@@ -175,7 +175,7 @@ public sealed partial class SubtitleEditor(AssDocument document)
     {
         Require(line); var text = line.Text; cursor = AssText.SafeSplitIndex(text, cursor);
         if (cursor <= 0 || cursor >= text.Length) throw new ArgumentException("Place the cursor between characters outside override blocks.");
-        var second = line.Clone(); second.Text = AssText.LeadingOverrides(text[..cursor]) + text[cursor..];
+        var second = line.Clone(); StripFoldReference(second); second.Text = AssText.LeadingOverrides(text[..cursor]) + text[cursor..];
         var midpoint = ((line.StartMilliseconds ?? 0) + (line.EndMilliseconds ?? 0)) / 2;
         second.Start = AssTime.Format(midpoint);
         using var transaction = Undo.BeginTransaction("Split subtitle");
@@ -198,7 +198,8 @@ public sealed partial class SubtitleEditor(AssDocument document)
         // layouts, keep just the Format declaration required to round-trip them.
         var output = new List<string>();
         var format = AssDocument.EventFormat;
-        foreach (var line in Ordered(selection))
+        var lines = Ordered(selection);
+        foreach (var line in lines)
         {
             if (!format.SequenceEqual(line.Format,StringComparer.OrdinalIgnoreCase))
             {
@@ -207,6 +208,16 @@ public sealed partial class SubtitleEditor(AssDocument document)
             }
             output.Add(line.Serialize());
         }
+        if (lines.Any(line => line.ExtraDataPrefix.Length > 0))
+        {
+            var ids = lines.SelectMany(line => AegisubExtradata.References(line.ExtraDataPrefix)).Select(reference => reference.Id).ToHashSet();
+            var entries = Document.Extradata().Values.Where(entry => ids.Contains(entry.Id)).ToArray();
+            if (entries.Length > 0)
+            {
+                output.Add(AegisubExtradata.Section);
+                output.AddRange(entries.Select(entry => entry.Serialize()));
+            }
+        }
         return string.Join("\r\n",output);
     }
     public IReadOnlyList<AssEvent> Paste(string text, AssEvent? before)
@@ -214,8 +225,9 @@ public sealed partial class SubtitleEditor(AssDocument document)
         if (before is not null) Require(before);
         var parsed = AssDocument.Parse(text.StartsWith('[') ? text : "[Events]\nFormat: " + string.Join(",", AssDocument.EventFormat) + "\n" + text);
         var copies = parsed.Events.Select(l => l.Clone()).ToArray();
+        var extradata = PrepareExtradataCopies(parsed, parsed.Events, copies, keepFolds:true);
         if (copies.Length == 0) { var line = Document.NewEvent(); line.Text = text; copies = [line]; }
-        Structure("Paste subtitles", () => { foreach (var line in copies) Document.Insert(line, before); }); return copies;
+        Structure("Paste subtitles", () => { foreach (var line in copies) Document.Insert(line, before); Document.AddExtradata(extradata); }); return copies;
     }
     public AssStyle AddStyle(AssStyle? source = null)
     {

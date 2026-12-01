@@ -113,6 +113,7 @@ public partial class App : Application
                 else if(_startup.FontCollectorAcceptance)new FontCollectorUiAcceptanceVerification(desktop,window,viewModel,_startup).Start();
                 else if(_startup.AudioTimingAcceptance)new AudioTimingUiAcceptanceVerification(desktop,window,viewModel,_startup).Start();
                 else if (_startup.AutomationAppearanceAcceptance) new AutomationAppearanceAcceptance(desktop, window, viewModel, _startup).Start();
+                else if (_startup.StyleImportAndFoldingAcceptance) new StyleImportAndFoldingAcceptance(desktop, window, viewModel, _startup).Start();
                 else new UiStartupVerification(desktop, window, viewModel, _startup).Start();
             }
             desktop.MainWindow = window;

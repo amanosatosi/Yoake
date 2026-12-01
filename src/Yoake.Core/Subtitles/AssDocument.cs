@@ -51,7 +51,11 @@ public sealed partial class AssDocument
                     var kind = raw[..colon].Trim(); var payload = colon + 1;
                     while (payload < raw.Length && char.IsWhiteSpace(raw[payload])) payload++;
                     if (section.Equals("[Events]", StringComparison.OrdinalIgnoreCase) && (kind.Equals("Dialogue", StringComparison.OrdinalIgnoreCase) || kind.Equals("Comment", StringComparison.OrdinalIgnoreCase)))
-                        record = new AssEvent(raw[..payload], format, SplitFields(raw[payload..], format, true));
+                    {
+                        var evt = new AssEvent(raw[..payload], format, SplitFields(raw[payload..], format, true));
+                        evt.ReadExtraDataPrefix();
+                        record = evt;
+                    }
                     else if (section.Equals("[V4+ Styles]", StringComparison.OrdinalIgnoreCase) && kind.Equals("Style", StringComparison.OrdinalIgnoreCase))
                         record = new AssStyle(raw[..payload], format, SplitFields(raw[payload..], format, false));
                 }
@@ -251,11 +255,12 @@ public sealed partial class AssDocument
     private void Terminate() { if (Source.Count > 0 && Source[^1].Ending.Length == 0) Source[^1] = Source[^1] with { Ending = _newline }; }
     internal void Remove(AssRecord record) { Source.RemoveAll(l => ReferenceEquals(l.Record, record)); Synchronize(); Touch(); }
     internal void Swap(AssRecord a, AssRecord b) { var x = Source.FindIndex(l => ReferenceEquals(l.Record, a)); var y = Source.FindIndex(l => ReferenceEquals(l.Record, b)); if (x < 0 || y < 0) return; Source[x] = Source[x] with { Record = b }; Source[y] = Source[y] with { Record = a }; Synchronize(); Touch(); }
-    internal void Restore(IReadOnlyList<SourceLine> source, bool resetCollections = false) { Source = [.. source]; Synchronize(resetCollections); Touch(); }
+    internal void Restore(IReadOnlyList<SourceLine> source, bool resetCollections = false) { Source = [.. source]; _lineFolds = null; Synchronize(resetCollections); Touch(); }
     private void Synchronize(bool resetCollections = false)
     {
         if(_updateDepth>0){_pendingSync=true;_pendingReset|=resetCollections;return;}
         var events = Source.Select(l => l.Record).OfType<AssEvent>().ToArray(); var styles = Source.Select(l => l.Record).OfType<AssStyle>().ToArray();
+        if (_lineFolds is not null && !_events.SequenceEqual(events)) _lineFolds = null;
         foreach (var record in _events.Cast<AssRecord>().Concat(_styles)) record.PropertyChanged -= RecordChanged;
         if (resetCollections) { _events.ReplaceAll(events); _styles.ReplaceAll(styles); }
         else { Sync(_events, events); Sync(_styles, styles); }
@@ -287,7 +292,8 @@ public sealed partial class AssDocument
     private void RecordChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if(e.PropertyName?.StartsWith("Display",StringComparison.Ordinal)==true)return;
-        if(e.PropertyName is not "Number" and not "IsActive" and not "IsCurrent")
+        if(e.PropertyName==nameof(AssEvent.ExtraDataPrefix))_lineFolds=null;
+        if(e.PropertyName is not "Number" and not "IsActive" and not "IsCurrent" and not nameof(AssEvent.Fold) and not nameof(AssEvent.HasFold) and not nameof(AssEvent.FoldIsCollapsed))
         {Touch();if(sender is AssEvent line)line.ShowDraft(null);}
     }
     internal void Touch() { _cached = null; if(_updateDepth>0){_pendingChange=true;return;} Revision++; Changed?.Invoke(this, EventArgs.Empty); }

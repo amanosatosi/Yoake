@@ -210,6 +210,16 @@ public static class IconGeometries
     {
         internal static readonly Geometry Value = Build(("F1 M 7.875,3.375 C 6.75,3.375 5.25,3.75 5.25,4.5 L 5.25,10.5 L 10.5,10.5 L 10.5,4.5 C 10.5,3.75 9,3.375 7.875,3.375 z M 16.125,3.375 C 15,3.375 13.5,3.75 13.5,4.5 L 13.5,10.5 L 18.75,10.5 L 18.75,4.5 C 18.75,3.75 17.25,3.375 16.125,3.375 z", false, 0.65, PenLineCap.Round, PenLineJoin.Round), ("F1 M 6,8.625 C 4.5,8.625 2.25,9 2.25,9.75 L 2.25,19.5 L 9.75,19.5 L 9.75,9.75 C 9.75,9 7.5,8.625 6,8.625 z M 18,8.625 C 16.5,8.625 14.25,9 14.25,9.75 L 14.25,19.5 L 21.75,19.5 L 21.75,9.75 C 21.75,9 19.5,8.625 18,8.625 z", false, 0.65, PenLineCap.Round, PenLineJoin.Round), ("F1 M 6,11.25 L 8.25,9.75 L 15.75,9.75 L 18,11.25 L 18,15.75 C 16.5,15.75 14.25,16.125 14.25,16.875 L 9.75,16.875 C 9.75,16.125 7.5,15.75 6,15.75 L 6,11.25 z", false, 0.65, PenLineCap.Round, PenLineJoin.Round), ("F1 M 10.5,15.75 C 10.5,14.8125 13.5,14.8125 13.5,15.75 L 13.5,17.25 L 10.5,17.25 L 10.5,15.75 z", false, 0.65, PenLineCap.Round, PenLineJoin.Round), ("F1 M 10.5,17.25 C 10.5,18 13.5,18 13.5,17.25 C 13.5,16.5 10.5,16.5 10.5,17.25 z", false, 0.65, PenLineCap.Round, PenLineJoin.Round), ("F1 M 2.25,19.5 C 2.25,21 9.75,21 9.75,19.5 C 9.75,18 2.25,18 2.25,19.5 z M 14.25,19.5 C 14.25,21 21.75,21 21.75,19.5 C 21.75,18 14.25,18 14.25,19.5 z", false, 0.65, PenLineCap.Round, PenLineJoin.Round), ("F1 M 8.25,14.25 L 8.25,9.75 M 6,15.75 L 8.25,14.25 L 15.75,14.25 L 18,15.75 M 15.75,9.75 L 15.75,14.25", false, 0.65, PenLineCap.Round, PenLineJoin.Round));
     }
+    public static Geometry FoldClosed => FoldClosedHolder.Value;
+    private static class FoldClosedHolder
+    {
+        internal static readonly Geometry Value = Build(("F1 M8 4 L17 12 L8 20 Z", true, 0, PenLineCap.Flat, PenLineJoin.Miter));
+    }
+    public static Geometry FoldOpen => FoldOpenHolder.Value;
+    private static class FoldOpenHolder
+    {
+        internal static readonly Geometry Value = Build(("F1 M4 8 H20 L12 17 Z", true, 0, PenLineCap.Flat, PenLineJoin.Miter));
+    }
     public static Geometry FontCollector => FontCollectorHolder.Value;
     private static class FontCollectorHolder
     {

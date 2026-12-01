@@ -101,6 +101,7 @@ public sealed partial class SubtitleEditor
         }
 
         var metadata = PrepareStyleMetadata(session.Source, mapping);
+        var extradata = PrepareExtradataCopies(session.Source, metadata, metadata, keepFolds:false);
         var covered = metadata.Where(line => MangetsuMetadata.Kind(line) == MangetsuMetadataKind.Style)
             .Select(line => MangetsuMetadata.ReferenceName(line.Style)).ToHashSet(StringComparer.Ordinal);
         var replaced = replacements.Values.Select(style => MangetsuMetadata.DefinitionName(style.Name)).ToHashSet(StringComparer.Ordinal);
@@ -116,6 +117,7 @@ public sealed partial class SubtitleEditor
                             ? line with { Record = replacement } : line).ToArray());
                 foreach (var style in added) Document.Insert(style);
                 InsertStyleMetadata(metadata);
+                Document.AddExtradata(extradata);
             });
         return imported;
     }

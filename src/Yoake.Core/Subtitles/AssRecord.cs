@@ -31,13 +31,36 @@ public abstract class AssRecord : INotifyPropertyChanged
         if (name is "Start" or "End") { Notify(name + "Milliseconds"); Notify("Duration"); }
     }
     internal void RestoreFields(string[] fields) { Fields = (string[])fields.Clone(); Notify(""); }
-    internal string Serialize() => Prefix + string.Join(',', Fields);
+    internal virtual string Serialize() => Prefix + string.Join(',', Fields);
     protected void Notify(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
 public sealed class AssEvent : AssRecord
 {
     internal AssEvent(string prefix, string[] format, string[] fields) : base(prefix, format, fields) { }
+    private string _extraData = "";
+    internal string ExtraDataPrefix
+    {
+        get => _extraData;
+        set { if (_extraData != value) { _extraData = value; Notify(nameof(ExtraDataPrefix)); } }
+    }
+
+    internal void ReadExtraDataPrefix()
+    {
+        var index = Index("Text");
+        if (index < 0 || index >= Fields.Length || !AegisubExtradata.TryPrefix(Fields[index], out var length)) return;
+        _extraData = Fields[index][..length];
+        Fields[index] = Fields[index][length..];
+    }
+
+    internal override string Serialize()
+    {
+        var index = Index("Text");
+        if (_extraData.Length == 0 || index < 0 || index >= Fields.Length) return base.Serialize();
+        var fields = (string[])Fields.Clone();
+        fields[index] = _extraData + fields[index];
+        return Prefix + string.Join(',', fields);
+    }
     public string Kind => Prefix[..Prefix.IndexOf(':')].Trim();
     public bool IsComment => Kind.Equals("Comment", StringComparison.OrdinalIgnoreCase);
     public int Number { get; private set; }
@@ -86,7 +109,19 @@ public sealed class AssEvent : AssRecord
         RestorePrefix(Prefix[..start]+(comment?"Comment":"Dialogue")+Prefix[end..]);
     }
     internal void Renumber(int number) { if(Number==number)return; Number = number; Notify(nameof(Number)); }
-    public AssEvent Clone() => new(Prefix, (string[])Format.Clone(), (string[])Fields.Clone());
+    public AssEvent Clone() => new(Prefix, (string[])Format.Clone(), (string[])Fields.Clone()) { _extraData = this._extraData };
+
+    public LineFold? Fold { get; private set; }
+    public bool HasFold => Fold is not null;
+    public bool FoldIsCollapsed => Fold?.IsCollapsed == true;
+    internal void ShowFold(LineFold? fold)
+    {
+        if (Fold == fold) return;
+        Fold = fold;
+        Notify(nameof(Fold));
+        Notify(nameof(HasFold));
+        Notify(nameof(FoldIsCollapsed));
+    }
 }
 
 public sealed class AssStyle : AssRecord

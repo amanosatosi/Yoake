@@ -10,7 +10,7 @@ public enum SubtitleSortKey { Start,End,Style,Actor,Effect,Layer,Text,TextStripp
 // Capture on the caller thread, calculate in a cancellable job, apply on UI.
 public sealed class SubtitleSortSnapshot
 {
-    internal sealed record Entry(AssEvent Line,int Position,bool Selected,bool Protected,long Start,long End,int Layer,string Style,string Actor,string Effect,string Text);
+    internal sealed record Entry(AssEvent Line,int Position,bool Selected,bool Protected,bool FoldEndpoint,long Start,long End,int Layer,string Style,string Actor,string Effect,string Text);
     internal SubtitleEditor Editor {get;}
     internal long Revision {get;}
     private readonly Entry[] _entries;private readonly SubtitleSortKey _key;
@@ -41,8 +41,8 @@ public sealed class SubtitleSortSnapshot
         }
         for(var start=0;start<sorted.Length;)
         {
-            cancellationToken.ThrowIfCancellationRequested();if(!sorted[start].Selected){start++;continue;}
-            var end=start+1;while(end<sorted.Length&&sorted[end].Selected)end++;
+            cancellationToken.ThrowIfCancellationRequested();if(!sorted[start].Selected||sorted[start].FoldEndpoint){start++;continue;}
+            var end=start+1;while(end<sorted.Length&&sorted[end].Selected&&!sorted[end].FoldEndpoint)end++;
             // Selected blocks retain their upstream semantics. Renderer records
             // stay in their exact slots while dialogue sorts around them.
             var count=0;for(var i=start;i<end;i++){cancellationToken.ThrowIfCancellationRequested();if(!sorted[i].Protected)count++;}
@@ -83,8 +83,9 @@ public sealed partial class SubtitleEditor
     {
         if(!Enum.IsDefined(key))throw new ArgumentException("Unknown sort key.");
         var selected=selection is null?null:Ordered(selection).ToHashSet();
+        var folds=Document.LineFolds;
         return new(this,Document.Events.Select((line,index)=>new SubtitleSortSnapshot.Entry(line,index,selected is null||selected.Contains(line),MangetsuMetadata.Kind(line)!=MangetsuMetadataKind.None||MangetsuMetadata.IsInherited(line),
-            line.StartMilliseconds??long.MaxValue,line.EndMilliseconds??long.MaxValue,
+            folds.IsEndpoint(line),line.StartMilliseconds??long.MaxValue,line.EndMilliseconds??long.MaxValue,
             int.TryParse(line.Layer,NumberStyles.Integer,CultureInfo.InvariantCulture,out var layer)?layer:int.MaxValue,line.Style,line.Actor,line.Effect,line.Text)).ToArray(),key);
     }
     public void ApplySort(SubtitleSortOrder order)
@@ -104,6 +105,7 @@ public sealed partial class SubtitleEditor
     public void SwapLines(IEnumerable<AssEvent> selection)
     {
         var lines=Ordered(selection);if(lines.Length!=2)throw new ArgumentException("Select exactly two lines to swap.");
+        if (!CanReorderAcrossFold(lines[0], lines[1])) throw new ArgumentException("Remove the fold before moving these lines across its boundary.");
         Structure("Swap subtitles",()=>Document.Swap(lines[0],lines[1]));
     }
 }

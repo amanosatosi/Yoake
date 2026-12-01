@@ -825,6 +825,35 @@ public sealed partial class EditorWorkflowTests : IDisposable
         Assert.Equal(0,timing.Adjoin(setStart:true).Count);
     }
 
+    [Fact]
+    public async Task FoldCommandsProjectNestedRowsAndNavigateTheVisibleGrid()
+    {
+        var path=Path.Combine(_root,"fold-command.ass");
+        File.WriteAllText(path,AssDocument.CreateEmpty().Serialize()+string.Concat(Enumerable.Range(0,7)
+            .Select(index=>$"Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,Row {index}\n")));
+        Assert.True(_model.OpenSubtitle(path));
+        var rows=_model.Events.ToArray();
+        _model.SelectedEvent=rows[2];_model.SetSelectedEvents([rows[1],rows[4]]);
+        await Command("grid/fold/create");
+        Assert.Equal(new[]{rows[0],rows[1],rows[5],rows[6]},_model.GridEvents);
+        Assert.Same(rows[1],_model.SelectedEvent);
+        Assert.Equal(rows,_model.Events);
+        await Command(CommandIds.GridLineNext);
+        Assert.Same(rows[5],_model.SelectedEvent);
+        await Command(CommandIds.GridSelectAll);
+        Assert.Equal(_model.GridEvents,_model.SelectedEvents);
+        _model.SelectedEvent=rows[0];_model.SetSelectedEvents([rows[0],rows[6]]);
+        await Command("grid/fold/create");
+        Assert.Equal(rows[0],Assert.Single(_model.GridEvents));
+        await Command("grid/fold/open");
+        Assert.Equal(new[]{rows[0],rows[1],rows[5],rows[6]},_model.GridEvents);
+        await Command(CommandIds.EditUndo);
+        Assert.Equal(rows[0],Assert.Single(_model.GridEvents));
+        await Command("grid/fold/open_all");Assert.Equal(rows,_model.GridEvents);
+        await Command("grid/fold/clear_all");Assert.Empty(_model.ActiveEditor!.Document.LineFolds.Folds);
+        Assert.Equal(rows,_model.Events);
+    }
+
     public void Dispose(){_model.Dispose();Directory.Delete(_root,true);}
     private sealed class UnavailableAutomationProvider : Yoake.Core.Automation.IAutomationRuntimeProvider
     {

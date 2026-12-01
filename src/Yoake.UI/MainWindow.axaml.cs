@@ -503,11 +503,19 @@ public partial class MainWindow : Window, IEditorDialogs
     private Point _gridDragOrigin;
     private int _gridDragEnd=-1;
     private bool _gridDragging;
+    private async void FoldToggleClick(object? sender, RoutedEventArgs e)
+    {
+        if (_model is { } model && sender is Button { DataContext: AssEvent line } && model.GridIndexOf(line) >= 0)
+            await model.Registry.InvokeAsync("grid/fold/toggle", new(model.ActiveDocumentId), line);
+    }
+
     private void GridDragPressed(object? sender,PointerPressedEventArgs e)
     {
         ClearGridDrag();
         if(e.Pointer.Type!=PointerType.Mouse||e.ClickCount!=1||e.KeyModifiers!=Avalonia.Input.KeyModifiers.None||
             !e.GetCurrentPoint(SubtitleRows).Properties.IsLeftButtonPressed||_model is not {} model||e.Source is not Visual source)return;
+        if(source is Button { Classes: var classes } && classes.Contains("fold-toggle") ||
+            source.GetVisualAncestors().OfType<Button>().Any(button => button.Classes.Contains("fold-toggle")))return;
         var item=source as ListBoxItem??source.GetVisualAncestors().OfType<ListBoxItem>().FirstOrDefault();
         if(item?.DataContext is not AssEvent line||!model.Events.Contains(line))return;
         _gridDragPointer=e.Pointer;_gridDragAnchor=line;_gridDragDocument=model.ActiveDocumentId;

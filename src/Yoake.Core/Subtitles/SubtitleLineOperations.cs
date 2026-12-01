@@ -18,7 +18,7 @@ public sealed partial class SubtitleEditor
         var text=line.Text;cursor=AssText.SafeSplitIndex(text,cursor);
         if(cursor<=0||cursor>=text.Length)throw new ArgumentException("Place the cursor between characters outside override blocks.");
         if(line.StartMilliseconds is not {} start||line.EndMilliseconds is not {} end||end<start)throw new ArgumentException("Invalid subtitle timing.");
-        var second=line.Clone();second.Text=AssTextOperations.OverridesBefore(text,cursor)+text[cursor..];
+        var second=line.Clone();StripFoldReference(second);second.Text=AssTextOperations.OverridesBefore(text,cursor)+text[cursor..];
         var split=start;
         if(mode==CursorSplitTiming.Estimate)
         {
@@ -64,8 +64,9 @@ public sealed partial class SubtitleEditor
         InsertCopies(lines,plans.Select(plan=>plan.Copy).ToArray(),"Insert frame splits");transaction.Commit();
         return plans.Select(plan=>plan.Copy).ToArray();
     }
-    private void InsertCopies(AssEvent[] lines,AssEvent[] copies,string name)
+    private void InsertCopies(AssEvent[] lines,AssEvent[] copies,string name,bool keepFolds=false)
     {
+        var extradata = PrepareExtradataCopies(Document, lines, copies, keepFolds);
         var original=Document.Events.ToArray();var selected=lines.ToHashSet();var mapping=lines.Zip(copies).ToDictionary(pair=>pair.First,pair=>pair.Second);
         List<(AssEvent? Before,AssEvent[] Copies)> blocks=[];
         for(var index=0;index<original.Length;)
@@ -74,7 +75,7 @@ public sealed partial class SubtitleEditor
             var first=index;while(index<original.Length&&selected.Contains(original[index]))index++;
             blocks.Add((original.ElementAtOrDefault(index),original[first..index].Select(line=>mapping[line]).ToArray()));
         }
-        Structure(name,()=>{foreach(var block in blocks)foreach(var copy in block.Copies)Document.Insert(copy,block.Before);});
+        Structure(name,()=>{foreach(var block in blocks)foreach(var copy in block.Copies)Document.Insert(copy,block.Before);Document.AddExtradata(extradata);});
     }
     public AssEvent? Join(IEnumerable<AssEvent> selection,SubtitleJoinMode mode)
     {

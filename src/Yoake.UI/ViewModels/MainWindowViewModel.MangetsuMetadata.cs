@@ -8,6 +8,7 @@ public sealed partial class MainWindowViewModel
 {
     private HashSet<AssEvent> _hiddenStyleEvents = [];
     private IReadOnlyList<AssEvent>? _visibleGridEvents;
+    private LineFoldIndex? _gridFoldIndex;
     public bool ShowMangetsuMetadata => _settings.ShowMangetsuMetadata;
     public IReadOnlyList<AssEvent> GridEvents => _visibleGridEvents ?? Events;
     private bool HasHiddenMetadataDraft => Draft?.IsChanged == true && SelectedEvent is { } selected && _hiddenStyleEvents.Contains(selected);
@@ -37,15 +38,22 @@ public sealed partial class MainWindowViewModel
     private void RefreshMetadataVisibility(bool orderChanged = false, bool notify = true)
     {
         HashSet<AssEvent> hidden = !ShowMangetsuMetadata && _activeSubtitleDocument is { } document ? MangetsuMetadata.HiddenStyleEvents(document) : [];
-        if (!orderChanged && _hiddenStyleEvents.SetEquals(hidden)) return;
+        var folds = _activeSubtitleDocument?.LineFolds;
+        if (!orderChanged && ReferenceEquals(_gridFoldIndex, folds) && _hiddenStyleEvents.SetEquals(hidden)) return;
         _hiddenStyleEvents = hidden;
-        _visibleGridEvents = hidden.Count == 0 ? null : Events.Where(line => !hidden.Contains(line)).ToArray();
-        if (!notify) return;
+        _gridFoldIndex = folds;
+        var wasProjected = _visibleGridEvents is not null;
+        _visibleGridEvents = hidden.Count == 0 && folds?.Folds.Any(fold => fold.IsCollapsed) != true ? null :
+            Events.Where(line => !hidden.Contains(line) && FoldHeaderFor(line) is null).ToArray();
+        if (!notify || !wasProjected && _visibleGridEvents is null) return;
         var synchronizing = IsSynchronizingSelection;
         IsSynchronizingSelection = true;
         try { OnPropertyChanged(nameof(GridEvents)); }
         finally { IsSynchronizingSelection = synchronizing; }
     }
+
+    private AssEvent? FoldHeaderFor(AssEvent line) => _gridFoldIndex?.CollapsedAncestor(line) is { } header &&
+        !_hiddenStyleEvents.Contains(header) ? header : null;
 
     private void RegisterMangetsuMetadataCommands()
     {

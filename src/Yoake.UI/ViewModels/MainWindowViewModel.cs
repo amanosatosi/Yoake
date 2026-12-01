@@ -290,6 +290,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         RegisterEncodingCommands();
         RegisterEmbeddedSubtitleCommands();
         RegisterMangetsuMetadataCommands();
+        RegisterLineFoldCommands();
         RegisterGridCommands();
         RegisterLineCommands();
         RegisterVideoOptions();
@@ -577,7 +578,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             ReconcileWorkspaceView();
             NotifyVisualToolState(); NotifyVideoPresentation(); OnPropertyChanged(nameof(VideoAspectRatio)); OnPropertyChanged(nameof(ShowVideoOverscan)); _videoPointer=null;
             _selectedEvent=state?.Selected is { } restored && (!_hiddenStyleEvents.Contains(restored) || state.RetainedDraft?.IsChanged == true)
-                ? restored : GridEvents.FirstOrDefault(); SetSelectedEvents(_selectedEvent is null?Array.Empty<AssEvent>():new[]{_selectedEvent});
+                ? (FoldHeaderFor(restored) ?? restored) : GridEvents.FirstOrDefault(); SetSelectedEvents(_selectedEvent is null?Array.Empty<AssEvent>():new[]{_selectedEvent});
             NotifyFastActor();
             OnPropertyChanged(nameof(ShowMotionData));
             OnPropertyChanged(nameof(GridCompactMotion));
