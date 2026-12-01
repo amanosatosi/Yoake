@@ -19,11 +19,15 @@ public sealed class AssTextBox : TextBox
     public static readonly StyledProperty<string> SourceTextProperty = AvaloniaProperty.Register<AssTextBox, string>(nameof(SourceText), "", defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
     public static readonly StyledProperty<bool> BetterViewProperty = AvaloniaProperty.Register<AssTextBox,bool>(nameof(BetterView),true);
     public static readonly StyledProperty<bool> ShowMotionDataProperty = AvaloniaProperty.Register<AssTextBox,bool>(nameof(ShowMotionData));
+    public static readonly StyledProperty<bool> BreaksInsideOverridesProperty = AvaloniaProperty.Register<AssTextBox,bool>(nameof(BreaksInsideOverrides),true);
+    public static readonly StyledProperty<bool> SyntaxHighlightingProperty = AvaloniaProperty.Register<AssTextBox,bool>(nameof(SyntaxHighlighting),true);
     public static readonly StyledProperty<ICommand?> MotionToggleCommandProperty = AvaloniaProperty.Register<AssTextBox,ICommand?>(nameof(MotionToggleCommand));
     public static readonly StyledProperty<ICommand?> MotionCopyCommandProperty = AvaloniaProperty.Register<AssTextBox,ICommand?>(nameof(MotionCopyCommand));
     public string SourceText { get => GetValue(SourceTextProperty); set => SetValue(SourceTextProperty, value); }
     public bool BetterView { get=>GetValue(BetterViewProperty);set=>SetValue(BetterViewProperty,value); }
     public bool ShowMotionData { get=>GetValue(ShowMotionDataProperty);set=>SetValue(ShowMotionDataProperty,value); }
+    public bool BreaksInsideOverrides { get=>GetValue(BreaksInsideOverridesProperty);set=>SetValue(BreaksInsideOverridesProperty,value); }
+    public bool SyntaxHighlighting { get=>GetValue(SyntaxHighlightingProperty);set=>SetValue(SyntaxHighlightingProperty,value); }
     public ICommand? MotionToggleCommand {get=>GetValue(MotionToggleCommandProperty);set=>SetValue(MotionToggleCommandProperty,value);}
     public ICommand? MotionCopyCommand {get=>GetValue(MotionCopyCommandProperty);set=>SetValue(MotionCopyCommandProperty,value);}
     private AssEditorProjection _projection = new("");
@@ -36,14 +40,15 @@ public sealed class AssTextBox : TextBox
     {
         base.OnPropertyChanged(change);
         if (_projecting) return;
-        if (change.Property == SourceTextProperty || change.Property == BetterViewProperty || change.Property == ShowMotionDataProperty)
+        if (change.Property == SourceTextProperty || change.Property == BetterViewProperty || change.Property == ShowMotionDataProperty ||
+            change.Property == BreaksInsideOverridesProperty)
         {
             if(change.Property==SourceTextProperty || change.Property==BetterViewProperty)_expandedMotion.Clear();
             var caret = SourceIndex(CaretIndex); var start = SourceIndex(SelectionStart); var end = SourceIndex(SelectionEnd);
             _projecting = true;
             try
             {
-                _projection = new(SourceText ?? "",BetterView,ShowMotionData,_expandedMotion);
+                _projection = new(SourceText ?? "",BetterView,ShowMotionData,_expandedMotion,BreaksInsideOverrides);
                 SetCurrentValue(TextProperty, _projection.Display);
                 CaretIndex = DisplayIndex(caret); SelectionStart = DisplayIndex(start); SelectionEnd = DisplayIndex(end);
             }
@@ -61,7 +66,7 @@ public sealed class AssTextBox : TextBox
                 return;
             }
             ShiftExpandedMotion(_projection.Source,source);
-            _projection = new(source,BetterView,ShowMotionData,_expandedMotion);
+            _projection = new(source,BetterView,ShowMotionData,_expandedMotion,BreaksInsideOverrides);
             // Keep the native input/IME transaction and its selection intact.
             _projecting = true;
             try { SetCurrentValue(SourceTextProperty, source); }
@@ -103,7 +108,7 @@ public sealed class AssTextBox : TextBox
     {
         var caret=SourceIndex(CaretIndex);var start=SourceIndex(SelectionStart);var end=SourceIndex(SelectionEnd);
         _projecting=true;
-        try{_projection=new(SourceText??"",BetterView,ShowMotionData,_expandedMotion);SetCurrentValue(TextProperty,_projection.Display);
+        try{_projection=new(SourceText??"",BetterView,ShowMotionData,_expandedMotion,BreaksInsideOverrides);SetCurrentValue(TextProperty,_projection.Display);
             CaretIndex=DisplayIndex(caret);SelectionStart=DisplayIndex(start);SelectionEnd=DisplayIndex(end);}
         finally{_projecting=false;}
     }
@@ -153,10 +158,22 @@ public sealed class AssTextBox : TextBox
 
 public sealed class AssTextPresenter : TextPresenter
 {
+    public static readonly StyledProperty<bool> SyntaxHighlightingProperty =
+        AssTextBox.SyntaxHighlightingProperty.AddOwner<AssTextPresenter>();
+    public bool SyntaxHighlighting { get=>GetValue(SyntaxHighlightingProperty);set=>SetValue(SyntaxHighlightingProperty,value); }
     private readonly AssSyntaxDocument _syntax = new();
     private readonly TextRunCache _runs = new();
     private Size _constraint = Size.Infinity;
-    public AssTextPresenter() => ActualThemeVariantChanged += (_,_) => InvalidateTextLayout();
+    public AssTextPresenter()
+    {
+        ActualThemeVariantChanged += (_,_) => InvalidateTextLayout();
+        ResourcesChanged += (_,_) => InvalidateTextLayout();
+    }
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == SyntaxHighlightingProperty) InvalidateTextLayout();
+    }
     protected override Size MeasureOverride(Size availableSize) { _constraint=availableSize;return base.MeasureOverride(availableSize); }
     protected override Size ArrangeOverride(Size finalSize) { _constraint=new(finalSize.Width,double.PositiveInfinity);return base.ArrangeOverride(finalSize); }
     protected override void InvalidateTextLayout() { _runs.Invalidate();base.InvalidateTextLayout(); }
@@ -164,7 +181,7 @@ public sealed class AssTextPresenter : TextPresenter
     {
         // Avalonia owns combined/preedit text and its underline/caret indices.
         // Color runs resume when composition completes; never mutate preedit.
-        if(!string.IsNullOrEmpty(PreeditText))return base.CreateTextLayout();
+        if(!SyntaxHighlighting || !string.IsNullOrEmpty(PreeditText))return base.CreateTextLayout();
         _runs.Invalidate();
         var typeface=new Typeface(FontFamily,FontStyle,FontWeight,FontStretch);
         List<ValueSpan<TextRunProperties>> styles=[];

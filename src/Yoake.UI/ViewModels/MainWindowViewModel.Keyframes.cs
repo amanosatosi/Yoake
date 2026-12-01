@@ -77,7 +77,7 @@ public sealed partial class MainWindowViewModel
     private void NotifyKeyframes(){OnPropertyChanged(nameof(Keyframes));OnPropertyChanged(nameof(ExternalKeyframePath));OnPropertyChanged(nameof(HasKeyframeOperation));OnPropertyChanged(nameof(FramePositionDisplay));_registry.NotifyStateChanged();}
     private void RememberKeyframes(string path)
     {
-        _settings=_settings with{RecentKeyframes=new[]{path}.Concat((_settings.RecentKeyframes??[]).Where(item=>!string.Equals(item,path,StringComparison.OrdinalIgnoreCase))).Take(12).ToArray()};
+        _settings=_settings with{RecentKeyframes=new[]{path}.Concat((_settings.RecentKeyframes??[]).Where(item=>!string.Equals(item,path,StringComparison.OrdinalIgnoreCase))).Take(UserPreferences.RecentFilesLimit).ToArray()};
         _settingsStore.Save(_settings);OnPropertyChanged(nameof(RecentKeyframeItems));
     }
     private void ForgetKeyframes(string path)

@@ -127,7 +127,8 @@ public sealed partial class MainWindowViewModel
         bool HasLine()=>HasSelectedEvent && !HasGesture;
         foreach(var setting in new[]{"audio/volume","audio/mute","audio/display/height","audio/display/intensity","audio/display/zoom","audio/volume/link"})
         {var id=setting;R(id,id,i=>{SaveAudioSetting(id,i.Parameter);return ValueTask.CompletedTask;});}
-        S(CommandIds.TextHardNewline,"Insert ASS hard newline",InsertHardNewline,HasLine);
+        S(CommandIds.TextHardNewline,"Insert ASS hard newline",()=>InsertNewline(@"\N"),HasLine);
+        S(CommandIds.TextSoftNewline,"Insert ASS soft newline",()=>InsertNewline(@"\n"),HasLine);
         S(CommandIds.FormatBold,"Bold",()=>ToggleFormat("b"),HasLine);
         S(CommandIds.FormatItalic,"Italic",()=>ToggleFormat("i"),HasLine);
         S(CommandIds.FormatUnderline,"Underline",()=>ToggleFormat("u"),HasLine);

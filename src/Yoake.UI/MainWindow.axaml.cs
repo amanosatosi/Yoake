@@ -518,6 +518,7 @@ public partial class MainWindow : Window, IEditorDialogs
             source.GetVisualAncestors().OfType<Button>().Any(button => button.Classes.Contains("fold-toggle")))return;
         var item=source as ListBoxItem??source.GetVisualAncestors().OfType<ListBoxItem>().FirstOrDefault();
         if(item?.DataContext is not AssEvent line||!model.Events.Contains(line))return;
+        if (model.GridFocusOnClick) item.Focus(NavigationMethod.Pointer);
         _gridDragPointer=e.Pointer;_gridDragAnchor=line;_gridDragDocument=model.ActiveDocumentId;
         _gridDragOrigin=e.GetPosition(SubtitleRows);
     }
@@ -639,7 +640,13 @@ public partial class MainWindow : Window, IEditorDialogs
             !HotkeyInputPolicy.MayRoute(binding,gesture,ancestors.Any(input=>input is TextBox or AutoCompleteBox)))return;
         var commandId=e.Key==Key.Escape&&_model.HasGesture?CommandIds.EditCancel:binding?.CommandId;
         if(commandId is null)return;
-        if(commandId==CommandIds.TextHardNewline&&!SubtitleText.IsKeyboardFocusWithin)return;
+        if(commandId is CommandIds.TextHardNewline or CommandIds.TextSoftNewline)
+        {
+            if(!SubtitleText.IsKeyboardFocusWithin)return;
+            if(commandId == CommandIds.TextHardNewline && e.Key == Key.Enter &&
+                e.KeyModifiers == Avalonia.Input.KeyModifiers.Shift && _model.ShiftEnterSoftBreak)
+                commandId = CommandIds.TextSoftNewline;
+        }
         if(commandId==CommandIds.EditCommitNext && context==HotkeyContext.SubtitleEdit && !SubtitleText.IsKeyboardFocusWithin)commandId=CommandIds.EditCommit;
         _model.TextCursor=SubtitleText.SourceIndex(SubtitleText.CaretIndex);
         _model.TextSelectionStart=SubtitleText.SourceIndex(SubtitleText.SelectionStart);_model.TextSelectionEnd=SubtitleText.SourceIndex(SubtitleText.SelectionEnd);
@@ -798,6 +805,14 @@ public partial class MainWindow : Window, IEditorDialogs
         var result=await AskAsync("Unsaved changes",$"Save changes to {title}?",["Save","Discard","Cancel"]);return result==0?UnsavedChoice.Save:result==1?UnsavedChoice.Discard:UnsavedChoice.Cancel;
     }
     public async Task<bool> ConfirmRevertAsync()=>await AskAsync("Reload subtitle","Discard edits and reload the file from disk?",["Reload","Cancel"])==0;
+    public async Task<bool> ConfirmLinkedFilesAsync(IReadOnlyList<string> paths, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var names = paths.Select(path => path.StartsWith("?dummy:", StringComparison.OrdinalIgnoreCase) ? "Dummy video" : Path.GetFileName(path));
+        var result = await AskAsync("Load linked files", "Open these files with this subtitle?\n\n" + string.Join("\n", names), ["Open", "Skip"]);
+        token.ThrowIfCancellationRequested();
+        return result == 0;
+    }
     public async Task ShowRecoveryAsync(MainWindowViewModel model,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();var dialog=new RecoveryWindow(model);

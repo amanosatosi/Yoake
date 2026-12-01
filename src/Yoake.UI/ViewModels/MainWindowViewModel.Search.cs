@@ -8,6 +8,8 @@ namespace Yoake.UI.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private enum SearchAction { Next, Previous, Replace, ReplaceAll }
+    public IReadOnlyList<string> FindHistory => _settings.FindHistory ?? [];
+    public IReadOnlyList<string> ReplaceHistory => _settings.ReplaceHistory ?? [];
     public event EventHandler<SearchWindowCloseEventArgs>? SearchWindowCloseRequested;
     public SubtitleSearchToolState SearchState(Guid document)=>_documents.TryGetValue(document,out var state)?state.Search:throw new InvalidOperationException("Search document is closed.");
     private void RegisterSearchCommands()
@@ -48,7 +50,16 @@ public sealed partial class MainWindowViewModel
         tool.Preferences=preferences;
         if(request?.Scope is {} scope)tool.Scope=scope.ToArray();
         else if(preferences.SelectionOnly&&tool.Scope.Length==0)tool.Scope=Selection();
-        if(_settings.SearchPreferences!=preferences){_settings=_settings with{SearchPreferences=preferences};_settingsStore.Save(_settings);}
+        string[] Remember(IReadOnlyList<string> history, string value) => value is { Length: >0 and <=4096 }
+            ? history.Prepend(value).Distinct(StringComparer.Ordinal).Take(UserPreferences.FindReplaceHistoryLimit).ToArray() : history.ToArray();
+        var findHistory = Remember(FindHistory, preferences.Query);
+        var replaceHistory = action is SearchAction.Replace or SearchAction.ReplaceAll ? Remember(ReplaceHistory, preferences.Replacement) : ReplaceHistory.ToArray();
+        if (_settings.SearchPreferences != preferences || !FindHistory.SequenceEqual(findHistory) || !ReplaceHistory.SequenceEqual(replaceHistory))
+        {
+            var updated = _settings with { SearchPreferences = preferences, FindHistory = findHistory, ReplaceHistory = replaceHistory };
+            _settingsStore.Save(updated);
+            _settings = updated;
+        }
         var selected=tool.Scope.ToHashSet();var lines=GridEvents.Where(line=>!preferences.SelectionOnly||selected.Contains(line)).ToArray();
         var inputs=search.CaptureInputs(lines);var current=SelectedEvent;
         var offset=action==SearchAction.Previous?Math.Min(TextSelectionStart,TextSelectionEnd):Math.Max(TextSelectionStart,TextSelectionEnd);

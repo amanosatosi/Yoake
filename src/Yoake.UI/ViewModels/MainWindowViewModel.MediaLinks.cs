@@ -1,4 +1,5 @@
 using Yoake.Core.Media;
+using Yoake.Core.Settings;
 
 namespace Yoake.UI.ViewModels;
 
@@ -36,9 +37,18 @@ public sealed partial class MainWindowViewModel
     }
     private async Task OpenAssociatedMediaAsync(string subtitlePath,Guid owner,CancellationToken token)
     {
-        if (!_documents.TryGetValue(owner,out var state)) return;
+        if (UserPreferences.LinkedFiles == LinkedFilePolicy.Never || !_documents.TryGetValue(owner,out var state)) return;
         var links = SubtitleMediaLinks.Read(state.Editor.Document,subtitlePath);
         bool Current() => !_disposed && _activeId == owner && _documents.TryGetValue(owner,out var live) && ReferenceEquals(live,state);
+        var inferred = !links.VideoSpecified && !links.AudioSpecified ? FindSiblingMedia(subtitlePath) : null;
+        if (UserPreferences.LinkedFiles == LinkedFilePolicy.Ask)
+        {
+            var files = new[] { links.Video, links.Audio, links.Timecodes, links.Keyframes, inferred }
+                .OfType<string>().Where(path => path.StartsWith("?dummy:", StringComparison.OrdinalIgnoreCase) || File.Exists(path))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if (files.Length == 0 || Dialogs is null || !await Dialogs.ConfirmLinkedFilesAsync(files, token)) return;
+            token.ThrowIfCancellationRequested();
+        }
         async Task OpenAudio(string path)
         {
             if (!Current()) return;
@@ -64,7 +74,8 @@ public sealed partial class MainWindowViewModel
         if (links.Video is {} video && (video.StartsWith("?dummy:",StringComparison.OrdinalIgnoreCase) || File.Exists(video)))
         {
             var combined = !video.StartsWith("?dummy:",StringComparison.OrdinalIgnoreCase) &&
-                (!links.AudioSpecified || links.Audio is {} combinedAudio && SameMediaPath(video,combinedAudio));
+                (!links.AudioSpecified && UserPreferences.AutoOpenVideoAudio ||
+                links.Audio is {} combinedAudio && SameMediaPath(video,combinedAudio));
             if (combined)
             {
                 var opened = await OpenMediaAsync(video,links.AudioStream);
@@ -80,7 +91,10 @@ public sealed partial class MainWindowViewModel
             }
         }
         else if (links.Audio is {} audio && File.Exists(audio)) await OpenAudio(audio);
-        else if (!links.VideoSpecified && !links.AudioSpecified && FindSiblingMedia(subtitlePath) is {} inferred)
-            await OpenMediaAsync(inferred);
+        else if (inferred is not null)
+        {
+            if (UserPreferences.AutoOpenVideoAudio) await OpenMediaAsync(inferred);
+            else await OpenMediaTrackAsync(inferred, true, token, openEmbeddedAudio: false);
+        }
     }
 }

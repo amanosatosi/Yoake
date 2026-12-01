@@ -10,6 +10,35 @@ namespace Yoake.UI.Tests;
 public sealed partial class EditorWorkflowTests
 {
     [Fact]
+    public async Task NewDocumentUsesTheSelectedCatalogAndResolutionAndBacksUpTheExistingFile()
+    {
+        var library = new StyleLibraryStore(_model.StyleLibraryPath);
+        var collection = library.Create("Authoring 日本語");
+        var style = library.Editor(collection).AddStyle(AssDocument.CreateEmpty().Styles[0]);
+        library.Editor(collection).SetField(style, "Name", "Main", "Name catalog style");
+        library.Save();
+        var baseline = _model.CaptureOptions();
+        var edited = baseline with { EditorPreferences = baseline.EditorPreferences! with
+        {
+            NewDocumentStyleCatalog = collection.Id, DefaultScriptWidth = 1280, DefaultScriptHeight = 720,
+            AutomaticBackup = true, BackupDirectory = "backups", RecentFilesLimit = 1
+        } };
+        var old = _model.ActiveEditor!.Document.Serialize();
+        await _model.ApplyOptionsAsync(baseline, edited);
+        Assert.Equal(old, _model.ActiveEditor.Document.Serialize());
+        await Command(CommandIds.SubtitleNew);
+        var document = _model.ActiveEditor!.Document;
+        Assert.Equal("Main", Assert.Single(document.Events).Style);
+        Assert.Equal("1280", document.GetScriptInfo("PlayResX"));
+        Assert.Equal("720", document.GetScriptInfo("PlayResY"));
+        var path = Path.Combine(_root, "subtitles.ass");
+        File.WriteAllText(path, old);
+        Assert.True(_model.SaveActiveSubtitle(path));
+        var snapshot = Assert.Single(Directory.GetFiles(Path.Combine(_root, "backups"), "*.bak"));
+        Assert.Equal(old, File.ReadAllText(snapshot));
+        Assert.Contains("PlayResX: 1280", File.ReadAllText(path));
+    }
+    [Fact]
     public async Task OptionsDraftAppliesTogetherAndSurvivesRestartWithoutChangingDocuments()
     {
         await Command(CommandIds.GridInsertAfter);

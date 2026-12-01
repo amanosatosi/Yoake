@@ -30,6 +30,11 @@ public enum VideoScrollAction { Resize, ResizeReversed, Zoom, ZoomReversed, Pan,
 
 public sealed record AppSettings
 {
+    public EditorPreferences? EditorPreferences { get; init; }
+    public SettingsWindowState? SettingsWindow { get; init; }
+    public ThemeColorPreference[]? ThemeColors { get; init; }
+    public string[]? FindHistory { get; init; }
+    public string[]? ReplaceHistory { get; init; }
     public SubtitlePostprocessOptions? PostprocessPreferences { get; init; }
     public string? UiFontFamily { get; init; }
     public double? UiFontSize { get; init; }
@@ -131,8 +136,9 @@ public sealed record AppSettings
                 if (double.IsFinite(input[i]) && input[i] > 0) widths[i] = Math.Clamp(input[i], 24, 600);
         if (GridColumnWidths is null || !GridColumnWidths.SequenceEqual(widths))
             report?.Invoke("GridColumnWidths normalized: expected eight finite widths between 24 and 600.");
+        var preferences=(EditorPreferences??new()).Normalize();
         var recent = (RecentFiles ?? []).Where(p => !string.IsNullOrWhiteSpace(p))
-            .Distinct(StringComparer.OrdinalIgnoreCase).Take(12).ToArray();
+            .Distinct(StringComparer.OrdinalIgnoreCase).Take(preferences.RecentFilesLimit).ToArray();
         if (RecentFiles is null || !RecentFiles.SequenceEqual(recent))
             report?.Invoke("RecentFiles normalized: removed null/empty, duplicate or excess entries.");
         var theme = Theme is >= ThemePreference.System and <= ThemePreference.Dark ? Theme : defaults.Theme;
@@ -142,7 +148,11 @@ public sealed record AppSettings
         var height = double.IsFinite(GridHeight) && GridHeight > 0 ? Math.Clamp(GridHeight, 100, 2000) : defaults.GridHeight;
         if (theme != Theme || ratio != MainSplitRatio || height != GridHeight)
             report?.Invoke("Invalid theme or workspace dimensions normalized.");
-        return this with { PostprocessPreferences=PostprocessPreferences?.Normalize(), UiFontFamily=string.IsNullOrWhiteSpace(UiFontFamily)?null:UiFontFamily.Trim(), UiFontSize=UiFontSize is {} fontSize && double.IsFinite(fontSize) && fontSize >= 9 && fontSize <= 24 ? fontSize : null, GridColumnWidths = widths, RecentFiles = recent, RecentKeyframes=(NormalizePaths(RecentKeyframes)??[]).Take(12).ToArray(), RecentTimecodes=(NormalizePaths(RecentTimecodes)??[]).Take(12).ToArray(), RecentVideo=(NormalizePaths(RecentVideo)??[]).Take(12).ToArray(), RecentAudio=(NormalizePaths(RecentAudio)??[]).Take(12).ToArray(), Theme = theme, ViewMode = viewMode,
+        return this with { EditorPreferences=preferences,SettingsWindow=(SettingsWindow??new()).Normalize(),
+            FindHistory=NormalizeSearchHistory(FindHistory, preferences.FindReplaceHistoryLimit),
+            ReplaceHistory=NormalizeSearchHistory(ReplaceHistory, preferences.FindReplaceHistoryLimit),
+            ThemeColors=(ThemeColors??[]).Where(color => color?.IsValid == true).DistinctBy(color => (color.Key, color.Dark)).Take(256).ToArray(),
+            PostprocessPreferences=PostprocessPreferences?.Normalize(), UiFontFamily=string.IsNullOrWhiteSpace(UiFontFamily)?null:UiFontFamily.Trim(), UiFontSize=UiFontSize is {} fontSize && double.IsFinite(fontSize) && fontSize >= 9 && fontSize <= 24 ? fontSize : null, GridColumnWidths = widths, RecentFiles = recent, RecentKeyframes=(NormalizePaths(RecentKeyframes)??[]).Take(preferences.RecentFilesLimit).ToArray(), RecentTimecodes=(NormalizePaths(RecentTimecodes)??[]).Take(preferences.RecentFilesLimit).ToArray(), RecentVideo=(NormalizePaths(RecentVideo)??[]).Take(preferences.RecentFilesLimit).ToArray(), RecentAudio=(NormalizePaths(RecentAudio)??[]).Take(preferences.RecentFilesLimit).ToArray(), Theme = theme, ViewMode = viewMode,
             HotkeyOverrides=HotkeyProfile.Normalize((AudioStopHotkeysMigrated?HotkeyOverrides:AegisubHotkeyDefaults.MigrateAudioStopOverrides(HotkeyOverrides))?.Where(h=>h is not null&&h.CommandId!="tool/assdraw"&&h.CommandId!="settings/assdraw/path").ToArray(), report),
             FutureSettings=FutureSettings?.Where(p=>!p.Key.Equals("assDrawExecutable",StringComparison.OrdinalIgnoreCase)).ToDictionary(p=>p.Key,p=>p.Value),
             AudioStopHotkeysMigrated=true,
@@ -200,6 +210,8 @@ public sealed record AppSettings
             MainSplitRatio = ratio, GridHeight = height, SchemaVersion = SchemaVersion > 0 ? SchemaVersion : defaults.SchemaVersion };
     }
     private static string[]? NormalizePaths(string[]? paths) => paths?.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    private static string[] NormalizeSearchHistory(string[]? entries, int limit) =>
+        (entries ?? []).Where(entry => entry is { Length: >0 and <=4096 }).Distinct(StringComparer.Ordinal).Take(limit).ToArray();
     private static string? NormalizeRecoveryDirectory(string? path,Action<string>? report)
     {
         if(string.IsNullOrWhiteSpace(path))return null;
@@ -212,6 +224,9 @@ public sealed record AppSettings
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals)]
 [JsonSerializable(typeof(AppSettings))]
+[JsonSerializable(typeof(EditorPreferences))]
+[JsonSerializable(typeof(SettingsWindowState))]
+[JsonSerializable(typeof(ThemeColorPreference[]))]
 [JsonSerializable(typeof(SubtitlePostprocessOptions))]
 [JsonSerializable(typeof(Yoake.Core.Media.DummyVideoOptions))]
 [JsonSerializable(typeof(HotkeyOverride))]

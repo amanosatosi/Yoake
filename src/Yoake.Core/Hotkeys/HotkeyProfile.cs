@@ -49,6 +49,15 @@ public sealed class HotkeyProfile
 
     public void ReplaceOverrides(IEnumerable<HotkeyOverride> overrides) => Apply(overrides.Select(Clone).ToArray());
 
+    public static bool SameOverrides(HotkeyOverride[]? first, HotkeyOverride[]? second)
+    {
+        if (ReferenceEquals(first, second)) return true;
+        var old = first ?? [];
+        var updated = second ?? [];
+        return old.Length == updated.Length && old.All(item => updated.Any(other =>
+            item.CommandId == other.CommandId && item.Context == other.Context && item.Gestures.SequenceEqual(other.Gestures)));
+    }
+
     private void Apply(HotkeyOverride[] overrides)
     {
         var replaced = overrides.Select(item => (item.Context, item.CommandId)).ToHashSet();

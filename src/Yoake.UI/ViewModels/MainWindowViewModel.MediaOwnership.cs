@@ -104,6 +104,7 @@ public sealed partial class MainWindowViewModel
         // work. The old DocumentMedia can be disposed while a worker runs;
         // never inspect state.Media from the worker.
         var audioAlreadyOwned = state.Media?.HasAudio == true;
+        openEmbeddedAudio &= UserPreferences.AutoOpenVideoAudio;
         var tracks = video
             ? audioAlreadyOwned || !openEmbeddedAudio ? MediaTracks.Video : MediaTracks.Both
             : MediaTracks.Audio;
@@ -280,7 +281,7 @@ public sealed partial class MainWindowViewModel
     {
         var full = path.StartsWith("?dummy:", StringComparison.Ordinal) ? path : Path.GetFullPath(path);
         var items = new[] { full }.Concat(((video ? _settings.RecentVideo : _settings.RecentAudio) ?? [])
-            .Where(item => !SameMediaPath(item, full))).Take(12).ToArray();
+            .Where(item => !SameMediaPath(item, full))).Take(UserPreferences.RecentFilesLimit).ToArray();
         _settings = video ? _settings with { RecentVideo = items } : _settings with { RecentAudio = items };
         return PersistMediaRecents(video);
     }

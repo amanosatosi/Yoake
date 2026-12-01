@@ -27,7 +27,36 @@ public sealed class SettingsCompatibilityTests : IDisposable
         Assert.NotNull(settings.RecentFiles);
         Assert.Empty(settings.RecentFiles);
         Assert.Equal(180,settings.AudioDisplayHeight);
+        Assert.Equal(new EditorPreferences(), settings.EditorPreferences);
+        Assert.Equal(new SettingsWindowState(), settings.SettingsWindow);
         Assert.Equal(LegacyProfile, File.ReadAllText(SettingsPath)); // No startup rewrite.
+    }
+    [Fact] public void SettingsWindowAndPerAreaPreferencesRoundTripWithLegacyKeys()
+    {
+        var settings = Read("""{"theme":2,"uiFontFamily":"Custom","audioWheelZoom":true,"futureFlag":"မြန်မာ"}""");
+        var profile = new SettingsStore(SettingsPath);
+        var catalog = Guid.NewGuid();
+        profile.Save(settings with
+        {
+            EditorPreferences = settings.EditorPreferences! with
+            {
+                LinkedFiles = LinkedFilePolicy.Ask, RecentFilesLimit = 30, UndoLimit = 50, NewDocumentStyleCatalog = catalog,
+                EditFont = new("Yu Gothic", 19), GridFont = new("Pyidaungsu", 17)
+            },
+            RecentFiles = Enumerable.Range(1, 40).Select(number => number + ".ass").ToArray(),
+            SettingsWindow = new("Appearance/Colors", 720, 480),
+            ThemeColors = [new("AssSyntaxText", true, "#FFDECDED"), new("AssSyntaxText", false, "invalid")]
+        });
+        var restored = profile.Load();
+        Assert.Equal(ThemePreference.Dark, restored.Theme);
+        Assert.Equal("Custom", restored.UiFontFamily);
+        Assert.True(restored.AudioWheelZoom);
+        Assert.Equal("မြန်မာ", restored.FutureSettings!["futureFlag"].GetString());
+        Assert.Equal(30, restored.RecentFiles.Length);
+        Assert.Equal(catalog, restored.EditorPreferences!.NewDocumentStyleCatalog);
+        Assert.Equal(new FontAreaPreferences("Pyidaungsu", 17), restored.EditorPreferences.GridFont);
+        Assert.Equal(new SettingsWindowState("Appearance/Colors", 720, 480), restored.SettingsWindow);
+        Assert.Equal(new ThemeColorPreference("AssSyntaxText", true, "#FFDECDED"), Assert.Single(restored.ThemeColors!));
     }
     [Theory]
     [InlineData("{}")]

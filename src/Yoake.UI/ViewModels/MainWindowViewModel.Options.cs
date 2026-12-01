@@ -52,6 +52,9 @@ public sealed partial class MainWindowViewModel
             Pick(baselineSkin.ApplyToDialogs, editedSkin.ApplyToDialogs, currentSkin.ApplyToDialogs)).Normalize();
         var candidate = (_settings with
         {
+            EditorPreferences=Pick(baseline.EditorPreferences, edited.EditorPreferences, _settings.EditorPreferences),
+            ThemeColors=Pick(baseline.ThemeColors, edited.ThemeColors, _settings.ThemeColors),
+            ShowMangetsuMetadata=Pick(baseline.ShowMangetsuMetadata, edited.ShowMangetsuMetadata, _settings.ShowMangetsuMetadata),
             UiFontFamily=Pick(baseline.UiFontFamily, edited.UiFontFamily, _settings.UiFontFamily),
             UiFontSize=Pick(baseline.UiFontSize, edited.UiFontSize, _settings.UiFontSize),
             Theme=Pick(baseline.Theme, edited.Theme, _settings.Theme),
@@ -118,15 +121,34 @@ public sealed partial class MainWindowViewModel
         var pathsChanged = !AutomationAutoloadDirectories.SequenceEqual(candidate.AutomationAutoloadDirectories ?? DefaultAutomationAutoloadDirectories)
             || !AutomationIncludeDirectories.SequenceEqual(candidate.AutomationIncludeDirectories ?? DefaultAutomationIncludeDirectories);
         var recoveryChanged = AutosaveEnabled != candidate.AutosaveEnabled || AutosaveIntervalSeconds != candidate.AutosaveIntervalSeconds || RecoveryDirectory != recoveryDirectory;
+        if (candidate.EditorPreferences?.BackupDirectory is { } backup) _ = ProfilePath(backup);
+        if (candidate.EditorPreferences?.ScreenshotDirectory is { } screenshots) _ = ProfilePath(screenshots);
+        var previous = _settings;
         _settingsStore.Save(candidate); // Atomic disk replace succeeds before any live state changes.
         _settings = candidate;
         if (nextSkin != currentSkin) OnPropertyChanged(nameof(AutomationPreferences));
-        _audioPlayer?.SetVolume(PlaybackVolume,PlaybackMuted);
-        _publishingOptions = true;
-        try { HotkeyProfile.ReplaceOverrides(profile.Overrides); }
-        finally { _publishingOptions = false; }
-        _theme.Apply(candidate.Theme);
-        UiFontResources.Apply(candidate.UiFontFamily, candidate.UiFontSize);
+        if (previous.PlaybackVolume != candidate.PlaybackVolume || previous.PlaybackMuted != candidate.PlaybackMuted)
+            _audioPlayer?.SetVolume(PlaybackVolume,PlaybackMuted);
+        if (!HotkeyProfile.SameOverrides(previous.HotkeyOverrides, profile.Overrides))
+        {
+            _publishingOptions = true;
+            try { HotkeyProfile.ReplaceOverrides(profile.Overrides); }
+            finally { _publishingOptions = false; }
+        }
+        PreviewOptions(candidate);
+        if (previous.EditorPreferences?.UndoLimit != UserPreferences.UndoLimit)
+            foreach (var state in _documents.Values) state.Editor.Undo.SetHistoryLimit(UserPreferences.UndoLimit);
+        if (previous.ShowMangetsuMetadata != candidate.ShowMangetsuMetadata) UpdateMetadataVisibility();
+        if (previous.EditorPreferences?.RecentFilesLimit != UserPreferences.RecentFilesLimit)
+            foreach (var property in new[] { nameof(RecentFiles), nameof(RecentKeyframeItems), nameof(RecentTimecodeItems), nameof(RecentAudioItems), nameof(RecentVideoItems) })
+                OnPropertyChanged(property);
+        if (previous.EditorPreferences != candidate.EditorPreferences)
+        {
+            foreach (var property in new[] { nameof(GridFocusOnClick), nameof(HighlightCurrentFrame), nameof(ShowFoldMarkers), nameof(HiddenTagPlaceholder),
+                nameof(SyntaxHighlighting), nameof(EditorBreakShortcutTip), nameof(BreaksInsideOverrides), nameof(CompactMotionData), nameof(AudioCurrentFrameRange), nameof(AudioPreviousFrameRange),
+                nameof(VisualHandleSize), nameof(ToolbarIconSize), nameof(ExpandMotionData) }) OnPropertyChanged(property);
+            UpdateCharacterCounter();
+        }
         if (recoveryChanged)
         {
             foreach (var id in _documents.Keys) InvalidateRecovery(id);

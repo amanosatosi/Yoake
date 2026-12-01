@@ -68,12 +68,17 @@ public sealed partial class MainWindowViewModel
                         }
                         var provider = (IVideoProvider)capture.Identity.Provider;
                         var explicitPath = invocation.Parameter as string;
-                        var path = explicitPath ?? FrameImageFile.NextName(provider.SourcePath, provider.IsDummy, ActiveSubtitlePath, capture.Identity.Frame, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+                        var location = UserPreferences.ScreenshotDirectory is { } directory ? ProfilePath(directory) : null;
+                        var path = explicitPath ?? FrameImageFile.NextName(provider.SourcePath, provider.IsDummy, ActiveSubtitlePath, capture.Identity.Frame, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), location);
                         var full = Path.GetFullPath(path);
                         if (new[] { VideoSourcePath, AudioSourcePath, ActiveSubtitlePath }.Where(p => p is not null && !p.StartsWith('?')).Any(p => SameMediaPath(full, p!)))
                             throw new ArgumentException("Choose a destination other than an opened source file.");
-                        using var prepared = await RunAnalysisAsync("Encode video PNG", _ => PreparedFrameImage.Create(full, stream =>
-                        { using var bitmap = CreateBitmap(capture.Image); bitmap.Save(stream, PngBitmapEncoderOptions.Default); }, ct), ct);
+                        using var prepared = await RunAnalysisAsync("Encode video PNG", _ =>
+                        {
+                            if (location is not null && explicitPath is null) Directory.CreateDirectory(location);
+                            return PreparedFrameImage.Create(full, stream =>
+                            { using var bitmap = CreateBitmap(capture.Image); bitmap.Save(stream, PngBitmapEncoderOptions.Default); }, ct);
+                        }, ct);
                         prepared.Commit(() => IsCurrentCapture(capture), ct, overwrite: explicitPath is not null);
                         MediaStatus = "Saved snapshot: " + full;
                     }, token);

@@ -14,10 +14,11 @@ public sealed class AssEditorProjection
     public readonly record struct MotionBlock(int SourceStart,int SourceEnd,int DisplayStart,int DisplayEnd,bool Collapsed);
     public string Source { get; }
     public string Display { get; }
-    public AssEditorProjection(string source,bool betterView=true,bool showMotionData=false,IReadOnlySet<int>? expandedMotionBlocks=null)
+    public AssEditorProjection(string source,bool betterView=true,bool showMotionData=false,IReadOnlySet<int>? expandedMotionBlocks=null,
+        bool breaksInsideOverrides=true)
     {
         Source = source;
-        var breaks = betterView ? HardBreakPositions(source).ToHashSet() : new HashSet<int>();
+        var breaks = betterView ? HardBreakPositions(source, breaksInsideOverrides).ToHashSet() : new HashSet<int>();
         var text = new StringBuilder(source.Length);
         var motionBlocks = betterView
             ? AssTextOperations.Blocks(source).Where(block => IsMotionBlock(source, block))
@@ -64,17 +65,24 @@ public sealed class AssEditorProjection
         block.Closed && (source.AsSpan(block.Start, block.End - block.Start).StartsWith("{[yoake motion position]", StringComparison.Ordinal) ||
             source.AsSpan(block.Start, block.End - block.Start).StartsWith("{[toshiban motion track helper]", StringComparison.Ordinal));
 
-    internal static IEnumerable<int> HardBreakPositions(string source)
+    internal static IEnumerable<int> HardBreakPositions(string source, bool insideOverrides = true)
     {
         if (!source.Contains(@"\N", StringComparison.Ordinal)) yield break;
+        using var blocks = insideOverrides ? null : AssTextOperations.Blocks(source).GetEnumerator();
+        var hasBlock = blocks?.MoveNext() == true;
+        bool Visible(int index)
+        {
+            while (hasBlock && index >= blocks!.Current.End) hasBlock = blocks.MoveNext();
+            return !hasBlock || index < blocks!.Current.Start;
+        }
         foreach (var token in AssSyntax.Tokenize(source))
         {
-            if (token.Kind == AssSyntaxKind.Unknown && token.Length == 2 && source[token.Start + 1] == 'N')
+            if (token.Kind == AssSyntaxKind.Unknown && token.Length == 2 && source[token.Start + 1] == 'N' && Visible(token.Start))
                 yield return token.Start;
             if (token.Kind != AssSyntaxKind.Escape) continue;
             for (var i = token.Start; i < token.Start + token.Length;)
             {
-                if (source[i + 1] == 'N') yield return i;
+                if (source[i + 1] == 'N' && Visible(i)) yield return i;
                 i += source[i + 1] == '|' && i + 2 < source.Length && source[i + 2] == '\\' ? 3 : 2;
             }
         }

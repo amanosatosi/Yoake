@@ -47,7 +47,8 @@ public sealed class FindWindow : Window
         _whole.IsChecked=preferences.WholeField;_raw.IsChecked=preferences.RawSource;_comments.IsChecked=preferences.IgnoreComments;_selected.IsChecked=preferences.SelectionOnly;
         _field.ItemsSource=Enum.GetValues<SubtitleSearchField>();_field.SelectedItem=preferences.Field;
         var root=new Grid{Margin=new Thickness(12),RowDefinitions=new("Auto,Auto,Auto,Auto,*,Auto"),RowSpacing=8};Content=root;
-        At(_query,0);At(_replacement,1);
+        At(WithHistory(_query, "Find history", () => _model.FindHistory), 0);
+        At(WithHistory(_replacement, "Replacement history", () => _model.ReplaceHistory), 1);
         var options=new WrapPanel{Orientation=Orientation.Horizontal};At(options,2);
         foreach(var check in new[]{_case,_regex,_whole,_raw,_comments}){check.Margin=new Thickness(0,0,12,4);options.Children.Add(check);}
         var scope=new StackPanel{Orientation=Orientation.Horizontal,Spacing=12};At(scope,3);scope.Children.Add(new TextBlock{Text="Field",VerticalAlignment=VerticalAlignment.Center});scope.Children.Add(_field);scope.Children.Add(_selected);
@@ -84,6 +85,29 @@ public sealed class FindWindow : Window
             ToolTip.SetTip(button,adapter.Tooltip);adapter.PropertyChanged+=(_,args)=>{if(args.PropertyName==nameof(RegistryCommand.Tooltip))ToolTip.SetTip(button,adapter.Tooltip);};
             names.Register(name,button);buttons.Children.Add(button);
         }
+    }
+    private static Control WithHistory(TextBox input, string title, Func<IReadOnlyList<string>> values)
+    {
+        var history = new MenuFlyout();
+        var button = new Button { Content = "History", Flyout = history, VerticalAlignment = VerticalAlignment.Stretch };
+        Avalonia.Automation.AutomationProperties.SetName(button, title);
+        history.Opening += (_, _) =>
+        {
+            history.Items.Clear();
+            foreach (var value in values())
+            {
+                var item = new MenuItem
+                {
+                    Header = new TextBlock { Text = value, MaxWidth = 420, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis }
+                };
+                item.Click += (_, _) => { input.Text = value; input.CaretIndex = value.Length; input.Focus(); };
+                history.Items.Add(item);
+            }
+            if (history.Items.Count == 0) history.Items.Add(new MenuItem { Header = "No entries", IsEnabled = false });
+        };
+        var row = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 4, Children = { input, button } };
+        Grid.SetColumn(button, 1);
+        return row;
     }
     public void FocusSearch(bool replacement=false)
     {

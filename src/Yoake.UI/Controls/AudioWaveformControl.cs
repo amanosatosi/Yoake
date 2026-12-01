@@ -46,7 +46,12 @@ public sealed class AudioWaveformControl : Control
 
     public bool Spectrogram=>Model?.IsAudioSpectrum==true;
     public bool SpectrumTileReady=>_spectrum is not null;
-    public AudioWaveformControl() { Focusable=true;ClipToBounds=true;LostFocus+=(_,_)=>Cancel(); }
+    public AudioWaveformControl()
+    {
+        Focusable=true;ClipToBounds=true;LostFocus+=(_,_)=>Cancel();
+        ResourcesChanged+=(_,_)=>InvalidateVisual();
+        ActualThemeVariantChanged+=(_,_)=>InvalidateVisual();
+    }
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
@@ -120,6 +125,8 @@ public sealed class AudioWaveformControl : Control
     public override void Render(DrawingContext context)
     {
         base.Render(context);var model=Model;if(model is null||Bounds.Width<=1||Bounds.Height<=1)return;
+        IBrush ColorResource(string key, Color fallback) => this.TryFindResource(key, ActualThemeVariant, out var value) &&
+            value is IBrush brush ? brush : new SolidColorBrush(fallback);
         var area=new Rect(0,RulerHeight,Bounds.Width,Math.Max(0,Bounds.Height-RulerHeight));if(area.Height<1)return;
         context.FillRectangle(Brushes.Black,area);
         using(var plot=context.PushClip(area))
@@ -135,18 +142,36 @@ public sealed class AudioWaveformControl : Control
         }
         else if((_detail??Samples) is {Count:>0} samples && model.MediaDurationSeconds>0)
         {
-            var pen=new Pen(Brushes.LimeGreen,1);var mid=RulerHeight+area.Height/2;
+            var pen=new Pen(ColorResource("AudioWaveformBrush",Colors.LimeGreen),1);var mid=RulerHeight+area.Height/2;
             for(var x=0;x<(int)Bounds.Width;x++)
             {
                 var envelope=samples.Range(Time(x),Time(x+1));var gain=model.AudioIntensity;
                 context.DrawLine(pen,new(x+0.5,mid-Math.Clamp(envelope.Maximum*gain,-1,1)*(area.Height/2-3)),new(x+0.5,mid-Math.Clamp(envelope.Minimum*gain,-1,1)*(area.Height/2-3)));
             }
         }
-        var neighbor=new Pen(new SolidColorBrush(Color.FromArgb(90,180,180,180)),1);
+        if (model.FrameTimes.Count > 0 && model.CurrentVideoDetails is not null)
+        {
+            var frame = model.CurrentFrame;
+            if (model.AudioPreviousFrameRange && frame > 0)
+                FrameRange(model.FrameTimes[frame-1], model.FrameTimes[frame], "AudioPreviousFrameBrush", Color.FromArgb(40,73,144,133));
+            if (model.AudioCurrentFrameRange)
+            {
+                var end = frame + 1 < model.FrameTimes.Count ? model.FrameTimes[frame+1] :
+                    model.FrameTimes[frame] + (frame > 0 ? model.FrameTimes[frame] - model.FrameTimes[frame-1] : 1d / 24);
+                FrameRange(model.FrameTimes[frame], end, "AudioCurrentFrameBrush", Color.FromArgb(48,74,149,222));
+            }
+        }
+        void FrameRange(double start, double end, string key, Color fallback)
+        {
+            var left = Math.Clamp(X(start),0,Bounds.Width);
+            var right = Math.Clamp(X(end),0,Bounds.Width);
+            if (right > left) context.FillRectangle(ColorResource(key,fallback), new Rect(left,RulerHeight,right-left,area.Height));
+        }
+        var neighbor=new Pen(ColorResource("AudioInactiveBoundaryBrush",Color.FromArgb(90,180,180,180)),1);
         _boundaryPixels.Clear();
         if(model.AudioSecondsBoundaries&&Bounds.Width/VisibleSeconds>=4)
         {
-            var secondsPen=new Pen(new SolidColorBrush(Color.FromArgb(60,130,145,175)),1);
+            var secondsPen=new Pen(ColorResource("AudioSecondBoundaryBrush",Color.FromArgb(60,130,145,175)),1);
             for(var second=Math.Ceiling(ViewportStart);second<=ViewportStart+VisibleSeconds;second++)
             {var x=X(second);context.DrawLine(secondsPen,new(x,RulerHeight),new(x,Bounds.Height));}
         }
@@ -169,7 +194,8 @@ public sealed class AudioWaveformControl : Control
                 var label=new FormattedText(slot.Text.Length==0?"rest":slot.Text,System.Globalization.CultureInfo.CurrentCulture,FlowDirection.LeftToRight,new Typeface(new FontFamily(model.AudioLabelFont)),model.AudioLabelSize,slot.Current?Brushes.Gold:Brushes.White);
                 if(right-left>label.Width+4)context.DrawText(label,new(left+2,RulerHeight+2));
             }
-            foreach(var boundary in karaoke.Boundaries){var x=X(boundary/1000d);context.DrawLine(new Pen(Brushes.Gold,1),new(x,0),new(x,Bounds.Height));}
+            var syllablePen = new Pen(ColorResource("AudioSyllableBoundaryBrush",Colors.Gold),1);
+            foreach(var boundary in karaoke.Boundaries){var x=X(boundary/1000d);context.DrawLine(syllablePen,new(x,0),new(x,Bounds.Height));}
         }
         if(model.PrimaryAudioRange is {} selected)
         {
@@ -178,7 +204,7 @@ public sealed class AudioWaveformControl : Control
             DrawBoundary(left,true);DrawBoundary(right,false);
             void DrawBoundary(double x,bool start)
             {
-                var brush=new SolidColorBrush(start?StartBoundaryColor:EndBoundaryColor);var direction=start?1:-1;
+                var brush=start?ColorResource("AudioStartBoundaryBrush",StartBoundaryColor):ColorResource("AudioEndBoundaryBrush",EndBoundaryColor);var direction=start?1:-1;
                 context.DrawLine(new Pen(brush,model.AudioBoundaryThickness),new(x,RulerHeight),new(x,Bounds.Height));
                 context.DrawGeometry(brush,null,Geometry.Parse(FormattableString.Invariant($"M{x},{RulerHeight} L{x+direction*6},{RulerHeight} L{x},{RulerHeight+6} Z M{x},{Bounds.Height} L{x+direction*6},{Bounds.Height} L{x},{Bounds.Height-6} Z")));
             }
@@ -201,7 +227,7 @@ public sealed class AudioWaveformControl : Control
             }
         if(model.IsPlaying||model.AudioVideoPosition&&model.CurrentVideoDetails is not null)
         {
-            var cursor=X(model.CurrentTimeSeconds);context.DrawLine(new Pen(Brushes.White,1),new(cursor,RulerHeight),new(cursor,Bounds.Height));
+            var cursor=X(model.CurrentTimeSeconds);context.DrawLine(new Pen(ColorResource("AudioPlaybackCursorBrush",Colors.White),1),new(cursor,RulerHeight),new(cursor,Bounds.Height));
         }
         if(!model.IsPlaying&&model.AudioCursorTime&&_hoverTime is {} hover)
         {

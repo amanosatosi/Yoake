@@ -55,24 +55,29 @@ public sealed partial class MainWindowViewModel
     private AssEvent? FoldHeaderFor(AssEvent line) => _gridFoldIndex?.CollapsedAncestor(line) is { } header &&
         !_hiddenStyleEvents.Contains(header) ? header : null;
 
+    private void UpdateMetadataVisibility()
+    {
+        RefreshMetadataVisibility();
+        if (SelectedEvent is { } selected && _hiddenStyleEvents.Contains(selected) && Draft?.IsChanged != true)
+        {
+            var old = _suppressSelectionSeek;
+            var synchronizing = IsSynchronizingSelection;
+            _suppressSelectionSeek = true;
+            IsSynchronizingSelection = true;
+            try { Select(GridEvents.FirstOrDefault(line => line.Number > selected.Number) ?? GridEvents.LastOrDefault()); }
+            finally { _suppressSelectionSeek = old; IsSynchronizingSelection = synchronizing; }
+        }
+        if (VisualState is { } state) state.Search.Match = null;
+        OnPropertyChanged(nameof(ShowMangetsuMetadata));
+    }
+
     private void RegisterMangetsuMetadataCommands()
     {
         const string show = "grid/display/mangetsu-metadata";
         _registry.Register(new(new(show, "Show Mangetsu Metadata", "Show the initial Mangetsu style declarations in the grid", "View"), (_, _) =>
         {
             _settings = _settings with { ShowMangetsuMetadata = !ShowMangetsuMetadata };
-            RefreshMetadataVisibility();
-            if (SelectedEvent is { } selected && _hiddenStyleEvents.Contains(selected) && Draft?.IsChanged != true)
-            {
-                var old = _suppressSelectionSeek;
-                var synchronizing = IsSynchronizingSelection;
-                _suppressSelectionSeek = true;
-                IsSynchronizingSelection = true;
-                try { Select(GridEvents.FirstOrDefault(line => line.Number > selected.Number) ?? GridEvents.LastOrDefault()); }
-                finally { _suppressSelectionSeek = old; IsSynchronizingSelection = synchronizing; }
-            }
-            if (VisualState is { } state) state.Search.Match = null;
-            OnPropertyChanged(nameof(ShowMangetsuMetadata));
+            UpdateMetadataVisibility();
             _settingsStore.Save(_settings);
             _registry.NotifyStateChanged();
             return ValueTask.CompletedTask;

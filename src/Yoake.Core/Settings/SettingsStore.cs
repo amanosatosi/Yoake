@@ -53,6 +53,10 @@ public sealed class SettingsStore(string path)
     private static AppSettings RecoverMembers(JsonElement root)
     {
         var defaults = new AppSettings();
+        EditorPreferences? editorPreferences = null;
+        SettingsWindowState? settingsWindow = null;
+        ThemeColorPreference[]? themeColors = null;
+        string[]? findHistory = null, replaceHistory = null;
         SubtitlePostprocessOptions? postprocess=null;
         var theme = defaults.Theme; var schema = defaults.SchemaVersion;
         var viewMode = WorkspaceViewMode.Default;
@@ -87,6 +91,11 @@ public sealed class SettingsStore(string path)
         {
             switch (member.Name)
             {
+                case "editorPreferences":try{editorPreferences=JsonSerializer.Deserialize(member.Value,SettingsJsonContext.Default.EditorPreferences);}catch(JsonException){}break;
+                case "settingsWindow":try{settingsWindow=JsonSerializer.Deserialize(member.Value,SettingsJsonContext.Default.SettingsWindowState);}catch(JsonException){}break;
+                case "themeColors":try{themeColors=JsonSerializer.Deserialize(member.Value,SettingsJsonContext.Default.ThemeColorPreferenceArray);}catch(JsonException){}break;
+                case "findHistory":findHistory=ReadPaths(member.Value);break;
+                case "replaceHistory":replaceHistory=ReadPaths(member.Value);break;
                 case "karaokeAutoCut":if(member.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)karaokeAutoCut=member.Value.GetBoolean();break;
                 case "videoFastJumpStep":if(TryReadInt(member.Value,out var fastStep))videoFastJumpStep=fastStep;break;
                 case "postprocessPreferences":try{postprocess=JsonSerializer.Deserialize(member.Value,SettingsJsonContext.Default.SubtitlePostprocessOptions);}catch(JsonException){}break;
@@ -158,12 +167,13 @@ public sealed class SettingsStore(string path)
                 case "recentAudio":recentAudio=ReadPaths(member.Value);break;
                 case "recentTimecodes":recentTimecodes=ReadPaths(member.Value);break;
                 case "recentFiles":
-                    if (member.Value.ValueKind == JsonValueKind.Array) recent = member.Value.EnumerateArray().Take(24).Select(v => v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "").ToArray();
+                    if (member.Value.ValueKind == JsonValueKind.Array) recent = member.Value.EnumerateArray().Take(100).Select(v => v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "").ToArray();
                     break;
                 default: future[member.Name] = member.Value.Clone(); break;
             }
         }
-        return new AppSettings { PostprocessPreferences=postprocess,KaraokeAutoCut=karaokeAutoCut,VideoFastJumpStep=videoFastJumpStep,UiFontFamily=uiFontFamily,UiFontSize=uiFontSize,Theme = theme, ViewMode = viewMode, SchemaVersion = schema, MainSplitRatio = ratio, GridHeight = height,
+        return new AppSettings { EditorPreferences=editorPreferences,SettingsWindow=settingsWindow,ThemeColors=themeColors,FindHistory=findHistory,ReplaceHistory=replaceHistory,
+            PostprocessPreferences=postprocess,KaraokeAutoCut=karaokeAutoCut,VideoFastJumpStep=videoFastJumpStep,UiFontFamily=uiFontFamily,UiFontSize=uiFontSize,Theme = theme, ViewMode = viewMode, SchemaVersion = schema, MainSplitRatio = ratio, GridHeight = height,
             ForceDefaultVideoZoom=forceDefaultVideoZoom,VideoDefaultZoomEighths=videoDefaultZoomEighths,
             AutosaveEnabled=autosaveEnabled,AutosaveIntervalSeconds=autosaveInterval,RecoveryDirectory=recoveryDirectory,
             HotkeyOverrides=hotkeys.ToArray(),AudioStopHotkeysMigrated=audioStopMigrated,GlobalTimingHotkeys=globalTiming,ToolbarVisible=toolbar,GridTagDisplay=tagDisplay,GridShowLineBreaks=gridShowLineBreaks,ShowMangetsuMetadata=showMangetsuMetadata,SearchPreferences=search,SelectionPreferences=selection,VideoAutoSeek=videoAutoSeek,VideoOverscan=videoOverscan,LastDummyVideo=lastDummy,ShiftPreferences=shift,ShiftHistory=shiftHistory.ToArray(),

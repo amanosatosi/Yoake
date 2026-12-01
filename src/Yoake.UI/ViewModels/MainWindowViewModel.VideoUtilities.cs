@@ -23,7 +23,7 @@ public sealed partial class MainWindowViewModel
         // Project::DoLoadVideo -> SetPath(...,"Video",path) records dummy
         // sources in 3.2.2. These typed entries reopen without filesystem probes.
         _settings = _settings with { LastDummyVideo = options, RecentVideo = new[] { options.SourceName }
-            .Concat((_settings.RecentVideo ?? []).Where(p => p != options.SourceName)).Take(12).ToArray() };
+            .Concat((_settings.RecentVideo ?? []).Where(p => p != options.SourceName)).Take(UserPreferences.RecentFilesLimit).ToArray() };
         try { _settingsStore.Save(_settings); OnPropertyChanged(nameof(RecentVideoItems)); return null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         { OnPropertyChanged(nameof(RecentVideoItems)); _registry.ReportFailure("settings/dummy-video", e); return "Dummy video retained; last options could not be saved: " + e.Message; }

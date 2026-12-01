@@ -35,6 +35,7 @@ public sealed class UndoManager
 
     private sealed record HistoryItem(IUndoOperation Operation, long Before, long After);
     private long _state, _nextState, _savedState;
+    private int _historyLimit;
     public bool IsDirty => _state != _savedState;
     public bool IsTransactionActive => _transaction is not null;
     public void MarkSaved() { _savedState = _state; Changed?.Invoke(this, EventArgs.Empty); }
@@ -44,6 +45,21 @@ public sealed class UndoManager
     public bool CanRedo => _redo.Count > 0;
     public string? NextUndoName => _undo.TryPeek(out var item) ? item.Operation.Name : null;
     public string? NextRedoName => _redo.TryPeek(out var item) ? item.Operation.Name : null;
+
+    public void SetHistoryLimit(int limit)
+    {
+        if (limit < 0) throw new ArgumentOutOfRangeException(nameof(limit));
+        _historyLimit = limit;
+        Trim(_undo); Trim(_redo);
+    }
+
+    private void Trim(Stack<HistoryItem> history)
+    {
+        if (_historyLimit == 0 || history.Count <= _historyLimit) return;
+        var retained = history.Take(_historyLimit).Reverse().ToArray();
+        history.Clear();
+        foreach (var entry in retained) history.Push(entry);
+    }
 
     public IUndoTransaction BeginTransaction(string name)
     {
@@ -115,6 +131,7 @@ public sealed class UndoManager
     private void PushUndo(IUndoOperation operation, bool notify = true)
     {
         _undo.Push(new HistoryItem(operation, _state, ++_nextState));
+        Trim(_undo);
         _state = _nextState;
         _redo.Clear();
         if (notify) Changed?.Invoke(this, EventArgs.Empty);

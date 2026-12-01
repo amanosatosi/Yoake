@@ -17,7 +17,7 @@ public sealed partial class MainWindowViewModel
             var settings = (_settings with { UiFontFamily = options.Family, UiFontSize = options.Size }).Normalize();
             _settingsStore.Save(settings);
             _settings = settings;
-            UiFontResources.Apply(settings.UiFontFamily, settings.UiFontSize);
+            UiFontResources.Apply(settings.UiFontFamily, settings.UiFontSize, settings.EditorPreferences);
             OnPropertyChanged(nameof(UiFontFamily));
             OnPropertyChanged(nameof(UiFontSize));
             return ValueTask.CompletedTask;

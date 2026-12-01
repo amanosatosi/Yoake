@@ -160,7 +160,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         private set
         {
             if (_draft is not null) _draft.PropertyChanged -= DraftChanged;
-            SetField(ref _draft,value);OnPropertyChanged(nameof(EditorDraft));OnPropertyChanged(nameof(EventEditorText));
+            SetField(ref _draft,value);OnPropertyChanged(nameof(EditorDraft));OnPropertyChanged(nameof(EventEditorText)); UpdateCharacterCounter();
             ConfigureTimingDraft();
             if (_draft is not null) _draft.PropertyChanged += DraftChanged;
             RefreshFormatting();
@@ -169,6 +169,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     private void DraftChanged(object? sender,PropertyChangedEventArgs e)
     {
         if(e.PropertyName==nameof(EventEditDraft.Text))OnPropertyChanged(nameof(EventEditorText));
+        if (e.PropertyName is nameof(EventEditDraft.Text) or nameof(EventEditDraft.Start) or nameof(EventEditDraft.End)) UpdateCharacterCounter();
         if(e.PropertyName is nameof(EventEditDraft.TimingStart) or nameof(EventEditDraft.TimingEnd) or nameof(EventEditDraft.TimingDuration))return;
         if(e.PropertyName is nameof(EventEditDraft.Start) or nameof(EventEditDraft.End))OnPropertyChanged(nameof(RelativeTimingDisplay));
         if(_publishingAudioTiming)return;
@@ -244,7 +245,17 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     public bool SelectedIsComment=>SelectedEvent?.IsComment??false;
     public string? ActiveSubtitlePath => _workspace.ActiveDocument?.Path;
     public string SuggestedSubtitleFileName => _workspace.ActiveDocument?.Title is { Length:>0 } title ? (Path.HasExtension(title) ? title : title+".ass") : "subtitle.ass";
-    public string SubtitleStatus { get=>_subtitleStatus; private set=>SetField(ref _subtitleStatus,value); }
+    public string SubtitleStatus
+    {
+        get => _subtitleStatus;
+        private set
+        {
+            if (_subtitleStatus == value) return;
+            SetField(ref _subtitleStatus, value);
+            OnPropertyChanged(nameof(SubtitleStatusDetails));
+            OnPropertyChanged(nameof(SubtitleStatusReadout));
+        }
+    }
     public string MediaStatus { get=>_mediaStatus; private set=>SetField(ref _mediaStatus,value); }
     public string ActiveVisualTool { get=>VisualState?.VisualTool??_activeVisualTool; private set{if(VisualState is {} state)state.VisualTool=value;SetField(ref _activeVisualTool,value);OnPropertyChanged();OnPropertyChanged(nameof(IsPositionTool));OnPropertyChanged(nameof(IsClipTool));} }
     public bool IsPositionTool=>ActiveVisualTool=="Position";
@@ -343,14 +354,16 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     {
         CancelGesture();
         if (!CommitDraft()) return;
-        var session=_workspace.CreateUntitled(); Attach(session,AssDocument.CreateNew());
+        var document = CreateConfiguredDocument(out var warning);
+        var session=_workspace.CreateUntitled(); Attach(session,document);
         _documents[session.Id].PlaceholderBaseline=_documents[session.Id].Editor.Document.Serialize();
-        SynchronizeActiveDocument(); SubtitleStatus="New ASS document";
+        SynchronizeActiveDocument(); SubtitleStatus=warning ?? "New ASS document";
     }
     private void Attach(DocumentSession session, AssDocument document)
     {
         if(_documents.TryGetValue(session.Id,out var previous)){CancelAttachmentWork(session.Id);CancelFontWork(session.Id);InvalidateRecovery(session.Id);previous.AudioExport?.Cancel();}
         var state=new DocumentState(new SubtitleEditor(document)){AudioSpan=AudioWindowSeconds,Search=new(_settings.SearchPreferences??new())}; _documents[session.Id]=state;
+        state.Editor.Undo.SetHistoryLimit(UserPreferences.UndoLimit);
         if(session.Path is not null)
         {
             var view=SubtitleProjectView.Read(document);
@@ -465,7 +478,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     }
     private void Remember(string path)
     {
-        _settings=_settings with { RecentFiles=new[] {path}.Concat(_settings.RecentFiles.Where(p=>!p.Equals(path,StringComparison.OrdinalIgnoreCase))).Take(12).ToArray() };
+        _settings=_settings with { RecentFiles=new[] {path}.Concat(_settings.RecentFiles.Where(p=>!p.Equals(path,StringComparison.OrdinalIgnoreCase))).Take(UserPreferences.RecentFilesLimit).ToArray() };
         _settingsStore.Save(_settings); OnPropertyChanged(nameof(RecentFiles));
     }
     public bool SaveActiveSubtitle(string path,bool utf8=false)
@@ -498,10 +511,11 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                 var scroll=Dialogs?.GetSubtitleGridScrollRow()??mediaState.GridScrollRow;
                 var hasVideo=mediaState.Media?.HasVideo==true;
                 var view=SubtitleProjectView.Read(ActiveEditor.Document);
-                if(hasVideo||row!=0||scroll!=0||view.ActiveLine is not null||view.ScrollPosition is not null)
+                if(UserPreferences.SaveProjectView && (hasVideo||row!=0||scroll!=0||view.ActiveLine is not null||view.ScrollPosition is not null))
                     foreach(var pair in SubtitleProjectView.Capture(row,scroll,hasVideo?CurrentFrame:null,
                         hasVideo?VideoWindowZoom:null,hasVideo?VideoAspect:null,VideoAspectRatio))mediaProperties[pair.Key]=pair.Value;
                 ActiveEditor.SetProjectProperties(mediaProperties);
+                BackupBeforeSave(full);
                 if(utf8)ActiveEditor.Document.SaveUtf8(full);else ActiveEditor.Document.Save(full);
                 session.Path = full; session.Title = Path.GetFileName(full);
                 transaction.Commit();
@@ -582,6 +596,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             NotifyFastActor();
             OnPropertyChanged(nameof(ShowMotionData));
             OnPropertyChanged(nameof(GridCompactMotion));
+            OnPropertyChanged(nameof(ExpandMotionData));
             _activeSubtitleDocument?.UpdateCurrentEvent(_selectedEvent); ReloadDraft();
             if(state?.RetainedDraft is {} retained&&ReferenceEquals(retained.Line,_selectedEvent)){Draft=retained;PresentRecoveredDraft();}
             EnsureKaraokeSafe();NotifyKaraoke();

@@ -31,9 +31,9 @@ public sealed class PreparedFrameImage : IDisposable
 
 public static class FrameImageFile
 {
-    public static string NextName(string source, bool dummy, string? script, int frame, string home)
+    public static string NextName(string source, bool dummy, string? script, int frame, string home, string? destination = null)
     {
-        var directory = dummy ? script is null ? home : Path.GetDirectoryName(Path.GetFullPath(script))! : Path.GetDirectoryName(Path.GetFullPath(source))!;
+        var directory = destination ?? (dummy ? script is null ? home : Path.GetDirectoryName(Path.GetFullPath(script))! : Path.GetDirectoryName(Path.GetFullPath(source))!);
         var stem = dummy ? "dummy" : Path.GetFileNameWithoutExtension(source);
         for (var counter = 1; ; counter++)
         {

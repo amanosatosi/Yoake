@@ -40,7 +40,7 @@ public partial class App : Application
             var settingsWarnings = new List<string>();
             var settings = settingsStore.Load(message => { settingsWarnings.Add(message); StartupDiagnostics.Checkpoint(message); });
             StartupDiagnostics.Checkpoint("Settings loaded and normalized");
-            UiFontResources.Apply(settings.UiFontFamily, settings.UiFontSize);
+            UiFontResources.Apply(settings.UiFontFamily, settings.UiFontSize, settings.EditorPreferences);
 
             var logPath = System.IO.Path.Combine(
                 System.IO.Path.GetDirectoryName(settingsPath) ?? AppContext.BaseDirectory,
@@ -59,6 +59,7 @@ public partial class App : Application
             _backgroundJobs = new BackgroundJobService();
             var theme = new ThemeService();
             theme.LoadVisualPalette(System.IO.Path.GetDirectoryName(settingsPath) ?? AppContext.BaseDirectory, log.Info);
+            theme.ApplyColors(settings.ThemeColors);
             theme.Apply(settings.Theme);
             StartupDiagnostics.Checkpoint($"Theme applied: {settings.Theme}");
 

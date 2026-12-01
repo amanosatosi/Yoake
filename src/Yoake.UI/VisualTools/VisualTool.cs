@@ -21,7 +21,7 @@ public sealed class VisualToolContext(MainWindowViewModel model,Rect video,IRead
     private Yoake.Core.Media.VideoPresentation Transform=>new(Video.X,Video.Y,Video.Width,Video.Height);
     public Point Screen(AssPoint point){var mapped=Transform.FromScript(point,Model.ScriptSize.Width,Model.ScriptSize.Height);return new(mapped.X,mapped.Y);}
     public AssPoint Script(Point point)=>Transform.ToScript(point.X,point.Y,Model.ScriptSize.Width,Model.ScriptSize.Height);
-    public bool Near(AssPoint point,Point pointer,double radius=9)=>Distance(Screen(point),pointer)<=radius;
+    public bool Near(AssPoint point,Point pointer,double? radius=null)=>Distance(Screen(point),pointer)<=(radius??(Model.VisualHandleSize/2d+5));
     public static double Distance(Point a,Point b)=>Math.Sqrt((a.X-b.X)*(a.X-b.X)+(a.Y-b.Y)*(a.Y-b.Y));
     public double ScriptDistance(double dip)=>dip*Model.ScriptSize.Width/Math.Max(1,Video.Width);
     public bool Begin(string name){if(Active is null)return false;Model.StopPlayback();return Model.BeginGesture(name);}
@@ -53,13 +53,13 @@ public enum HandleShape {Square,Circle,Triangle}
 public sealed class VisualCanvas(DrawingContext drawing,VisualToolContext context,VisualPointer pointer,bool inside)
 {
     private static readonly Pen Outline=new(Brushes.Black,3);
-    private static readonly IBrush Shade=new SolidColorBrush(Color.FromArgb(105,0,0,0));
     public VisualToolContext Context {get;}=context;
     public VisualPointer Pointer {get;}=pointer;
     public bool Inside {get;}=inside;
     public IBrush Primary {get;init;}=Brushes.Orange;
     public IBrush Detail {get;init;}=Brushes.DeepSkyBlue;
     public IBrush Warning {get;init;}=Brushes.IndianRed;
+    public IBrush Shade {get;init;}=new SolidColorBrush(Color.FromArgb(105,0,0,0));
     public int HandleCount {get;private set;}
     public Point Screen(AssPoint p)=>Context.Screen(p);
     public void Line(AssPoint a,AssPoint b,IBrush? color=null,bool dashed=false)=>ScreenLine(Screen(a),Screen(b),color,dashed);
@@ -70,12 +70,15 @@ public sealed class VisualCanvas(DrawingContext drawing,VisualToolContext contex
     public void Handle(AssPoint p,HandleShape shape=HandleShape.Square,bool selected=false,bool primary=true)
     {
         HandleCount++;var point=Screen(p);var hover=Context.Near(p,Pointer.Screen);var brush=hover?Warning:selected?Warning:primary?Primary:Detail;
-        if(shape==HandleShape.Circle){drawing.DrawEllipse(Brushes.Black,new Pen(brush,1.5),point,4,4);return;}
+        var size = Context.Model.VisualHandleSize;
+        var half = size * .5;
+        if(shape==HandleShape.Circle){drawing.DrawEllipse(Brushes.Black,new Pen(brush,1.5),point,half,half);return;}
         if(shape==HandleShape.Triangle)
         {
-            var path=new StreamGeometry();using(var g=path.Open()){g.BeginFigure(point+new Vector(0,-5),true);g.LineTo(point+new Vector(5,4));g.LineTo(point+new Vector(-5,4));g.EndFigure(true);}drawing.DrawGeometry(Brushes.Black,new Pen(brush,1.5),path);return;
+            var tip = half * 1.25;
+            var path=new StreamGeometry();using(var g=path.Open()){g.BeginFigure(point+new Vector(0,-tip),true);g.LineTo(point+new Vector(tip,half));g.LineTo(point+new Vector(-tip,half));g.EndFigure(true);}drawing.DrawGeometry(Brushes.Black,new Pen(brush,1.5),path);return;
         }
-        drawing.DrawRectangle(Brushes.Black,new Pen(brush,1.5),new Rect(point-new Vector(4,4),new Size(8,8)));
+        drawing.DrawRectangle(Brushes.Black,new Pen(brush,1.5),new Rect(point-new Vector(half,half),new Size(size,size)));
     }
     public void Ring(AssPoint origin,double radius)
     {

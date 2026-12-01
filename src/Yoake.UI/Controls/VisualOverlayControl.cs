@@ -43,7 +43,7 @@ public sealed class VisualOverlayControl : Control
     public int RenderedHandles {get;private set;}
     public string? VectorPreviewDrawing=>(_tool as VectorClipTool)?.PreviewDrawing;
     public string? RenderedTool {get;private set;}
-    public VisualOverlayControl(){Focusable=true;ClipToBounds=true;LostFocus+=(_,_)=>Cancel();ActualThemeVariantChanged+=(_,_)=>InvalidateVisual();}
+    public VisualOverlayControl(){Focusable=true;ClipToBounds=true;LostFocus+=(_,_)=>Cancel();ActualThemeVariantChanged+=(_,_)=>InvalidateVisual();ResourcesChanged+=(_,_)=>InvalidateVisual();}
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
@@ -73,7 +73,7 @@ public sealed class VisualOverlayControl : Control
     {
         if (e.PropertyName == nameof(MainWindowViewModel.PerspectiveLayout)) { Refresh(); return; }
         if (e.PropertyName == nameof(MainWindowViewModel.CurvedTextMode)) { Cancel(); Refresh(); return; }
-        if(e.PropertyName==nameof(MainWindowViewModel.VideoVisualAutohide))InvalidateVisual();
+        if(e.PropertyName is nameof(MainWindowViewModel.VideoVisualAutohide) or nameof(MainWindowViewModel.VisualHandleSize))InvalidateVisual();
         if(e.PropertyName==nameof(MainWindowViewModel.IsPlaying))
         {
             if(Model?.IsPlaying==true)Cancel();
@@ -108,11 +108,13 @@ public sealed class VisualOverlayControl : Control
         {
             Primary=ColorResource("VisualToolPrimaryBrush",Brushes.Orange),
             Detail=ColorResource("VisualToolDetailBrush",Brushes.DeepSkyBlue),
-            Warning=ColorResource("VisualToolWarningBrush",Brushes.IndianRed)
+            Warning=ColorResource("VisualToolWarningBrush",Brushes.IndianRed),
+            Shade=ColorResource("VisualToolShadeBrush",DefaultShade)
         };using(context.PushClip(state.Video))_tool.Render(canvas);
         RenderedHandles=canvas.HandleCount;RenderedTool=Model?.ActiveVisualTool;
     }
     private VisualPointer Pointer(PointerEventArgs e)=>new(e.GetPosition(this),_context?.Script(e.GetPosition(this))??default,e.KeyModifiers,e is PointerPressedEventArgs press?press.ClickCount:0);
+    private static readonly IBrush DefaultShade = new SolidColorBrush(Color.FromArgb(105,0,0,0));
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);Focus();_pointer=Pointer(e);_pointerOver=new Rect(Bounds.Size).Contains(_pointer.Screen);_inside=_pointerOver&&_context?.Video.Contains(_pointer.Screen)==true;

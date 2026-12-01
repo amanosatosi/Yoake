@@ -23,7 +23,7 @@ public sealed partial class OptionsWindow
 
     private void AddAutomationAppearanceSettings(AppSettings defaults)
     {
-        const string category = "Automation Appearance";
+        const string category = "Automation/Script Appearance";
         var defaultSkin = defaults.AutomationWorkspace?.GlobalSkin ?? new();
         AutomationGlobalSkinPreferences DraftSkin() => _draft.AutomationWorkspace?.GlobalSkin ?? defaultSkin;
         void Edit(AutomationGlobalSkinPreferences skin) =>

@@ -73,7 +73,7 @@ public sealed partial class MainWindowViewModel
     }
     private void RememberTimecodes(string path)
     {
-        _settings=_settings with{RecentTimecodes=new[]{path}.Concat((_settings.RecentTimecodes??[]).Where(item=>!string.Equals(item,path,StringComparison.OrdinalIgnoreCase))).Take(12).ToArray()};
+        _settings=_settings with{RecentTimecodes=new[]{path}.Concat((_settings.RecentTimecodes??[]).Where(item=>!string.Equals(item,path,StringComparison.OrdinalIgnoreCase))).Take(UserPreferences.RecentFilesLimit).ToArray()};
         _settingsStore.Save(_settings);OnPropertyChanged(nameof(RecentTimecodeItems));
     }
     private void ForgetTimecodes(string path)

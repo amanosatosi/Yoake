@@ -8,7 +8,8 @@ public static class AssGridText
 {
     // A projection only. The exact event text, escapes, drawing and Mangetsu
     // syntax remain untouched. Incomplete blocks remain visible for repair.
-    public static string Project(string source, GridTagDisplayMode mode, bool showLineBreaks = false, bool compactMotion = false)
+    public static string Project(string source, GridTagDisplayMode mode, bool showLineBreaks = false, bool compactMotion = false,
+        string hiddenPlaceholder = "")
     {
         ArgumentNullException.ThrowIfNull(source);
         if(!Enum.IsDefined(mode))throw new ArgumentException("Unknown tag display mode.",nameof(mode));
@@ -44,6 +45,7 @@ public static class AssGridText
                 Append(block.Start);
                 if (motion) result.Append(AssEditorProjection.MotionPlaceholder);
                 else if (mode == GridTagDisplayMode.Simplified) result.Append('☀');
+                else if (mode == GridTagDisplayMode.Hidden) result.Append(hiddenPlaceholder);
                 previous = block.End;
             }
         }
