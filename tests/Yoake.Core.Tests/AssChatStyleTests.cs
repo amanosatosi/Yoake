@@ -41,6 +41,26 @@ public sealed class AssChatStyleTests
     }
 
     [Fact]
+    public void ToshiBanPaletteAndIndependentStrokesRoundTripWithoutRewritingMessage()
+    {
+        var palette=AssChatStyle.DefaultPalette();
+        Assert.Equal(new AssColor(50,120,200,0),palette.Panel);
+        Assert.Equal(new AssColor(229,231,235,0),palette.Left.Background);
+        Assert.Equal(new AssColor(179,230,167,0),palette.Right.Background);
+        Assert.Equal(new AssColor(0,0,0,0),palette.Left.Text);
+        const string source=@"{\chatmode2\msgtitle(Preview)}|Aki: Hello||May: Hi|";
+        var baseline=AssChatStyle.Read(source,AssChatStyle.Defaults());
+        var changed=palette with { Right=palette.Right with {
+            Border=new AssColor(30,80,40,15),BorderWidth=3,
+            Outline=new AssColor(255,255,255,20),OutlineWidth=1.5 }};
+        var applied=AssChatStyle.Apply(new(source,0,0),baseline,changed);
+        Assert.Equal(changed,AssChatStyle.Read(applied.Text,AssChatStyle.Defaults()));
+        Assert.EndsWith("|Aki: Hello||May: Hi|",applied.Text);
+        Assert.Contains(@"\chatmode2\msgtitle(Preview)",applied.Text);
+        Assert.Equal(changed,AssChatStyle.Read(applied.Text,palette));
+    }
+
+    [Fact]
     public void PresetsPersistUnicodeNamesAndContainAppearanceOnly()
     {
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".json");

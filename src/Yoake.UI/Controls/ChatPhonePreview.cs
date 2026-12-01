@@ -11,6 +11,7 @@ internal sealed class ChatPhonePreview(ChatAppearance appearance) : Control
 {
     private ChatAppearance _appearance = appearance;
     private readonly List<(Rect Bounds, int Surface)> _targets = [];
+    private readonly Dictionary<int, Rect> _excluded = [];
     private int _selection;
     public event EventHandler<int>? Selected;
 
@@ -26,7 +27,7 @@ internal sealed class ChatPhonePreview(ChatAppearance appearance) : Control
     public override void Render(DrawingContext context)
     {
         base.Render(context);
-        _targets.Clear();
+        _targets.Clear(); _excluded.Clear();
         var width = Math.Min(292, Bounds.Width - 12);
         var height = Math.Min(436, Bounds.Height - 6);
         if (width < 150 || height < 240) return;
@@ -75,14 +76,20 @@ internal sealed class ChatPhonePreview(ChatAppearance appearance) : Control
         body.MaxTextWidth = box.Width - 20;
         var namePosition = new Point(box.X + 12, box.Y + 8);
         var bodyPosition = namePosition + new Vector(0, 20);
-        PaintText(context, nameText, bubble.Name, outline, namePosition);
+        PaintText(context, nameText, bubble.Name, null, namePosition);
         PaintText(context, body, bubble.Text, outline, bodyPosition);
         _targets.Add((new(namePosition, new Size(nameText.Width + 3, nameText.Height)), index + 1));
-        _targets.Add((new(bodyPosition, new Size(body.Width, body.Height)), index));
-        _targets.Add((box.Deflate(3), index + 2));
+        var bodyBounds = new Rect(bodyPosition, new Size(body.Width, body.Height));
+        _targets.Add((bodyBounds, index));
+        // Give even a zero-width stroke a small selectable edge, without
+        // stealing the fill or text target. The inspector also exposes both.
+        var outlineHit = Math.Max(3, Math.Min(6, bubble.OutlineWidth));
+        _targets.Add((bodyBounds.Inflate(outlineHit), index + 4));
+        _excluded[index + 4] = bodyBounds;
+        var borderHit = Math.Max(4, Math.Min(8, bubble.BorderWidth));
         _targets.Add((box.Inflate(3), index + 3));
-        // Select the outline in the property list without obscuring text hit targets.
-        if (_selection == index + 4) _targets.Add((new(bodyPosition, new Size(body.Width, body.Height)), index + 4));
+        _excluded[index + 3] = box.Deflate(borderHit);
+        _targets.Add((box, index + 2));
     }
 
     private static FormattedText Text(string value, AssColor color, double size) =>
@@ -90,8 +97,9 @@ internal sealed class ChatPhonePreview(ChatAppearance appearance) : Control
 
     private static void PaintText(DrawingContext context, FormattedText text, AssColor fill, Pen? outline, Point origin)
     {
-        if (outline is not null && text.BuildGeometry(origin) is { } geometry) context.DrawGeometry(Brush(fill), outline, geometry);
-        else context.DrawText(text, origin);
+        if (outline is not null && text.BuildGeometry(origin) is { } geometry) context.DrawGeometry(null, outline, geometry);
+        // Paint the original glyphs over the stroke, not the geometry fill.
+        context.DrawText(text, origin);
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -101,7 +109,7 @@ internal sealed class ChatPhonePreview(ChatAppearance appearance) : Control
         var position = e.GetPosition(this);
         foreach (var target in _targets)
         {
-            if (!target.Bounds.Contains(position)) continue;
+            if (!target.Bounds.Contains(position) || (_excluded.TryGetValue(target.Surface, out var inner) && inner.Contains(position))) continue;
             Selected?.Invoke(this, target.Surface);
             e.Handled = true;
             return;

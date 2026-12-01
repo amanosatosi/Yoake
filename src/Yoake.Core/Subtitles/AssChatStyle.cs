@@ -30,6 +30,16 @@ public static class AssChatStyle
         return new(panel, null, null, side, side, 0, 0);
     }
 
+    // Exact Toshi-ban DefaultChatPalette RGB values (not ASS BGR order).
+    public static ChatAppearance DefaultPalette()
+    {
+        var ink=new AssColor(0,0,0,0);
+        var gray=new AssColor(229,231,235,0);
+        var green=new AssColor(179,230,167,0);
+        return new(new AssColor(50,120,200,0),null,null,
+            new(ink,ink,gray,gray,0,gray,0),new(ink,ink,green,green,0,green,0),0,0);
+    }
+
     public static ChatAppearance Read(string source, ChatAppearance defaults)
     {
         var tags = AssSyntax.Tags(source).Where(tag => tag.BlockEnd < source.Length).ToArray();

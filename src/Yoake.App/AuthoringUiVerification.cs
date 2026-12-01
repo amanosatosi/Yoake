@@ -247,6 +247,14 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
                 var dialog=window.OwnedWindows.SingleOrDefault(owned=>owned.Name=="MangetsuChatStyle");
                 if(dialog is not {IsVisible:true}){_stage--;return false;}
                 Require(dialog.FindControl<Control>("ChatPhonePreview") is {Bounds.Height:>=240},"Chat editor needs a usable phone preview.");
+                var surface=dialog.FindControl<ComboBox>("ChatSurface")!;
+                surface.SelectedItem="Right bubble";
+                var color=dialog.FindControl<Button>("ChatColor")!;
+                Require(color.Content is Grid,"Chat color must be a swatch, not a text button.");
+                Require(dialog.FindControl<Button>("ChatBorderColor")!.IsEffectivelyVisible&&dialog.FindControl<Button>("ChatOutlineColor")!.IsEffectivelyVisible,
+                    "A selected bubble must expose border and text outline swatches directly.");
+                Require(dialog.FindControl<NumericUpDown>("ChatBorderWidth")!.IsEffectivelyVisible&&dialog.FindControl<NumericUpDown>("ChatOutlineWidth")!.IsEffectivelyVisible,
+                    "Independent border and outline widths must be accessible without changing the selected bubble.");
                 Capture(dialog,"mangetsu-chat-style",1);
                 PressChatButton(dialog,"ChatOk");return false;
             }
@@ -258,12 +266,18 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
             {
                 var dialog=window.OwnedWindows.SingleOrDefault(owned=>owned.Name=="MangetsuChatStyle");
                 if(dialog is not {IsVisible:true}){_stage--;return false;}
+                dialog.FindControl<ComboBox>("ChatSurface")!.SelectedItem="Right bubble";
+                dialog.FindControl<NumericUpDown>("ChatBorderWidth")!.Value=3;
+                dialog.FindControl<NumericUpDown>("ChatOutlineWidth")!.Value=2;
                 dialog.FindControl<ComboBox>("ChatSurface")!.SelectedItem="Read receipt";
                 dialog.FindControl<ComboBox>("ChatReceipt")!.SelectedIndex=2;
                 dialog.FindControl<NumericUpDown>("ChatReadDelay")!.Value=750;
                 Require(_chatLine!.Text==ChatSource,"The phone preview must keep pending edits local.");
                 PressChatButton(dialog,"ChatApply");
                 Require(_chatLine.Text.Contains(@"\readmark2\readtime750",StringComparison.Ordinal),"Apply must emit the actual Mangetsu receipt syntax.");
+                var chat=AssChatStyle.Read(_chatLine.Text,AssChatStyle.Defaults());
+                Require(chat.Right.BorderWidth==3&&chat.Right.OutlineWidth==2&&chat.Right.Background==AssChatStyle.DefaultPalette().Right.Background,
+                    "Apply must serialize independent stroke widths and the actual default green palette.");
                 dialog.FindControl<NumericUpDown>("ChatReadDelay")!.Value=1250;
                 PressChatButton(dialog,"ChatCancel");return false;
             }
