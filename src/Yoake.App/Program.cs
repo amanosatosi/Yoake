@@ -85,12 +85,31 @@ internal static class Program
             return;
         }
 
-        // Startup is already proven at this point. The packaged acceptance probe exercises
-        // substantially more editor UI and native rendering work, so give that separate
-        // headroom instead of racing it against the startup watchdog.
-        await Task.Delay(TimeSpan.FromSeconds(90));
-        if (_options.VerificationFinished) return;
-        Fatal("UI acceptance verification timeout", new TimeoutException("The real packaged UI acceptance verification did not complete within 90 seconds after startup became ready."));
-        Environment.Exit(3);
+        // Startup and expensive integration verification have different budgets.
+        // Keep a background watchdog even if the dispatcher stops responding.
+        // Full acceptance uses non-renewable phase deadlines plus a hard cap;
+        // all the other packaged acceptance entry points retain their old budget.
+        var totalSeconds = _options.FullUiAcceptance ? 270 : _options.ProfileStartupOnly ? 25 : 90;
+        var overallDeadline = Environment.TickCount64 + totalSeconds * 1000L;
+        while (!_options.VerificationFinished)
+        {
+            var now = Environment.TickCount64;
+            var phase = _options.AcceptancePhase;
+            if (phase is not null && now >= phase.Deadline)
+            {
+                Fatal("UI acceptance verification timeout",
+                    new TimeoutException($"Packaged {phase.Name} verification did not complete within its {phase.Seconds}-second budget."));
+                Environment.Exit(3);
+                return;
+            }
+            if (now >= overallDeadline)
+            {
+                Fatal("UI acceptance verification timeout",
+                    new TimeoutException($"The packaged UI verification exceeded its {totalSeconds}-second overall budget (phase: {phase?.Name ?? "unspecified"})."));
+                Environment.Exit(3);
+                return;
+            }
+            await Task.Delay(pollMilliseconds);
+        }
     });
 }

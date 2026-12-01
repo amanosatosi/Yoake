@@ -22,7 +22,7 @@ internal sealed class UiStartupVerification(IClassicDesktopStyleApplicationLifet
     private StylesWindow? _styles;
     private AuthoringUiVerification? _authoring;
     private AutomationUiVerification? _automation;
-    private bool _authoringCompleted;
+    private bool _authoringCompleted, _automationCompleted;
     private WorkspaceViewVerification? _emptyViews, _loadedViews;
     private bool _emptyViewsCompleted;
     private long _initialStylePreviewStarted;
@@ -40,7 +40,10 @@ internal sealed class UiStartupVerification(IClassicDesktopStyleApplicationLifet
     {
         if (!_opened || !_loaded || _layouts == 0) return;
         if (options.MarkStartupVerified())
+        {
+            options.BeginAcceptancePhase("startup and empty workspace",25);
             StartupDiagnostics.Checkpoint("UI startup gate passed: opened, loaded, first layout, dispatcher responsive");
+        }
         try
         {
             if (!_inserted)
@@ -128,6 +131,12 @@ internal sealed class UiStartupVerification(IClassicDesktopStyleApplicationLifet
                 if (!_emptyViews.Tick()) return;
                 _emptyViewsCompleted = true;
                 StartupDiagnostics.Checkpoint("Startup acceptance: empty workspace views verified");
+                if (options.ProfileStartupOnly)
+                {
+                    Finish("PASS: profile startup; native MainWindow opened/loaded, real model, grid/selection, editor and command bindings, ASS shaping, formatting and undo; subtitles-only workspace; no binding warnings or Avalonia startup errors.\n");
+                    return;
+                }
+                options.BeginAcceptancePhase("authoring",120);
             }
             if (_styles is null)
             {
@@ -163,23 +172,26 @@ internal sealed class UiStartupVerification(IClassicDesktopStyleApplicationLifet
             _authoringCompleted = true;
             StartupDiagnostics.Checkpoint("Startup acceptance: authoring verified");
             }
-            _automation ??= new(window, model, options.VerificationReport!, options.VerificationMedia!);
-            if (!_automation.Tick()) return;
+            if (!_automationCompleted)
+            {
+                if (_automation is null)
+                {
+                    options.BeginAcceptancePhase("Automation",90);
+                    StartupDiagnostics.Checkpoint("Full acceptance: starting Automation");
+                    _automation = new(window, model, options.VerificationReport!, options.VerificationMedia!);
+                }
+                if (!_automation.Tick()) return;
+                _automationCompleted = true;
+                options.BeginAcceptancePhase("loaded workspace and cleanup",25);
+                StartupDiagnostics.Checkpoint("Full acceptance: Automation verified; starting loaded workspace checks");
+            }
             // Automation has just restored the original tab. Let its normal
             // asynchronous preview finish before comparing retained media.
             if (_loadedViews is null && (model.VideoFrame is null || model.WaveformSamples is null || model.DisplayedPreviewRevision < model.PreviewRevision ||
                 !model.Actions[CommandIds.AutomationRescan].CanExecute(null))) return;
             _loadedViews ??= new(window, model, options.VerificationReport!, true);
             if (!_loadedViews.Tick()) return;
-            Require(StartupDiagnostics.FrameworkErrorCount == 0, "Avalonia logged startup errors; inspect startup.log.");
-            Require(StartupDiagnostics.BindingWarningCount==0,"Authoring controls logged binding warnings; inspect startup.log.");
-            while(model.ActiveEditor!.Undo.CanUndo)Invoke(CommandIds.EditUndo); // Undo the real editing probe before normal shutdown.
-            Require(!model.ActiveEditor!.IsDirty, "Startup probe must leave no unsaved document.");
-            _timer.Stop();
-            StartupDiagnostics.Checkpoint($"UI verified: opened, loaded, {_layouts} layouts, 10 dispatcher ticks, real row/selection/custom-control/command bindings, ASS editor, inline style controls and Mangetsu style preview");
-            options.FinishVerification($"PASS: real MainWindow opened/visible/loaded; native platform; {_layouts} layouts; dispatcher responsive; real model, grid row/selection, custom controls and command bindings; ASS syntax reaches shaped runs in dark/light themes; normal/narrow field bounds; preserved formatting selection; inline style draft/library switching and latest Mangetsu preview; 100/125/150/200% render captures; mixed-script fixed rows and 20,000-event virtualization; standard style fields with persistent preview; full color spectrum/recent area; font browser; independent audio controls and panner; hidden caption/measured tab clearance; actual keyframe ruler drawing/snapping; visual-tool toggles/features, all vector subtools, legacy-to-eight-slot distort, pointer/key gestures, one-step multi-line undo, live/cancelled Mangetsu pixels, color strip input, live desktop magnifier/latch/cancel, linked audio levels and real sash persistence; no binding warnings or Avalonia startup errors.\n");
-            StartupDiagnostics.Complete();
-            desktop.Shutdown(0);
+            Finish($"PASS: full acceptance; real MainWindow opened/visible/loaded; native platform; {_layouts} layouts; dispatcher responsive; real model, grid row/selection, custom controls and command bindings; ASS syntax reaches shaped runs in dark/light themes; normal/narrow field bounds; preserved formatting selection; inline style draft/library switching and latest Mangetsu preview; 100/125/150/200% render captures; mixed-script fixed rows and 20,000-event virtualization; standard style fields with persistent preview; full color spectrum/recent area; font browser; independent audio controls and panner; hidden caption/measured tab clearance; actual keyframe ruler drawing/snapping; visual-tool toggles/features, all vector subtools, legacy distort preservation and visual LOCK, pointer/key gestures, one-step multi-line undo, live/cancelled Mangetsu pixels, color strip input, live desktop magnifier/latch/cancel, linked audio levels and real sash persistence; no binding warnings or Avalonia startup errors.\n");
         }
         catch (Exception exception)
         {
@@ -187,6 +199,19 @@ internal sealed class UiStartupVerification(IClassicDesktopStyleApplicationLifet
             Program.Fatal("Real MainWindow startup verification", exception);
             desktop.Shutdown(1);
         }
+    }
+
+    private void Finish(string report)
+    {
+        Require(StartupDiagnostics.FrameworkErrorCount == 0, "Avalonia logged startup errors; inspect startup.log.");
+        Require(StartupDiagnostics.BindingWarningCount == 0, "Authoring controls logged binding warnings; inspect startup.log.");
+        while(model.ActiveEditor!.Undo.CanUndo)Invoke(CommandIds.EditUndo);
+        Require(!model.ActiveEditor!.IsDirty, "Startup probe must leave no unsaved document.");
+        _timer.Stop();
+        StartupDiagnostics.Checkpoint($"UI verified: opened, loaded, {_layouts} layouts, real model, command and editor bindings");
+        options.FinishVerification(report);
+        StartupDiagnostics.Complete();
+        desktop.Shutdown(0);
     }
 
     private void Invoke(string id)

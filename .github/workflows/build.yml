@@ -353,9 +353,13 @@ jobs:
           name: Yoake-Automation-appearance-verification
           path: artifacts/automation-appearance-verification
           if-no-files-found: warn
-      - name: Verify real MainWindow startup with clean, legacy and damaged profiles
+      - name: Verify real MainWindow startup and settings recovery profiles
         shell: pwsh
-        run: .\ci\smoke_windows.ps1 -Executable artifacts\Yoake\Yoake.exe -VerificationRoot artifacts\ui-startup-verification -MediaFixturesRoot artifacts\editor-fixtures
+        run: .\ci\smoke_windows.ps1 -Executable artifacts\Yoake\Yoake.exe -VerificationRoot artifacts\ui-startup-verification
+      - name: Verify full packaged authoring, Automation and loaded workspace once
+        if: ${{ !cancelled() && steps.portable_package.conclusion == 'success' }}
+        shell: pwsh
+        run: .\ci\smoke_windows.ps1 -Executable artifacts\Yoake\Yoake.exe -VerificationRoot artifacts\ui-startup-verification -MediaFixturesRoot artifacts\editor-fixtures -FullAcceptance
       - name: Verify separate packaged keyboard and settings acceptance
         shell: pwsh
         run: .\ci\acceptance_windows.ps1 -Executable artifacts\Yoake\Yoake.exe -VerificationRoot artifacts\ui-keyboard-acceptance -MediaFixturesRoot artifacts\editor-fixtures

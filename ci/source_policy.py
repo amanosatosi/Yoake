@@ -83,7 +83,7 @@ app_project=(ROOT/'src/Yoake.App/Yoake.App.csproj').read_text(encoding='utf-8')
 for marker in ('ApplicationIcon', 'AvaloniaIncludeApplicationIconAsWindowIcon', 'generate-app-icon.ps1', 'yoake.ico'):
     if marker not in app_project: fail(f'Windows application icon pipeline marker missing: {marker}')
 smoke=(ROOT/'ci/smoke_windows.ps1').read_text(encoding='utf-8')
-for marker in ('--verify-ui-startup', '--profile-directory', 'legacy', 'damaged', 'fatal-diagnostics', 'WaitForExit', "StartsWith('PASS:')", '$process.ExitCode -ne 0'):
+for marker in ('--verify-ui-startup', '--verify-ui-acceptance', 'FullAcceptance', 'acceptance-clean', '--profile-directory', 'legacy', 'damaged', 'null-collections', 'irrecoverable', 'fatal-diagnostics', 'WaitForExit', "StartsWith('PASS:')", '$process.ExitCode -ne 0', 'PASS: profile startup;', 'PASS: full acceptance;', '.automation.txt'):
     if marker not in smoke: fail(f'real MainWindow/profile startup verification marker missing: {marker}')
 commands=(ROOT/'src/Yoake.Core/Commands/CommandRegistry.cs').read_text(encoding='utf-8')
 registry_adapter=(ROOT/'src/Yoake.UI/Commands/RegistryCommand.cs').read_text(encoding='utf-8')

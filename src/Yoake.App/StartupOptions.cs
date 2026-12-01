@@ -7,6 +7,13 @@ internal sealed class StartupOptions
     public string? ProfileDirectory { get; private set; }
     public string? DiagnosticsDirectory { get; private set; }
     public bool NonInteractive { get; private set; }
+    public bool ProfileStartupOnly { get; private set; }
+    public bool FullUiAcceptance { get; private set; }
+    internal sealed record VerificationPhase(string Name, long Deadline, int Seconds);
+    private VerificationPhase? _acceptancePhase;
+    public VerificationPhase? AcceptancePhase => Volatile.Read(ref _acceptancePhase);
+    public void BeginAcceptancePhase(string name, int seconds) =>
+        Volatile.Write(ref _acceptancePhase, new VerificationPhase(name, Environment.TickCount64 + seconds * 1000L, seconds));
     public bool AssistantsAcceptance { get; private set; }
     public bool OptionsAcceptance { get; private set; }
     public bool HotkeyAcceptance { get; private set; }
@@ -40,10 +47,10 @@ internal sealed class StartupOptions
 
     public static StartupOptions Parse(string[] args)
     {
-        var options = new StartupOptions { NonInteractive = args.Contains("--verify-ui-options") || args.Contains("--verify-ui-assistants") || args.Contains("--verify-editor") || args.Contains("--verify-ui-startup") || args.Contains("--verify-ui-hotkeys") || args.Contains("--verify-ui-timing") || args.Contains("--verify-ui-timecodes") || args.Contains("--verify-ui-audio-display") || args.Contains("--verify-ui-selection") || args.Contains("--verify-ui-audio-clip") || args.Contains("--verify-ui-audio-playback") || args.Contains("--verify-ui-audio-timing") || args.Contains("--verify-ui-video") || args.Contains("--verify-ui-video-navigation") || args.Contains("--verify-ui-media-ownership") || args.Contains("--verify-ui-video-utilities") || args.Contains("--verify-ui-video-presentation") || args.Contains("--verify-ui-original-paste") || args.Contains("--verify-ui-recovery") || args.Contains("--verify-ui-recovery-capture") || args.Contains("--verify-ui-attachments-capture") || args.Contains("--verify-ui-attachments-recovery") || args.Contains("--verify-ui-karaoke") || args.Contains("--verify-ui-karaoke-recovery") || args.Contains("--verify-ui-resample") || args.Contains("--verify-ui-font-collector") };
+        var options = new StartupOptions { NonInteractive = args.Contains("--verify-ui-options") || args.Contains("--verify-ui-assistants") || args.Contains("--verify-editor") || args.Contains("--verify-ui-startup") || args.Contains("--verify-ui-acceptance") || args.Contains("--verify-ui-hotkeys") || args.Contains("--verify-ui-timing") || args.Contains("--verify-ui-timecodes") || args.Contains("--verify-ui-audio-display") || args.Contains("--verify-ui-selection") || args.Contains("--verify-ui-audio-clip") || args.Contains("--verify-ui-audio-playback") || args.Contains("--verify-ui-audio-timing") || args.Contains("--verify-ui-video") || args.Contains("--verify-ui-video-navigation") || args.Contains("--verify-ui-media-ownership") || args.Contains("--verify-ui-video-utilities") || args.Contains("--verify-ui-video-presentation") || args.Contains("--verify-ui-original-paste") || args.Contains("--verify-ui-recovery") || args.Contains("--verify-ui-recovery-capture") || args.Contains("--verify-ui-attachments-capture") || args.Contains("--verify-ui-attachments-recovery") || args.Contains("--verify-ui-karaoke") || args.Contains("--verify-ui-karaoke-recovery") || args.Contains("--verify-ui-resample") || args.Contains("--verify-ui-font-collector") };
         for (var i = 0; i < args.Length; i++)
         {
-            if (args[i] is not ("--verify-ui-assistants" or "--verify-ui-options" or "--verify-ui-startup" or "--verify-ui-hotkeys" or "--verify-ui-timing" or "--verify-ui-timecodes" or "--verify-ui-audio-display" or "--verify-ui-selection" or "--verify-ui-audio-clip" or "--verify-ui-audio-playback" or "--verify-ui-audio-timing" or "--verify-ui-video" or "--verify-ui-video-navigation" or "--verify-ui-media-ownership" or "--verify-ui-video-utilities" or "--verify-ui-video-presentation" or "--verify-ui-original-paste" or "--verify-ui-recovery" or "--verify-ui-recovery-capture" or "--verify-ui-attachments-capture" or "--verify-ui-attachments-recovery" or "--verify-ui-karaoke" or "--verify-ui-karaoke-recovery" or "--verify-ui-resample" or "--verify-ui-font-collector" or "--verify-ui-automation-appearance" or "--verify-ui-style-import-folds" or "--profile-directory" or "--diagnostics-directory" or "--verification-media")) continue;
+            if (args[i] is not ("--verify-ui-assistants" or "--verify-ui-options" or "--verify-ui-startup" or "--verify-ui-acceptance" or "--verify-ui-hotkeys" or "--verify-ui-timing" or "--verify-ui-timecodes" or "--verify-ui-audio-display" or "--verify-ui-selection" or "--verify-ui-audio-clip" or "--verify-ui-audio-playback" or "--verify-ui-audio-timing" or "--verify-ui-video" or "--verify-ui-video-navigation" or "--verify-ui-media-ownership" or "--verify-ui-video-utilities" or "--verify-ui-video-presentation" or "--verify-ui-original-paste" or "--verify-ui-recovery" or "--verify-ui-recovery-capture" or "--verify-ui-attachments-capture" or "--verify-ui-attachments-recovery" or "--verify-ui-karaoke" or "--verify-ui-karaoke-recovery" or "--verify-ui-resample" or "--verify-ui-font-collector" or "--verify-ui-automation-appearance" or "--verify-ui-style-import-folds" or "--profile-directory" or "--diagnostics-directory" or "--verification-media")) continue;
             var flag = args[i];
             if (++i >= args.Length || string.IsNullOrWhiteSpace(args[i])) throw new ArgumentException($"{flag} requires a path.");
             var path = Path.GetFullPath(args[i]);
@@ -60,7 +67,8 @@ internal sealed class StartupOptions
                 case "--verify-ui-recovery-capture":options.VerificationReport=path;options.RecoveryCapture=true;break;
                 case "--verify-ui-recovery":options.VerificationReport=path;options.RecoveryAcceptance=true;break;
                 case "--verification-media":options.VerificationMedia=path;break;
-                case "--verify-ui-startup": options.VerificationReport = path; break;
+                case "--verify-ui-startup": options.VerificationReport = path; options.ProfileStartupOnly = true; break;
+                case "--verify-ui-acceptance": options.VerificationReport = path; options.FullUiAcceptance = true; break;
                 case "--verify-ui-hotkeys": options.VerificationReport=path; options.HotkeyAcceptance=true; break;
                 case "--verify-ui-timing": options.VerificationReport=path;options.TimingAcceptance=true;break;
                 case "--verify-ui-timecodes":options.VerificationReport=path;options.TimecodeAcceptance=true;break;

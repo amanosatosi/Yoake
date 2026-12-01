@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.VisualTree;
 using Yoake.Core.Automation;
 using Yoake.Core.Commands;
+using Yoake.Core.Logging;
 using Yoake.Core.Subtitles;
 using Yoake.UI;
 using Yoake.UI.Controls;
@@ -16,6 +17,7 @@ namespace Yoake.App;
 internal sealed class AutomationUiVerification(MainWindow window, MainWindowViewModel model, string report, string mediaFixtures)
 {
     private int _stage = -1;
+    private int _lastLoggedStage = int.MinValue;
     private Task<bool>? _mediaLoading;
     private byte[]? _beforePixels;
     private readonly DateTime _deadline = DateTime.UtcNow.AddSeconds(90);
@@ -43,6 +45,11 @@ internal sealed class AutomationUiVerification(MainWindow window, MainWindowView
 
     public bool Tick()
     {
+        if (_stage != _lastLoggedStage)
+        {
+            _lastLoggedStage = _stage;
+            StartupDiagnostics.Checkpoint($"Automation acceptance stage {_stage}: {model.SubtitleStatus}; {model.MediaStatus}");
+        }
         Require(DateTime.UtcNow < _deadline, $"Packaged Automation verification timed out at stage {_stage}: {model.SubtitleStatus}; {model.MediaStatus}");
         switch (_stage)
         {
