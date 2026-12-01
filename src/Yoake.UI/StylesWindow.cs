@@ -172,7 +172,9 @@ public sealed class StylesWindow : Window
             Setters={new Setter(TabStripItem.FontSizeProperty,12d),new Setter(TabStripItem.FontWeightProperty,FontWeight.Normal),new Setter(TabStripItem.PaddingProperty,new Thickness(8,3)),new Setter(TabStripItem.MinWidthProperty,0d),new Setter(TabStripItem.MinHeightProperty,0d)}
         });
         var form=new Grid{Name="StyleEditorForm",ColumnDefinitions=new("*,1.25*"),RowDefinitions=new("*"),ColumnSpacing=7};
-        form.ColumnDefinitions[0].MinWidth=300;form.ColumnDefinitions[0].MaxWidth=340;
+        // Accommodate all three editable margins beside the alignment grid,
+        // including an open vertical scrollbar in a short Styles window.
+        form.ColumnDefinitions[0].MinWidth=326;form.ColumnDefinitions[0].MaxWidth=340;
         var properties=new ScrollViewer{Name="StyleProperties",Content=_fields,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         var rightProperties=new ScrollViewer{Name="StyleRightProperties",Content=_rightFields,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=300};
         var rightEditor=new Grid{RowDefinitions=new("Auto,*"),RowSpacing=4};
