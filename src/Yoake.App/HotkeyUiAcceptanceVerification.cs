@@ -26,7 +26,7 @@ internal sealed class HotkeyUiAcceptanceVerification(IClassicDesktopStyleApplica
     MainWindow window,MainWindowViewModel model,StartupOptions options)
 {
     private readonly DispatcherTimer _timer=new(){Interval=TimeSpan.FromMilliseconds(100)};
-    private bool _opened,_loaded,_ticking;private int _layouts,_stage;
+    private bool _opened,_loaded,_ticking,_restoredHotkeyProfile;private int _layouts,_stage;
     private OptionsWindow? _options;private LogWindow? _log;private FindWindow? _find;private Task<bool>? _media;
     private Guid? _document;private AssEvent? _line;private SubtitleEditor? _editor;
     private int _frame;private string _savedPath="";
@@ -54,6 +54,7 @@ internal sealed class HotkeyUiAcceptanceVerification(IClassicDesktopStyleApplica
                 case 0:
                     Require(window.IsVisible&&window.TryGetPlatformHandle() is not null,"Acceptance must use a real native window.");
                     var restored=model.HotkeyProfile.Overrides.Any(item=>item.Context==HotkeyContext.Default&&item.CommandId==CommandIds.SubtitleNew);
+                    _restoredHotkeyProfile=restored;
                     Require(model.Actions[CommandIds.SubtitleNew].Shortcut==(restored?"Ctrl-Alt-K":"Ctrl-N"),"Profile must restore the effective shortcut on a subsequent launch.");
                     Require(model.VideoAutoSeek==!restored,"The video autoseek preference must restore independently on the second launch.");
                     Invoke(CommandIds.GridInsertAfter);
@@ -77,7 +78,10 @@ internal sealed class HotkeyUiAcceptanceVerification(IClassicDesktopStyleApplica
                     var previousShortcut=model.Actions[CommandIds.SubtitleNew].Shortcut;
                     Press(InOptions<Button>("ChangeHotkey"),Key.Enter);
                     Require(model.Actions[CommandIds.SubtitleNew].Shortcut==previousShortcut,"An unapplied shortcut edit must not change live bindings.");
-                    Click("OptionsApply");return;
+                    // On a restored profile Ctrl-Alt-K is already the committed
+                    // value, so reapplying it correctly leaves Apply disabled.
+                    // The first launch still exercises committing the new draft.
+                    if(!_restoredHotkeyProfile)Click("OptionsApply");return;
                 case 3:
                     Require(model.Actions[CommandIds.SubtitleNew].Shortcut=="Ctrl-Alt-K","Apply must replace the command binding.");
                     Capture(Key.F10);Click("AddHotkey");return;
