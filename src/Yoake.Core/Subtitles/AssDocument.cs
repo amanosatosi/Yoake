@@ -100,9 +100,44 @@ public sealed partial class AssDocument
     }
     public string SerializePreview(AssEvent? line,IReadOnlyDictionary<string,string>? values)
     {
-        var source=Serialize();if(line is null||values is null||!_eventSpans.TryGetValue(line,out var span))return source;
-        var clone=line.Clone();foreach(var p in values)clone.Set(p.Key,p.Value);
-        return string.Concat(source.AsSpan(0,span.Start),clone.Serialize().AsSpan(),source.AsSpan(span.Start+span.Length));
+        var source = Serialize();
+        var edited = PreviewEvent(line, values);
+        List<(int Start, int Length, string Text)>? patches = null;
+        foreach (var entry in Events)
+        {
+            var current = ReferenceEquals(entry, line) && edited is not null ? edited : entry;
+            var kind = MangetsuMetadata.Kind(current);
+            if (kind == MangetsuMetadataKind.None) break;
+            var rendered = MangetsuMetadata.ForRenderer(current, kind);
+            if (!ReferenceEquals(rendered, current))
+            {
+                var span = _eventSpans[entry];
+                (patches ??= []).Add((span.Start, span.Length, rendered.Serialize()));
+                if (ReferenceEquals(current, edited)) edited = null;
+            }
+        }
+        if (edited is not null)
+        {
+            var span = _eventSpans[line!];
+            (patches ??= []).Add((span.Start, span.Length, edited.Serialize()));
+        }
+        if (patches is null) return source;
+        var output = new StringBuilder(source.Length);
+        var copied = 0;
+        foreach (var patch in patches.OrderBy(patch => patch.Start))
+        {
+            output.Append(source, copied, patch.Start - copied).Append(patch.Text);
+            copied = patch.Start + patch.Length;
+        }
+        return output.Append(source, copied, source.Length - copied).ToString();
+    }
+
+    private AssEvent? PreviewEvent(AssEvent? line, IReadOnlyDictionary<string, string>? values)
+    {
+        if (line is null || values is null || !_eventSpans.ContainsKey(line)) return null;
+        var edited = line.Clone();
+        foreach (var (field, value) in values) edited.Set(field, value);
+        return edited;
     }
     // Frame-local preview, inspired by the Aegisub/Toshi-ban asynchronous
     // provider. Keep source format changes, all comments, styles, attachments,
@@ -111,20 +146,17 @@ public sealed partial class AssDocument
     public string SerializeFramePreview(AssEvent? line,IReadOnlyDictionary<string,string>? values,long timeMs)
     {
         var source=Serialize();
-        AssEvent? edited=null;
-        if(line is not null&&values is not null&&_eventSpans.ContainsKey(line))
-        {
-            edited=line.Clone();
-            foreach(var pair in values)edited.Set(pair.Key,pair.Value);
-        }
+        var edited = PreviewEvent(line, values);
         var output=new StringBuilder(Math.Min(source.Length,65536));
         var copied=0;var initial=true;
         foreach(var entry in Events)
         {
             if(!_eventSpans.TryGetValue(entry,out var span))continue;
             var current=ReferenceEquals(entry,line)&&edited is not null?edited:entry;
-            var boundary=initial&&MangetsuMetadata.Kind(current)==MangetsuMetadataKind.None;
+            var kind = initial ? MangetsuMetadata.Kind(current) : MangetsuMetadataKind.None;
+            var boundary=initial&&kind==MangetsuMetadataKind.None;
             if(boundary)initial=false;
+            if (initial) current = MangetsuMetadata.ForRenderer(current, kind);
             // Keep effect-bearing events and invalid/unknown timings conservatively.
             // The first ordinary event must survive to prevent a later comment
             // from accidentally becoming an initial Mangetsu metadata definition.

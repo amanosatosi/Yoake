@@ -29,12 +29,42 @@ public sealed class MangetsuMetadataTests
     [InlineData("","{uketsugu}",false)]
     [InlineData("","ordinary {uketsugu} subtitle text",false)]
     [InlineData("other effect","{uketsugu}",false)]
-    [InlineData("prefix{uketsugu}","ordinary",false)]
-    [InlineData("{uketsugu}suffix","ordinary",false)]
+    [InlineData("prefix{uketsugu}","ordinary",true)]
+    [InlineData("{uketsugu}suffix","ordinary",true)]
+    [InlineData("{note {uketsugu}}","ordinary",false)]
+    [InlineData("{note} {uketsugu} {日本語}","ordinary",true)]
+    [InlineData("{unclosed {uketsugu}","ordinary",false)]
     public void InheritanceUsesOnlyTheEffectMarker(string effect,string text,bool expected)
     {
         var document=AssDocument.Parse(AssDocument.CreateEmpty().Serialize()+Event("Dialogue","Default","Actor",effect,text));
         Assert.Equal(expected,MangetsuMetadata.IsInherited(Assert.Single(document.Events)));
+    }
+
+    [Fact]
+    public void AnnotationsAreNormalizedOnlyForTheRendererAndOnlyInTheInitialBlock()
+    {
+        const string initial = "{日本語} mangetsu-style {မြန်မာ}";
+        const string actor = "{hint}mangetsu-colorcoding{author}";
+        const string late = "mangetsu-style {late}";
+        var source = AssDocument.CreateEmpty().Serialize() +
+            Event("Comment", "Default", "", initial, @"{\vert1\future(x)}") +
+            Event("Comment", "Default", "Aki", actor, @"{\1c&HFFAABB&}") +
+            Event("Comment", "Default", "", "{nested{tag}} mangetsu-style", "ordinary") +
+            Event("Comment", "Default", "", late, "late") +
+            Event("Dialogue", "Default", "", "", "text");
+        var document = AssDocument.Parse(source);
+        Assert.Equal(document.Events.Take(2), MangetsuMetadata.Initial(document));
+        Assert.Equal(document.Events[0], Assert.Single(MangetsuMetadata.HiddenStyleEvents(document)));
+        Assert.Equal(source, document.Serialize());
+        foreach (var rendered in new[] { document.SerializePreview(null, null), document.SerializeFramePreview(null, null, 500) })
+        {
+            var rows = AssDocument.Parse(rendered).Events;
+            Assert.Equal("mangetsu-style", rows[0].Effect);
+            Assert.Equal("mangetsu-colorcoding", rows[1].Effect);
+            Assert.Equal(late, rows[3].Effect);
+            Assert.Equal(@"{\vert1\future(x)}", rows[0].Text);
+        }
+        Assert.Equal(initial, document.Events[0].Effect);
     }
     [Fact]
     public void StyleImportPreservesMetadataOrderingInheritedEventsAndRemapsCollisions()

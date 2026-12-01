@@ -16,7 +16,7 @@ public sealed partial class MainWindowViewModel
     public event EventHandler<TimingWindowCloseEventArgs>? TimingWindowCloseRequested;
     private void RegisterTimingCommands()
     {
-        bool Applies(CommandContext context)=>_activeId is not null&&(context.DocumentId is null||context.DocumentId==_activeId)&&_gesture is null&&!HasEditOperation;
+        bool Applies(CommandContext context)=>_activeId is not null&&(context.DocumentId is null||context.DocumentId==_activeId)&&_gesture is null&&!HasEditOperation&&!HasHiddenMetadataDraft;
         void Register(string id,string label,Func<Func<SubtitleTimingSnapshot,CancellationToken,SubtitleTimingPlan>> capture,Func<bool> available)
         {
             _registry.Register(new(new(id,label,label,"Timing"),async(_,token)=>{await CalculateTimingAsync(capture(),Selection(),token);},context=>Applies(context)&&available()));
@@ -69,8 +69,8 @@ public sealed partial class MainWindowViewModel
         ?timing:throw new InvalidOperationException("Load video or external timecodes to shift by frames.");
     private bool CanAdjoinTiming()
     {
-        var rows=Selection();if(rows.Length==0)return false;if(rows.Length==1||rows.Length==Events.Count)return true;
-        var positions=rows.Select(line=>line.Number).Order().ToArray();return positions.Zip(positions.Skip(1)).All(pair=>pair.Second==pair.First+1);
+        var rows=Selection();if(rows.Length==0)return false;if(rows.Length==1||rows.Length==GridEvents.Count)return true;
+        var positions=rows.Select(GridIndexOf).Order().ToArray();return positions.Zip(positions.Skip(1)).All(pair=>pair.Second==pair.First+1);
     }
     private async Task<int> CalculateTimingAsync(Func<SubtitleTimingSnapshot,CancellationToken,SubtitleTimingPlan> calculate,IReadOnlyList<AssEvent> selection,CancellationToken parent,bool previewOnly=false)
     {
@@ -84,7 +84,7 @@ public sealed partial class MainWindowViewModel
             cancellation.Token.ThrowIfCancellationRequested();
             // Validate/capture the current draft without committing it. A
             // canceled or invalid calculation must retain the exact draft.
-            var snapshot=state.Editor.CaptureTiming(selection,SelectedEvent,Draft?.IsChanged==true?Draft.Values:null);SubtitleTimingPlan? plan=null;SubtitleStatus="Calculating subtitle timing…";
+            var snapshot=state.Editor.CaptureTiming(selection,SelectedEvent,Draft?.IsChanged==true?Draft.Values:null,_hiddenStyleEvents);SubtitleTimingPlan? plan=null;SubtitleStatus="Calculating subtitle timing…";
             var job=_jobs.Run("Subtitle timing",token=>{plan=calculate(snapshot,token);return Task.CompletedTask;},cancellation.Token);
             await job.Completion;cancellation.Token.ThrowIfCancellationRequested();
             if(_disposed||_activeId!=document||!_documents.TryGetValue(document,out var live)||!ReferenceEquals(live,state))return -1;

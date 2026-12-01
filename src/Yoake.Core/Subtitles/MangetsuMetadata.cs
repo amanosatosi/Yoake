@@ -28,14 +28,60 @@ public static class MangetsuMetadata
     }
     public static MangetsuMetadataKind Kind(AssEvent line)
     {
-        if(!line.IsComment)return MangetsuMetadataKind.None;
-        if(FieldStart(line.Effect)=="mangetsu-style")return MangetsuMetadataKind.Style;
-        var effect=line.Effect.Trim(FieldSpaces);
-        if((effect=="mangetsu-colorcoding"||effect=="{mangetsu-colorcoding}")&&FieldStart(line.Actor).Length>0)return MangetsuMetadataKind.Actor;
-        return MangetsuMetadataKind.None;
+        if (!line.IsComment) return MangetsuMetadataKind.None;
+        var effect = line.Effect.AsSpan().Trim(FieldSpaces);
+        if (effect.SequenceEqual("{mangetsu-colorcoding}") && FieldStart(line.Actor).Length > 0) return MangetsuMetadataKind.Actor;
+        var kind = MangetsuMetadataKind.None;
+        while (!effect.IsEmpty)
+        {
+            if (effect[0] == '{')
+            {
+                var edge = effect[1..].IndexOfAny('{', '}');
+                if (edge < 0 || effect[edge + 1] != '}') return MangetsuMetadataKind.None;
+                effect = effect[(edge + 2)..].TrimStart(FieldSpaces);
+                continue;
+            }
+            var end = effect.IndexOfAny(" \t\r\n\v\f{}");
+            if (end < 0) end = effect.Length;
+            if (end == 0 || kind != MangetsuMetadataKind.None) return MangetsuMetadataKind.None;
+            var token = effect[..end];
+            if (token.SequenceEqual("mangetsu-style")) kind = MangetsuMetadataKind.Style;
+            else if (token.SequenceEqual("mangetsu-colorcoding") && FieldStart(line.Actor).Length > 0) kind = MangetsuMetadataKind.Actor;
+            else return MangetsuMetadataKind.None;
+            effect = effect[end..].TrimStart(FieldSpaces);
+        }
+        return kind;
     }
-    public static bool IsInherited(AssEvent line)=>string.Equals(line.Effect,"{uketsugu}",StringComparison.Ordinal);
+
+    public static bool IsInherited(AssEvent line)
+    {
+        var effect = line.Effect.AsSpan();
+        var depth = 0;
+        for (var index = 0; index < effect.Length; index++)
+        {
+            if (effect[index] == '{')
+            {
+                if (depth == 0 && effect[index..].StartsWith("{uketsugu}", StringComparison.Ordinal)) return true;
+                depth++;
+            }
+            else if (effect[index] == '}' && depth > 0) depth--;
+        }
+        return false;
+    }
     public static AssEvent[] Initial(AssDocument document)=>document.Events.TakeWhile(e=>Kind(e)!=MangetsuMetadataKind.None).ToArray();
+
+    public static HashSet<AssEvent> HiddenStyleEvents(AssDocument document) => document.Events
+        .Select(line => (Line: line, Kind: Kind(line))).TakeWhile(entry => entry.Kind != MangetsuMetadataKind.None)
+        .Where(entry => entry.Kind == MangetsuMetadataKind.Style).Select(entry => entry.Line).ToHashSet();
+
+    internal static AssEvent ForRenderer(AssEvent line, MangetsuMetadataKind kind)
+    {
+        var identifier = kind switch { MangetsuMetadataKind.Style => "mangetsu-style", MangetsuMetadataKind.Actor => "mangetsu-colorcoding", _ => null };
+        if (identifier is null || line.Effect == identifier) return line;
+        var render = line.Clone();
+        render.Effect = identifier;
+        return render;
+    }
     internal static string RenameResets(string text,IReadOnlyDictionary<string,string> names)
     {
         var result=new StringBuilder(text);

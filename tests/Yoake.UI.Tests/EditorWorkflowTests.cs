@@ -795,6 +795,36 @@ public sealed partial class EditorWorkflowTests : IDisposable
         Assert.Equal(CommandIds.EditCommit,_model.Hotkeys.Resolve(new(name,Yoake.Core.Hotkeys.KeyModifiers.Control),contexts)!.CommandId);
         Assert.Equal(CommandIds.TextHardNewline,_model.Hotkeys.Resolve(new(name,Yoake.Core.Hotkeys.KeyModifiers.Shift),contexts)!.CommandId);
     }
+    [Fact]
+    public async Task MangetsuMetadataVisibilityProtectsTheInitialStyleRowsFromOrdinaryCommands()
+    {
+        var path=Path.Combine(_root,"annotated-metadata.ass");
+        File.WriteAllText(path,AssDocument.CreateEmpty().Serialize()+
+            "Comment: 0,0:00:00.00,0:00:08.00,Default,,0,0,0,{日本語} mangetsu-style,needle hidden\n"+
+            "Comment: 0,0:00:00.00,0:00:02.00,Default,Actor,0,0,0,mangetsu-colorcoding,actor paint\n"+
+            "Dialogue: 0,0:00:03.00,0:00:07.00,Default,,0,0,0,,needle visible\n"+
+            "Comment: 0,0:00:08.00,0:00:09.00,Default,,0,0,0,mangetsu-style,needle late\n");
+        Assert.True(_model.OpenSubtitle(path));
+        var editor=_model.ActiveEditor!;
+        var source=editor.Document.Serialize();
+        var rows=_model.Events.ToArray();
+        Assert.Equal(rows.Skip(1),_model.GridEvents);
+        await Command("grid/display/mangetsu-metadata");
+        Assert.Equal(rows,_model.GridEvents);
+        _model.SelectedEvent=rows[0];
+        await Command("grid/display/mangetsu-metadata");
+        Assert.Same(rows[1],_model.SelectedEvent);
+        Assert.Equal(source,editor.Document.Serialize());
+        await Command("search/replace-all",new SubtitleSearchRequest(new(){Query="needle",Replacement="updated"}));
+        Assert.Equal("needle hidden",rows[0].Text);
+        Assert.Equal("updated visible",rows[2].Text);
+        Assert.Equal("updated late",rows[3].Text);
+        await Command(CommandIds.EditUndo);
+        Assert.Equal(source,editor.Document.Serialize());
+        var timing=editor.CaptureTiming([rows[1]],excluded:MangetsuMetadata.HiddenStyleEvents(editor.Document));
+        Assert.Equal(0,timing.Adjoin(setStart:true).Count);
+    }
+
     public void Dispose(){_model.Dispose();Directory.Delete(_root,true);}
     private sealed class UnavailableAutomationProvider : Yoake.Core.Automation.IAutomationRuntimeProvider
     {

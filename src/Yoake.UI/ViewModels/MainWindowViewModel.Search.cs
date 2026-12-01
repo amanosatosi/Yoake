@@ -12,7 +12,7 @@ public sealed partial class MainWindowViewModel
     public SubtitleSearchToolState SearchState(Guid document)=>_documents.TryGetValue(document,out var state)?state.Search:throw new InvalidOperationException("Search document is closed.");
     private void RegisterSearchCommands()
     {
-        bool Applies(CommandContext context)=>_activeId is not null&&(context.DocumentId is null||context.DocumentId==_activeId)&&_gesture is null;
+        bool Applies(CommandContext context)=>_activeId is not null&&(context.DocumentId is null||context.DocumentId==_activeId)&&_gesture is null&&!HasHiddenMetadataDraft;
         _registry.Register(new(new(CommandIds.FindReplace,"Find / Replace…","Find and replace subtitles","Search"),async(_,_)=>
         {if(CommitDraft()&&Dialogs is not null)await Dialogs.ShowFindAsync(this,true);},Applies));
         Actions[CommandIds.FindReplace]=new RegistryCommand(_registry,CommandIds.FindReplace,CurrentContext,hotkeys:()=>HotkeyProfile);
@@ -49,10 +49,11 @@ public sealed partial class MainWindowViewModel
         if(request?.Scope is {} scope)tool.Scope=scope.ToArray();
         else if(preferences.SelectionOnly&&tool.Scope.Length==0)tool.Scope=Selection();
         if(_settings.SearchPreferences!=preferences){_settings=_settings with{SearchPreferences=preferences};_settingsStore.Save(_settings);}
-        var selected=tool.Scope.ToHashSet();var lines=state.Editor.Document.Events.Where(line=>!preferences.SelectionOnly||selected.Contains(line)).ToArray();
+        var selected=tool.Scope.ToHashSet();var lines=GridEvents.Where(line=>!preferences.SelectionOnly||selected.Contains(line)).ToArray();
         var inputs=search.CaptureInputs(lines);var current=SelectedEvent;
         var offset=action==SearchAction.Previous?Math.Min(TextSelectionStart,TextSelectionEnd):Math.Max(TextSelectionStart,TextSelectionEnd);
         var matched=tool.Match;
+        if (matched is not null && _hiddenStyleEvents.Contains(matched.Line)) matched = tool.Match = null;
         // Zero-width regex matches have no selected span. Advance past the
         // previous one before wrapping, so F3 does not remain on it forever.
         if(action==SearchAction.Next&&matched is {Length:0,FieldName:"Text"}&&ReferenceEquals(matched.Line,current)&&offset==matched.Index)

@@ -420,6 +420,10 @@ public partial class MainWindow : Window, IEditorDialogs
     {
         if(e.PropertyName is nameof(MainWindowViewModel.SelectedEvent) or nameof(MainWindowViewModel.ActiveDocumentId))CancelAlignmentPicker();
         if(e.PropertyName==nameof(MainWindowViewModel.Events)){RevealActiveDocumentTab();QueueGridColumnLayout();}
+        if(e.PropertyName==nameof(MainWindowViewModel.GridEvents))
+        {
+            ClearGridDrag();QueueGridColumnLayout();Dispatcher.UIThread.Post(SyncSelection);
+        }
         if(e.PropertyName is nameof(MainWindowViewModel.UiFontFamily) or nameof(MainWindowViewModel.UiFontSize))QueueGridColumnLayout();
         if(e.PropertyName==nameof(MainWindowViewModel.FastActorEnabled))Dispatcher.UIThread.Post(UpdateFastActorPopup);
         if(e.PropertyName is nameof(MainWindowViewModel.RecentVideoItems) or nameof(MainWindowViewModel.RecentAudioItems))Dispatcher.UIThread.Post(RefreshRecentMedia);
@@ -449,7 +453,9 @@ public partial class MainWindow : Window, IEditorDialogs
     public int? GetSubtitleGridScrollRow()
     {
         var height=SubtitleGridRowHeight();var scroll=SubtitleGridScroll();
-        return scroll is not null&&height>0?(int)Math.Max(0,Math.Floor(scroll.Offset.Y/height+.001)):null;
+        if(scroll is null||height<=0||_model?.GridEvents is not {Count:>0} rows)return null;
+        var index=(int)Math.Clamp(Math.Floor(scroll.Offset.Y/height+.001),0,rows.Count-1);
+        return rows[index].Number-1;
     }
     private void QueueProjectScroll()
     {
@@ -461,22 +467,22 @@ public partial class MainWindow : Window, IEditorDialogs
             SyncSelection();SubtitleRows.UpdateLayout();
             var height=SubtitleGridRowHeight();var scroll=SubtitleGridScroll();
             if(scroll is not null&&height>0)
-                scroll.Offset=new Vector(scroll.Offset.X,Math.Clamp(row.Value*height,0,Math.Max(0,scroll.Extent.Height-scroll.Viewport.Height)));
+                scroll.Offset=new Vector(scroll.Offset.X,Math.Clamp(model!.GridPosition(row.Value+1)*height,0,Math.Max(0,scroll.Extent.Height-scroll.Viewport.Height)));
         },DispatcherPriority.Background);
     }
     private void SelectionChanged(object? sender,NotifyCollectionChangedEventArgs e) { if(!_selectionSync)SyncSelection(); }
     private void SyncSelection()
     {
-        if(_model is null||_selectionSync||SubtitleRows.SelectedItems is null||!ReferenceEquals(SubtitleRows.ItemsSource,_model.Events))return;
+        if(_model is null||_selectionSync||SubtitleRows.SelectedItems is null||!ReferenceEquals(SubtitleRows.ItemsSource,_model.GridEvents))return;
         var current=SubtitleRows.SelectedItems.OfType<AssEvent>().ToArray();
         if(current.Length==_model.SelectedEvents.Count&&current.ToHashSet().SetEquals(_model.SelectedEvents))return;
         _selectionSync=true;
-        try{var owned=_model.Events.ToHashSet();SubtitleRows.SelectedItems=_model.SelectedEvents.Where(owned.Contains).ToList();}
+        try{SubtitleRows.SelectedItems=_model.SelectedEvents.Where(line=>_model.GridIndexOf(line)>=0).ToList();}
         finally{_selectionSync=false;}
     }
     private void GridSelectionChanged(object? sender,SelectionChangedEventArgs e)
     {
-        if(_model is null||_model.IsSynchronizingSelection||_selectionSync||SubtitleRows.SelectedItems is null||!ReferenceEquals(SubtitleRows.ItemsSource,_model.Events))return;
+        if(_model is null||_model.IsSynchronizingSelection||_selectionSync||SubtitleRows.SelectedItems is null||!ReferenceEquals(SubtitleRows.ItemsSource,_model.GridEvents))return;
         _selectionSync=true;
         try
         {
@@ -511,7 +517,7 @@ public partial class MainWindow : Window, IEditorDialogs
     {
         if(!ReferenceEquals(e.Pointer,_gridDragPointer)||_model is not {} model||_gridDragAnchor is not {} anchor)return;
         if(!e.GetCurrentPoint(SubtitleRows).Properties.IsLeftButtonPressed||model.ActiveDocumentId!=_gridDragDocument||
-            !ReferenceEquals(SubtitleRows.ItemsSource,model.Events)){ClearGridDrag();return;}
+            !ReferenceEquals(SubtitleRows.ItemsSource,model.GridEvents)){ClearGridDrag();return;}
         var point=e.GetPosition(SubtitleRows);
         if(!_gridDragging)
         {
@@ -521,8 +527,8 @@ public partial class MainWindow : Window, IEditorDialogs
             _gridDragging=true;e.Pointer.Capture(SubtitleRows);
         }
         e.Handled=true;
-        var start=anchor.Number-1;
-        if(start<0||start>=model.Events.Count||!ReferenceEquals(model.Events[start],anchor)){ClearGridDrag();return;}
+        var start=model.GridIndexOf(anchor);
+        if(start<0){ClearGridDrag();return;}
         // Hit-test realized rows by vertical position, even when the pointer
         // is captured by the list rather than the original item.
         var rows=SubtitleRows.GetVisualDescendants().OfType<ListBoxItem>()
@@ -533,10 +539,10 @@ public partial class MainWindow : Window, IEditorDialogs
         if(rows.Length==0)return;
         var hit=rows.FirstOrDefault(row=>point.Y<row.Position!.Value.Y+row.Row.Bounds.Height);
         var target=(AssEvent)(hit.Row??rows[^1].Row).DataContext!;
-        var end=target.Number-1;
-        if(end<0||end>=model.Events.Count||!ReferenceEquals(model.Events[end],target)||end==_gridDragEnd)return;
+        var end=model.GridIndexOf(target);
+        if(end<0||end==_gridDragEnd)return;
         _gridDragEnd=end;
-        model.SetSelectedEvents(model.Events.Skip(Math.Min(start,end)).Take(Math.Abs(end-start)+1));
+        model.SetSelectedEvents(model.GridEvents.Skip(Math.Min(start,end)).Take(Math.Abs(end-start)+1));
     }
     private void GridDragReleased(object? sender,PointerReleasedEventArgs e)
     {

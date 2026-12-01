@@ -129,13 +129,14 @@ public sealed class SubtitleTimingPlan
 
 public sealed partial class SubtitleEditor
 {
-    public SubtitleTimingSnapshot CaptureTiming(IEnumerable<AssEvent> selection,AssEvent? draftLine=null,IReadOnlyDictionary<string,string>? draftValues=null)
+    public SubtitleTimingSnapshot CaptureTiming(IEnumerable<AssEvent> selection,AssEvent? draftLine=null,IReadOnlyDictionary<string,string>? draftValues=null,
+        IReadOnlySet<AssEvent>? excluded=null)
     {
         var selected=Ordered(selection).ToHashSet();
         AssEvent? draft=null;
-        if(draftValues is not null)
+        if(draftValues is not null&&(draftLine is null||excluded?.Contains(draftLine)!=true))
         {if(draftLine is null)throw new ArgumentException("Draft line is required.");Require(draftLine);draft=ValidateEventValues(draftLine,draftValues);}
-        return new(this,Document.Events.Select(line=>new SubtitleTimingSnapshot.Row(line,
+        return new(this,Document.Events.Where(line=>excluded?.Contains(line)!=true).Select(line=>new SubtitleTimingSnapshot.Row(line,
             ReferenceEquals(line,draftLine)&&draft is not null?draft.Start:line.Start,
             ReferenceEquals(line,draftLine)&&draft is not null?draft.End:line.End,selected.Contains(line),ReferenceEquals(line,draftLine)&&draft is not null?draft.Style:line.Style,line.IsComment,MangetsuMetadata.IsInherited(ReferenceEquals(line,draftLine)&&draft is not null?draft:line))).ToArray(),draft is null?null:draftLine,draft?.Fields);
     }

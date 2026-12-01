@@ -16,7 +16,7 @@ public static class VisualMeasurement
     {
         var header = Header(document) + "\n[Events]\n";
         var metadata = string.Concat(MangetsuMetadata.Initial(document).Select(row =>
-            "Format: " + string.Join(',', row.FieldNames) + "\n" + row.Serialize() + "\n"));
+            "Format: " + string.Join(',', row.FieldNames) + "\n" + MangetsuMetadata.ForRenderer(row, MangetsuMetadata.Kind(row)).Serialize() + "\n"));
         var sample = line.Clone();
         return text =>
         {

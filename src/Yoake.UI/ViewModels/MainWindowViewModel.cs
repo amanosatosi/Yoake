@@ -360,7 +360,9 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             else if(view.ActiveLine is {} active){state.GridScrollRow=Math.Clamp(active,0,Math.Max(0,document.Events.Count-1));}
         }
         session.PropertyChanged+=(_,args)=>{if(args.PropertyName is nameof(DocumentSession.Path) or nameof(DocumentSession.Title)){InvalidateRecovery(session.Id);CancelFontWork(session.Id);}};
-        document.Changed+=(_,_)=> { CancelFontWork(session.Id);if(!_publishingAttachments)CancelAttachmentWork(session.Id);state.AudioTiming.Reconcile();ReconcileKaraoke(state);state.Editing?.Cancel();session.IsDirty=true; ScheduleDocumentAutomationSync(session.Id); if (_activeId==session.Id) { GridColumnContentChanged?.Invoke();if(!_publishingAudioTiming)FinishAudioTimingGesture(false);InvalidateSubtitlePreview(true); OnPropertyChanged(nameof(PreviewRevision));UpdateAudioPlaybackEnd();OnPropertyChanged(nameof(HasPendingAudioTiming)); ScheduleAutomationValidation(); } };
+        var gridOrderChanged = false;
+        ((System.Collections.Specialized.INotifyCollectionChanged)document.Events).CollectionChanged += (_, _) => gridOrderChanged = true;
+        document.Changed+=(_,_)=> { CancelFontWork(session.Id);if(!_publishingAttachments)CancelAttachmentWork(session.Id);state.AudioTiming.Reconcile();ReconcileKaraoke(state);state.Editing?.Cancel();session.IsDirty=true; ScheduleDocumentAutomationSync(session.Id); if (_activeId==session.Id && ReferenceEquals(_activeSubtitleDocument, document)) { RefreshMetadataVisibility(gridOrderChanged && _hiddenStyleEvents.Count > 0); GridColumnContentChanged?.Invoke();if(!_publishingAudioTiming)FinishAudioTimingGesture(false);InvalidateSubtitlePreview(true); OnPropertyChanged(nameof(PreviewRevision));UpdateAudioPlaybackEnd();OnPropertyChanged(nameof(HasPendingAudioTiming)); ScheduleAutomationValidation(); } gridOrderChanged = false; };
         state.Editor.Undo.Changed+=(_,_)=>
         {
             session.IsDirty=state.Editor.IsDirty||state.UnsavedSource||state.Karaoke.Values.Any(e=>e.Plan.Changed)||(_activeId==session.Id&&Draft?.IsChanged==true);
@@ -570,9 +572,12 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             _activeId=id;
             var state=id is { } key && _documents.TryGetValue(key,out var found) ? found : null;
             _activeSubtitleDocument=state?.Editor.Document; _media=state?.Media;
+            RefreshMetadataVisibility(orderChanged: true, notify: false);
+            OnPropertyChanged(nameof(GridEvents));
             ReconcileWorkspaceView();
             NotifyVisualToolState(); NotifyVideoPresentation(); OnPropertyChanged(nameof(VideoAspectRatio)); OnPropertyChanged(nameof(ShowVideoOverscan)); _videoPointer=null;
-            _selectedEvent=state?.Selected ?? _activeSubtitleDocument?.Events.FirstOrDefault(); SetSelectedEvents(_selectedEvent is null?Array.Empty<AssEvent>():new[]{_selectedEvent});
+            _selectedEvent=state?.Selected is { } restored && (!_hiddenStyleEvents.Contains(restored) || state.RetainedDraft?.IsChanged == true)
+                ? restored : GridEvents.FirstOrDefault(); SetSelectedEvents(_selectedEvent is null?Array.Empty<AssEvent>():new[]{_selectedEvent});
             NotifyFastActor();
             OnPropertyChanged(nameof(ShowMotionData));
             OnPropertyChanged(nameof(GridCompactMotion));

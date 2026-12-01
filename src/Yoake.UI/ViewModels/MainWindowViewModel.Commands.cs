@@ -75,30 +75,35 @@ public sealed partial class MainWindowViewModel
     private void EndGestureCore() { var gesture=_gesture; _gesture=null; try { gesture?.Commit(); } finally { gesture?.Dispose(); _visualBaseline=[]; ReloadDraft(); OnPropertyChanged(nameof(IsDrawingGesture)); GestureEnded?.Invoke(this,EventArgs.Empty); } }
     private void CancelGestureCore() { FinishDialogTimeChange();FinishKaraokeGesture(false);FinishAudioTimingGesture(false);var gesture=_gesture; _gesture=null; gesture?.Dispose(); _visualBaseline=[]; if(gesture is not null){ReloadDraft();OnPropertyChanged(nameof(IsDrawingGesture));GestureEnded?.Invoke(this,EventArgs.Empty);} }
     public (double Width,double Height) ScriptSize => (int.TryParse(_activeSubtitleDocument?.GetScriptInfo("PlayResX"),out var w)&&w>0?w:384,int.TryParse(_activeSubtitleDocument?.GetScriptInfo("PlayResY"),out var h)&&h>0?h:288);
-    private AssEvent[] Selection() => SelectedEvents.Where(Events.Contains).DefaultIfEmpty(SelectedEvent).OfType<AssEvent>().Distinct().ToArray();
+    private AssEvent[] Selection() => SelectedEvents.Where(Events.Contains).DefaultIfEmpty(SelectedEvent).OfType<AssEvent>()
+        .Where(line => !_hiddenStyleEvents.Contains(line)).Distinct().ToArray();
     private void Select(AssEvent? line) { SetSelectedEvents(line is null?Array.Empty<AssEvent>():new[]{line}); SelectedEvent=line; }
     private void Navigate(int delta)
     {
         if(!CommitDraft())return;
-        var i=SelectedEvent is null ? -1 : Events.ToList().IndexOf(SelectedEvent);
-        if(Events.Count>0)Select(Events[Math.Clamp(i+delta,0,Events.Count-1)]);
+        var rows=GridEvents;
+        if(rows.Count==0)return;
+        var selected=SelectedEvent;
+        var index=selected is null?-1:GridIndexOf(selected);
+        if(index<0&&selected is not null)index=GridPosition(selected.Number)-(delta>0?1:0);
+        Select(rows[Math.Clamp(index+delta,0,rows.Count-1)]);
     }
     private void RunEdit(Action<SubtitleEditor> edit)
     {
         if(!CommitDraft() || ActiveEditor is null)return; CancelGesture();
         IsSynchronizingSelection=true;
         try{edit(ActiveEditor);}finally{IsSynchronizingSelection=false;}
-        if(SelectedEvent is not null && !Events.Contains(SelectedEvent))Select(Events.FirstOrDefault());
+        if(SelectedEvent is not null && !Events.Contains(SelectedEvent))Select(GridEvents.FirstOrDefault());
         SetSelectedEvents(SelectedEvents.Where(Events.Contains).ToArray());
         ReloadDraft(); OnPropertyChanged(nameof(SelectedEvent)); OnPropertyChanged(nameof(ActorNames));
     }
     private void ApplyHistory(bool redo)
     {
-        var previous=SelectedEvent is null?0:Events.ToList().IndexOf(SelectedEvent);
+        var previous=SelectedEvent is null?0:GridPosition(SelectedEvent.Number);
         IsSynchronizingSelection=true;
         try{if(redo)_undo.Redo();else _undo.Undo();}
         finally{IsSynchronizingSelection=false;}
-        if(SelectedEvent is null||!Events.Contains(SelectedEvent))Select(Events.ElementAtOrDefault(Math.Max(0,Math.Min(previous,Events.Count-1))));
+        if(SelectedEvent is null||GridIndexOf(SelectedEvent)<0)Select(GridEvents.ElementAtOrDefault(Math.Max(0,Math.Min(previous,GridEvents.Count-1))));
         SetSelectedEvents(SelectedEvents.Where(Events.Contains).ToArray());
         ReloadDraft();OnPropertyChanged(nameof(SelectedEvent));OnPropertyChanged(nameof(StyleNames));OnPropertyChanged(nameof(ActorNames));
     }
@@ -174,7 +179,7 @@ public sealed partial class MainWindowViewModel
             Actions[id]=new RegistryCommand(_registry,id,CurrentContext,hotkeys:()=>HotkeyProfile);
         }
         S(CommandIds.GridDuplicate,"Duplicate",()=>RunEdit(e=>{var copies=e.Duplicate(Selection()); SelectCopies(copies);}),HasLine);
-        S(CommandIds.GridDelete,"Delete selected",()=>RunEdit(e=>{var index=SelectedEvent is null?0:Events.ToList().IndexOf(SelectedEvent); e.Delete(Selection());Select(Events.ElementAtOrDefault(Math.Min(index,Events.Count-1)));}),HasLine);
+        S(CommandIds.GridDelete,"Delete selected",()=>RunEdit(e=>{var index=SelectedEvent is null?0:GridPosition(SelectedEvent.Number); e.Delete(Selection());Select(GridEvents.ElementAtOrDefault(Math.Min(index,GridEvents.Count-1)));}),HasLine);
         S(CommandIds.GridToggleComment,"Comment / Uncomment Lines",()=>RunEdit(e=>e.ToggleComment(Selection())),HasLine);
         R(CommandIds.GridInvertComment, "Invert Comment Flags", invocation =>
         {
@@ -186,7 +191,7 @@ public sealed partial class MainWindowViewModel
         S(CommandIds.GridJoin,"Join selected lines",()=>RunEdit(e=>e.Join(Selection())),HasLine);
         S(CommandIds.GridMoveUp,"Move up",()=>RunEdit(e=>e.Move(Selection(),-1)),HasLine);
         S(CommandIds.GridMoveDown,"Move down",()=>RunEdit(e=>e.Move(Selection(),1)),HasLine);
-        S(CommandIds.GridSelectAll,"Select all",()=>SetSelectedEvents(Events));
+        S(CommandIds.GridSelectAll,"Select all",()=>SetSelectedEvents(GridEvents));
         R(CommandIds.GridCopy,"Copy lines",async _=>{if(CommitDraft()&&Dialogs is not null&&ActiveEditor is {} e)await Dialogs.WriteClipboardAsync(e.Copy(Selection()));},HasLine);
         R(CommandIds.GridCut,"Cut lines",async _=>{if(CommitDraft()&&Dialogs is not null&&ActiveEditor is {} e){await Dialogs.WriteClipboardAsync(e.Copy(Selection()));RunEdit(editor=>editor.Delete(Selection()));}},HasLine);
         R(CommandIds.GridPaste,"Paste lines",async _=>{if(Dialogs is not null&&await Dialogs.ReadClipboardAsync() is {} text)RunEdit(e=>Select(e.Paste(text,SelectedEvent).FirstOrDefault()));});
