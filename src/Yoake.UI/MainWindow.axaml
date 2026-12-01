@@ -511,16 +511,16 @@
         <Button Name="CurvedTextAnchor" Classes="visualTool" ToolTip.Tip="Curve anchor" AutomationProperties.Name="Curve anchor">
           <PathIcon Width="17" Height="17" Data="{x:Static icons:IconGeometries.Position}" Foreground="{DynamicResource VisualToolPrimaryBrush}" />
           <Button.Flyout><MenuFlyout>
-            <MenuFlyoutItem Header="Inherit subtitle alignment" Command="{Binding Actions[video/curve/anchor/inherit]}" />
-            <MenuFlyoutItem Header="7  Top / start" Command="{Binding Actions[video/curve/anchor/7]}" />
-            <MenuFlyoutItem Header="8  Top / center" Command="{Binding Actions[video/curve/anchor/8]}" />
-            <MenuFlyoutItem Header="9  Top / end" Command="{Binding Actions[video/curve/anchor/9]}" />
-            <MenuFlyoutItem Header="4  Middle / start" Command="{Binding Actions[video/curve/anchor/4]}" />
-            <MenuFlyoutItem Header="5  Middle / center" Command="{Binding Actions[video/curve/anchor/5]}" />
-            <MenuFlyoutItem Header="6  Middle / end" Command="{Binding Actions[video/curve/anchor/6]}" />
-            <MenuFlyoutItem Header="1  Bottom / start" Command="{Binding Actions[video/curve/anchor/1]}" />
-            <MenuFlyoutItem Header="2  Bottom / center" Command="{Binding Actions[video/curve/anchor/2]}" />
-            <MenuFlyoutItem Header="3  Bottom / end" Command="{Binding Actions[video/curve/anchor/3]}" />
+            <MenuItem Header="Inherit subtitle alignment" Command="{Binding Actions[video/curve/anchor/inherit]}" />
+            <MenuItem Header="7  Top / start" Command="{Binding Actions[video/curve/anchor/7]}" />
+            <MenuItem Header="8  Top / center" Command="{Binding Actions[video/curve/anchor/8]}" />
+            <MenuItem Header="9  Top / end" Command="{Binding Actions[video/curve/anchor/9]}" />
+            <MenuItem Header="4  Middle / start" Command="{Binding Actions[video/curve/anchor/4]}" />
+            <MenuItem Header="5  Middle / center" Command="{Binding Actions[video/curve/anchor/5]}" />
+            <MenuItem Header="6  Middle / end" Command="{Binding Actions[video/curve/anchor/6]}" />
+            <MenuItem Header="1  Bottom / start" Command="{Binding Actions[video/curve/anchor/1]}" />
+            <MenuItem Header="2  Bottom / center" Command="{Binding Actions[video/curve/anchor/2]}" />
+            <MenuItem Header="3  Bottom / end" Command="{Binding Actions[video/curve/anchor/3]}" />
           </MenuFlyout></Button.Flyout>
         </Button>
         <Button Name="CurvedTextStraighten" Classes="visualTool" Command="{Binding Actions[video/curve/straighten]}" ToolTip.Tip="Straighten curve" AutomationProperties.Name="Straighten curve"><PathIcon Width="17" Height="17" Data="{x:Static icons:IconGeometries.CurvedText}" Foreground="{DynamicResource VisualToolPrimaryBrush}" /></Button>
