@@ -42,6 +42,27 @@ public sealed partial class EditorWorkflowTests
     }
 
     [Fact]
+    public async Task VisualLockCommandPreservesOtherEffectsAndSupportsBatchUndo()
+    {
+        var rows=await TimingRows();var editor=_model.ActiveEditor!;
+        editor.SetField(rows[0],"Effect","","Fixture");
+        editor.SetField(rows[1],"Effect","karaoke","Fixture");
+        _model.SelectedEvent=rows[0];_model.SetSelectedEvents(rows);
+        var baseline=editor.Document.Serialize();
+        await Command("video/visual/lock");
+        Assert.Equal("LOCK",rows[0].Effect);Assert.Equal("karaoke",rows[1].Effect);
+        Assert.True(_model.Actions["video/visual/lock"].IsChecked);
+        Assert.Equal(rows,_model.SelectedEvents);
+        await Command(CommandIds.EditUndo);Assert.Equal(baseline,editor.Document.Serialize());
+        Assert.False(_model.Actions["video/visual/lock"].IsChecked);
+        await Command(CommandIds.EditRedo);Assert.True(rows[0].IsVisualLocked);
+        await Command("video/visual/lock");Assert.Equal("",rows[0].Effect);Assert.Equal("karaoke",rows[1].Effect);
+        editor.SetField(rows[1],"Effect","","Fixture");
+        await Command("video/visual/lock");Assert.All(rows,line=>Assert.True(line.IsVisualLocked));
+        await Command(CommandIds.EditUndo);Assert.All(rows,line=>Assert.False(line.IsVisualLocked));
+    }
+
+    [Fact]
     public async Task InvertCommentCommandRetainsActiveLineAndMixedSelection()
     {
         var rows = await TimingRows();

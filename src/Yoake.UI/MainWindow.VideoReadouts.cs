@@ -15,13 +15,13 @@ public partial class MainWindow
 
     private void UpdateVideoReadoutLayout()
     {
-        var compact=VideoPlaybackControls.Bounds.Width<500;
+        var compact=VideoPlaybackControls.Bounds.Width<600;
         var columns=VideoPlaybackControls.ColumnDefinitions;
         columns[1].Width=new GridLength(1,GridUnitType.Star);
         columns[2].Width=compact?new GridLength(0):new GridLength(1,GridUnitType.Star);
         VideoPlaybackControls.RowDefinitions[1].Height=compact?GridLength.Auto:new GridLength(0);
         Grid.SetRow(VideoPositionBox,compact?1:0);Grid.SetColumn(VideoPositionBox,compact?0:1);Grid.SetColumnSpan(VideoPositionBox,compact?2:1);
-        Grid.SetRow(VideoOffsetBox,compact?1:0);Grid.SetColumn(VideoOffsetBox,2);Grid.SetColumnSpan(VideoOffsetBox,compact?3:1);
+        Grid.SetRow(VideoOffsetBox,compact?1:0);Grid.SetColumn(VideoOffsetBox,2);Grid.SetColumnSpan(VideoOffsetBox,compact?4:1);
     }
 
     private void ConfigureVideoReadouts()

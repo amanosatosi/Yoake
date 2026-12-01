@@ -106,6 +106,16 @@ internal sealed class VideoNavigationUiAcceptanceVerification(IClassicDesktopSty
                     foreach(var id in new[]{"video/play","video/play/line","video/stop","video/autoseek"})
                         AcceptanceUiContract.IconAction(actions.Single(b=>ReferenceEquals(b.Command,model.Actions[id])),id);
                     Require(actions.All(b=>!ReferenceEquals(b.Command,model.Actions["video/frame/previous"])&&!ReferenceEquals(b.Command,model.Actions["video/frame/next"])),"Video transport must not contain previous/next frame buttons.");
+                    var utility=window.FindControl<StackPanel>("VideoUtilityButtons")!;
+                    var motion=window.FindControl<Button>("VisualMotionTrack")!;
+                    var visualLock=window.FindControl<Avalonia.Controls.Primitives.ToggleButton>("VideoVisualLock")!;
+                    var speed=window.FindControl<ComboBox>("VideoPlaybackSpeed")!;
+                    Require(utility.Children.SequenceEqual(new Control[]{motion,visualLock})&&Grid.GetColumn(utility)+1==Grid.GetColumn(speed),"Motion tracking and LOCK must be immediately left of playback speed.");
+                    Require(ReferenceEquals(motion.Command,model.Actions["video/motion-track"])&&ReferenceEquals(visualLock.Command,model.Actions["video/visual/lock"]),"Video utility controls must invoke the real commands.");
+                    var row=window.FindControl<Grid>("VideoPlaybackControls")!;
+                    var aligned=new Control[]{transport,motion,visualLock,speed,window.FindControl<VideoZoomControl>("VideoZoom")!};
+                    var center=aligned[0].TranslatePoint(new Point(0,aligned[0].Bounds.Height/2),row)!.Value.Y;
+                    Require(aligned.All(control=>Math.Abs(control.TranslatePoint(new Point(0,control.Bounds.Height/2),row)!.Value.Y-center)<=1),"Video controls must share a vertical center.");
                     _frame=model.CurrentFrame;Press(Video,Key.G,KeyModifiers.Control);return;
                 case 2:
                     var jump=window.OwnedWindows.OfType<VideoJumpWindow>().Single();var input=jump.FindControl<TextBox>("JumpFrame")!;

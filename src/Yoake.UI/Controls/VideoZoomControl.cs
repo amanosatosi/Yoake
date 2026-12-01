@@ -12,8 +12,8 @@ namespace Yoake.UI.Controls;
 /// <summary>VideoBox's editable percentage/dropdown, shared by both hosts.</summary>
 public sealed class VideoZoomControl : UserControl
 {
-    private readonly TextBox _text = new() { Name = "VideoZoomValue", Width = 64, Padding = new(3, 0), VerticalContentAlignment = VerticalAlignment.Center };
-    private readonly ComboBox _choices = new() { Width = 28, ItemsSource = Enumerable.Range(1, 24).Select(i => (i * 12.5).ToString(CultureInfo.InvariantCulture) + "%").ToArray() };
+    private readonly TextBox _text = new() { Name = "VideoZoomValue", Width = 60, Height=26, MinHeight=0, MinWidth=0, FontWeight=Avalonia.Media.FontWeight.Normal, Padding = new(3, 0), VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly ComboBox _choices = new() { Width = 24, Height=26, MinHeight=0, MinWidth=0, Padding=new(0), VerticalContentAlignment=VerticalAlignment.Center, ItemsSource = Enumerable.Range(1, 24).Select(i => (i * 12.5).ToString(CultureInfo.InvariantCulture) + "%").ToArray() };
     private MainWindowViewModel? _model;
     public VideoZoomControl()
     {

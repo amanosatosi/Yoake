@@ -170,21 +170,20 @@ internal sealed class VisualUiVerification(MainWindow window,MainWindowViewModel
                     Require(drawing.Inverse&&drawing.Scale==3&&AssVectorPath.Parse(drawing.Drawing,3) is {PointCount:>2},mode+" must produce a valid scaled inverse clip.");
                     capture(window,"visual-vector-"+mode.ToLowerInvariant(),1);Invoke(CommandIds.EditUndo);Require(_line!.Text==_baseline,mode+" must be one undo action.");
                 }
-                Fixture(At(_position)+@"\distort(1,0,1,1,0,1)}DISTORT");Tool("Distort");return false;
+                Fixture(At(_position)+@"\distort(1,0,1,1,0,1)}DISTORT");Tool("Position");WaitForPreview();return false;
             case 11:
-            {
-                if(model.VisibleVisualLines().FirstOrDefault() is not {} line||model.VisualBounds(line) is not {} bounds)return Retry();
-                if(model.DisplayedPreviewRevision<model.PreviewRevision)return Retry();
-                ShotBoth("distort",5);_baseline=_line!.Text;_baselinePixels=pixels();
-                var corner=Add(_position,bounds.Left,bounds.Top);Press(corner);Move(Add(corner,Size.Width*.04,-Size.Height*.04));WaitForPreview();return false;
-            }
+                if(!Ready)return Retry();
+                Require(window.FindControl<ToggleButton>("VisualToolDistort") is null&&!MainWindowViewModel.VisualToolNames.Contains("Distort"),"Discontinued Distort editing must not appear in the toolbar.");
+                _baseline=_line!.Text;_baselinePixels=pixels();
+                Require(AssVisualTags.Distort(_baseline) is {Count:4},"Legacy distort source remains readable.");
+                Require(model.VisibleVisualLines().Any(line=>ReferenceEquals(line.Line,_line)),"Unlocked line must have visual handles.");
+                Invoke("video/visual/lock");WaitForPreview();return false;
             case 12:
                 if(!Ready)return Retry();
-                Require(!_baselinePixels!.AsSpan().SequenceEqual(pixels()),"Distort corner dragging must change actual Mangetsu pixels before commit.");
-                Require(model.HasGesture&&AssVisualTags.Distort(_line!.Text) is {Count:4},"Distort corner drag must edit four normalized points.");
-                Require(AssVisualTags.Scan(_line!.Text).Last(t=>t.Name=="distort").Arguments.Split(',').Length==8,"Intentional distort edit must upgrade six to eight slots.");
-                Require(!_line.Text.Contains(@"\mpersp",StringComparison.Ordinal),"Distort must keep its own tag family.");
-                capture(window,"visual-distort-live-drag",1);Escape();Require(_line!.Text==_baseline,"Distort cancel must restore original legacy syntax.");
+                Require(_line!.IsVisualLocked&&_line.Text==_baseline&&model.VisibleVisualLines(true).All(line=>!ReferenceEquals(line.Line,_line)),"LOCK must hide handles without rewriting legacy text.");
+                Require(_baselinePixels!.AsSpan().SequenceEqual(pixels()),"LOCK must not alter rendered subtitle pixels.");
+                Require(window.FindControl<ToggleButton>("VideoVisualLock")!.IsChecked==true,"Lock toggle must reflect the selected line.");
+                Invoke("video/visual/lock");Require(!_line.IsVisualLocked&&_line.Text==_baseline,"Unlock restores visual availability without editing subtitle text.");
                 // Visibility and multi-line checks use the same overlay host.
                 Fixture(At(_position)+"}MULTI");var second=model.Events.First(e=>!ReferenceEquals(e,_line)&&!e.IsComment);
                 model.ActiveEditor!.SetTiming(second,0,1000);model.ActiveEditor.SetField(second,"Text",At(Add(_position,Size.Width*.1,Size.Height*.15))+"}SECOND","Visual fixture");

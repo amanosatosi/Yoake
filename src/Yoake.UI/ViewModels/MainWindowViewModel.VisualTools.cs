@@ -11,7 +11,7 @@ public sealed partial class MainWindowViewModel
     private VisualLine[] _visualBaseline=[];
     public bool HasGesture=>_gesture is not null||_audioTimingGesture is not null||_karaokeGesture is not null||_dialogTimeGesture is not null;
     public event EventHandler? GestureEnded;
-    public static readonly string[] VisualToolNames=["Crosshair","Position","RotateZ","RotateXY","Scale","Clip","VectorClip","Distort","Perspective","CurvedText","Drawing","Shear","Shift","Tags"];
+    public static readonly string[] VisualToolNames=["Crosshair","Position","RotateZ","RotateXY","Scale","Clip","VectorClip","Perspective","CurvedText","Drawing","Shear","Shift","Tags"];
     public static readonly string[] VectorModes=["Select","Line","Bicubic","Convert","Insert","Remove","Freehand","Smooth"];
     private string _vectorMode="Select";
     public string VectorMode {get=>VisualState?.VectorMode??_vectorMode;private set{if(VisualState is {} state)state.VectorMode=value;SetField(ref _vectorMode,value);OnPropertyChanged();OnPropertyChanged(nameof(VisualHint));foreach(var mode in VectorModes)OnPropertyChanged("IsVector"+mode);}}
@@ -189,6 +189,13 @@ public sealed partial class MainWindowViewModel
         foreach(var property in new[]{nameof(IsCrosshairTool),nameof(IsPositionTool),nameof(IsRotateZTool),nameof(IsRotateXYTool),nameof(IsScaleTool),nameof(IsClipTool),nameof(IsVectorClipTool),nameof(IsDistortTool),nameof(IsClipFamily),nameof(IsDrawingTool),nameof(IsTagsTool),nameof(IsShiftTool),nameof(PositionMode),nameof(ScaleMode),nameof(RotateZMode),nameof(ShiftMode),nameof(DrawingMode),nameof(DrawingPreset),nameof(VisualNumericTag),nameof(VisualTagOperation),nameof(VisualHint)})OnPropertyChanged(property);
     }
     private DocumentState? VisualState=>_activeId is {} id&&_documents.TryGetValue(id,out var state)?state:null;
+    private AssEvent[] VisualLockTargets()=>Selection().Where(line=>MangetsuMetadata.Kind(line)==MangetsuMetadataKind.None&&!MangetsuMetadata.IsInherited(line)&&
+        (string.IsNullOrWhiteSpace(ReferenceEquals(line,SelectedEvent)?Draft?.Effect??line.Effect:line.Effect)||
+         (ReferenceEquals(line,SelectedEvent)?Draft?.Effect??line.Effect:line.Effect).Trim()=="LOCK")).ToArray();
+    private bool AllVisualLockTargetsLocked()
+    {
+        var targets=VisualLockTargets();return targets.Length>0&&targets.All(line=>(ReferenceEquals(line,SelectedEvent)?Draft?.Effect??line.Effect:line.Effect).Trim()=="LOCK");
+    }
     private void RegisterVisualToolCommands()
     {
         bool Owns(CommandContext context)=>_activeId is not null&&(context.DocumentId is null||context.DocumentId==_activeId);
@@ -199,6 +206,23 @@ public sealed partial class MainWindowViewModel
                 c=>Owns(c)&&_media?.HasVideo==true&&!HasEditOperation&&(enabled?.Invoke()??true),isChecked:c=>Owns(c)&&check()));
             Actions[id]=new RegistryCommand(_registry,id,CurrentContext,hotkeys:()=>HotkeyProfile);
         }
+        const string lockId="video/visual/lock";
+        _registry.Register(new(new(lockId,"Lock selected lines","Toggle visual LOCK without overwriting other Effect values","Video"),(_,token)=>
+        {
+            token.ThrowIfCancellationRequested();
+            if(!CommitDraft()||ActiveEditor is not {} editor)return ValueTask.CompletedTask;
+            var targets=VisualLockTargets();if(targets.Length==0)return ValueTask.CompletedTask;
+            var unlock=AllVisualLockTargetsLocked();
+            using(var transaction=editor.Undo.BeginTransaction(unlock?"Unlock visual lines":"Lock visual lines"))
+            {
+                foreach(var line in targets)if(unlock?line.IsVisualLocked:!line.IsVisualLocked)editor.SetField(line,"Effect",unlock?"":"LOCK",unlock?"Unlock visual line":"Lock visual line");
+                transaction.Commit();
+            }
+            ReloadDraft();_registry.NotifyStateChanged();
+            SubtitleStatus=(unlock?"Unlocked ":"Locked ")+targets.Length+" eligible line(s)";
+            return ValueTask.CompletedTask;
+        },c=>Owns(c)&&!HasEditOperation&&VisualLockTargets().Length>0,isChecked:c=>Owns(c)&&AllVisualLockTargetsLocked()));
+        Actions[lockId]=new RegistryCommand(_registry,lockId,CurrentContext,hotkeys:()=>HotkeyProfile);
         foreach(var name in VisualToolNames)
         {
             var tool=name;var id="video/tool/"+(tool=="Position"?"position":tool.ToLowerInvariant());

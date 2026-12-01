@@ -33,6 +33,8 @@ public sealed class VisualToolbarGlyph : Control
         ["RotateXY"] = (Geometry.Parse("M2 9 C2 3 16 3 16 9 C16 15 2 15 2 9 M13 5 L16 9 L12 11"), Geometry.Parse("M9 2 C4 2 4 16 9 16 C14 16 14 2 9 2 M9 2 L6 5")),
         ["Scale"] = (Geometry.Parse("M3 3 H15 V15 H3 Z M6 12 L12 6"), Geometry.Parse("M1 1 H5 V5 H1 Z M13 13 H17 V17 H13 Z")),
         ["Track"] = (Geometry.Parse("M3 3 H7 M3 3 V7 M15 3 H11 M15 3 V7 M3 15 V11 M3 15 H7 M15 15 H11 M15 15 V11"), Geometry.Parse("M5 12 L9 7 L13 10 M9 5 V9")),
+        ["Lock"] = (Geometry.Parse("M3 8 H15 V16 H3 Z M9 11 V13"), Geometry.Parse("M5.5 8 V5 A3.5 3.5 0 0 1 12.5 5 V8")),
+        ["Unlock"] = (Geometry.Parse("M3 8 H15 V16 H3 Z M9 11 V13"), Geometry.Parse("M5.5 8 V5 A3.5 3.5 0 0 1 12.5 5")),
         ["Distort"] = (Geometry.Parse("M5 2 L15 5 L17 15 L2 16 Z"), Geometry.Parse("M3 1 H7 V5 H3 Z M13 3 H17 V7 H13 Z M0.8 14 H4.8 V17 H0.8 Z M14 13 H17 V17 H14 Z")),
         ["Drawing"] = (Geometry.Parse("M2 14 L6 3 C11 1 15 3 16 7 L13 15 Z"), Geometry.Parse("M1 12 H5 V16 H1 Z M4 1 H8 V5 H4 Z M12 13 H16 V17 H12 Z")),
         ["Shear"] = (Geometry.Parse("M6 3 H16 L12 15 H2 Z M4 9 H14"), Geometry.Parse("M6 1 H16 M13 0.8 L16 1 L13 3")),
