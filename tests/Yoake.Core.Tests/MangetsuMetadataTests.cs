@@ -189,7 +189,12 @@ public sealed class MangetsuMetadataTests
         Assert.Equal(MangetsuMetadataKind.Style,MangetsuMetadata.Kind(metadata));
         editor.SetMangetsuMetadata(MangetsuMetadataKind.Style,"Default",@"{\vert0}");Assert.Same(metadata,Assert.Single(document.Events));Assert.Equal(@"{\vert0}",metadata.Text);
         editor.Undo.Undo();Assert.Equal(before,document.Serialize());
-        metadata.Effect="mangetsu-style ";Assert.Equal(MangetsuMetadataKind.None,MangetsuMetadata.Kind(metadata));
+        metadata.Effect="mangetsu-style ";
+        Assert.Equal(MangetsuMetadataKind.Style,MangetsuMetadata.Kind(metadata));
+        Assert.Contains(",mangetsu-style ,",document.Serialize());
+        Assert.Contains(",mangetsu-style,",document.SerializePreview(null,null));
+        metadata.Effect="mangetsu-style unbraced";
+        Assert.Equal(MangetsuMetadataKind.None,MangetsuMetadata.Kind(metadata));
     }
     [Fact]
     public void UnresolvableDefaultCaseMetadataCannotBeSilentlyDroppedDuringImport()
