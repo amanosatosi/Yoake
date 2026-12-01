@@ -172,9 +172,7 @@ public sealed class StylesWindow : Window
             Setters={new Setter(TabStripItem.FontSizeProperty,12d),new Setter(TabStripItem.FontWeightProperty,FontWeight.Normal),new Setter(TabStripItem.PaddingProperty,new Thickness(8,3)),new Setter(TabStripItem.MinWidthProperty,0d),new Setter(TabStripItem.MinHeightProperty,0d)}
         });
         var form=new Grid{Name="StyleEditorForm",ColumnDefinitions=new("*,1.25*"),RowDefinitions=new("*"),ColumnSpacing=7};
-        // Accommodate all three editable margins beside the alignment grid,
-        // including an open vertical scrollbar in a short Styles window.
-        form.ColumnDefinitions[0].MinWidth=326;form.ColumnDefinitions[0].MaxWidth=340;
+        form.ColumnDefinitions[0].MinWidth=300;form.ColumnDefinitions[0].MaxWidth=340;
         var properties=new ScrollViewer{Name="StyleProperties",Content=_fields,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         var rightProperties=new ScrollViewer{Name="StyleRightProperties",Content=_rightFields,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=300};
         var rightEditor=new Grid{RowDefinitions=new("Auto,*"),RowSpacing=4};
@@ -640,7 +638,9 @@ public sealed class StylesWindow : Window
         if(_draft?.Has(field)!=true)return;var value=_draft.Number(field);var input=new NumericUpDown{Name="Style"+field,MinWidth=0,Minimum=Math.Min(minimum,value),Maximum=Math.Max(maximum,value),Value=value,Increment=increment,Padding=new Thickness(4,1),MinHeight=24,FormatString=increment<1?"0.##":"0"};
         input.ValueChanged+=(_,_)=>{if(input.Value is {} number)Changed(field,number.ToString(CultureInfo.InvariantCulture));};FinishOnBlur(input);
         input.HorizontalAlignment=HorizontalAlignment.Stretch;
-        var row=Row(label,input,string.IsNullOrEmpty(label)?0:parent is null?60:58);row.Margin=string.IsNullOrEmpty(label)?new Thickness(1,0,1,1):new Thickness(0,0,3,2);
+        var row=Row(label,input,string.IsNullOrEmpty(label)?0:parent is null?60:58);
+        var fieldInset = field is "MarginL" or "MarginR" or "MarginV" ? 0 : 1;
+        row.Margin=string.IsNullOrEmpty(label)?new Thickness(fieldInset,0,fieldInset,1):new Thickness(0,0,3,2);
         (parent??_fieldTarget??_fields).Children.Add(row);
     }
     private void FinishOnBlur(Control input)
