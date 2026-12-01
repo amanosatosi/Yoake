@@ -63,7 +63,7 @@ internal sealed class ChatPhonePreview(ChatAppearance appearance) : Control
             context.DrawRectangle(null, new Pen(FindBrush("VisualToolPrimaryBrush", Brushes.Orange), 1.5, DashStyle.Dash), selected.Bounds.Inflate(2), 5, 5);
     }
 
-    private IBrush FindBrush(string key, IBrush fallback) => TryFindResource(key, ActualThemeVariant, out var value) && value is IBrush brush ? brush : fallback;
+    private IBrush FindBrush(string key, IBrush fallback) => this.TryFindResource(key, ActualThemeVariant, out var value) && value is IBrush brush ? brush : fallback;
 
     private void Bubble(DrawingContext context, Rect box, ChatBubbleStyle bubble, string name, string text, int index)
     {
