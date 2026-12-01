@@ -302,8 +302,11 @@ public sealed class StylesWindow : Window
 
     private void Register(string id,string label,Panel bar,Action action)=>RegisterAsync(id,label,bar,()=>{action();return Task.CompletedTask;});
     private void RegisterAsync(string id,string label,Panel bar,Func<Task> action)
+        => RegisterAsync(id,label,bar,_=>action());
+
+    private void RegisterAsync(string id,string label,Panel bar,Func<CommandInvocation,Task> action)
     {
-        _commands.Register(new AppCommand(new(id,label,label,"Styles"),async(_,_)=>await action()));
+        _commands.Register(new AppCommand(new(id,label,label,"Styles"),async(invocation,_)=>await action(invocation)));
         var button=new Button{Content=label,Tag=id,HorizontalAlignment=HorizontalAlignment.Stretch,Command=new RegistryCommand(_commands,id,()=>new()),Padding=new Thickness(5,1),MinHeight=24,Margin=new Thickness(1),FontSize=11};
         var operation=id.Split('/').Last();
         var shared=id.StartsWith("styles/reorder/",StringComparison.Ordinal)||id is "styles/to-script" or "styles/to-library";
@@ -389,13 +392,24 @@ public sealed class StylesWindow : Window
             editor.DeleteStyles(selected);if(library){_library.Save();_librarySelected=null;}else _scriptSelected=null;
             _session.Select(null,null);RefreshLists();(library?_libraryList:_scriptList).SelectedIndex=0;Select(library);
         });
-        RegisterAsync(prefix+"import","Import",bar,async()=>
+        RegisterAsync(prefix+"import","Import",bar,async invocation=>
         {
             if(!Commit()||Target() is not {} target)return;
-            var files=await StorageProvider.OpenFilePickerAsync(new(){Title="Import styles from ASS",AllowMultiple=false,FileTypeFilter=[new FilePickerFileType("ASS subtitles"){Patterns=["*.ass","*.ssa"]}]});
-            if(files.Count==0||!files[0].Path.IsFile)return;
-            var imported=await Task.Run(()=>AssDocument.Load(files[0].Path.LocalPath));_library.Import(imported,target);if(library)_library.Save();RefreshLists();
-            _status.Text=$"Imported {imported.Styles.Count} styles; duplicate names received a suffix.";
+            var path=invocation.Parameter as string;
+            if(path is null)
+            {
+                var files=await StorageProvider.OpenFilePickerAsync(new(){Title="Import styles from ASS",AllowMultiple=false,FileTypeFilter=[new FilePickerFileType("ASS subtitles"){Patterns=["*.ass","*.ssa"]}]});
+                if(files.Count==0||!files[0].Path.IsFile)return;
+                path=files[0].Path.LocalPath;
+            }
+            var imported=await Task.Run(()=>AssDocument.Load(path));
+            var session=target.PrepareStyleImport(imported);
+            var choices=await new StyleImportWindow(session,compareResolution:!library).ShowDialog<StyleImportChoice[]?>(this);
+            if(choices is null)return;
+            var result=target.ApplyStyleImport(session,choices);
+            if(library)_library.Save();RefreshLists();
+            if(result.Count>0)SelectNames(library?_libraryList:_scriptList,result);
+            _status.Text=$"Imported {result.Count} style(s).";
         });
     }
     private void RefreshCollections()
