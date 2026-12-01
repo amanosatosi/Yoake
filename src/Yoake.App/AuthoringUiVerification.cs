@@ -34,6 +34,7 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
     private AssColorDialog? _colors;
     private Task<bool>? _mediaLoading;
     private Task<bool>? _chatEditing;
+    private long _chatWaitStarted;
     private AssEvent? _chatLine;
     private const string ChatSource = @"{\chatmode2\msgtitle(Preview)\t(0,500,\msgtitlec&H123456&)}|Aki:\Nおはよう||May:\Nမင်္ဂလာပါ|";
     private long _draftRevision;
@@ -47,7 +48,7 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
     public bool Tick()
     {
         var text=window.FindControl<AssTextBox>("SubtitleText")!;
-        var loggedStage=Math.Min(_stage,21);
+        var loggedStage=Math.Min(_stage,28);
         if(loggedStage!=_lastLoggedStage)
         {
             _lastLoggedStage=loggedStage;
@@ -240,12 +241,14 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
             case 21:
                 _chatLine=model.Events.First(line=>!line.IsComment);
                 model.SelectedEvent=_chatLine;
-                model.ActiveEditor!.SetField(_chatLine,"Text",ChatSource,"Chat appearance fixture");
+                Require(ReferenceEquals(model.SelectedEvent,_chatLine)&&model.Draft is not null,"Chat fixture must select an editable dialogue.");
+                model.Draft!.Text=ChatSource;
+                Require(model.CommitDraft()&&_chatLine.Text==ChatSource,"Chat fixture must commit through the active draft.");
                 OpenChatEditor();return false;
             case 22:
             {
                 var dialog=window.OwnedWindows.SingleOrDefault(owned=>owned.Name=="MangetsuChatStyle");
-                if(dialog is not {IsVisible:true}){_stage--;return false;}
+                if(dialog is not {IsVisible:true})return WaitForChat("open chat style window",opening:true);
                 Require(dialog.FindControl<Control>("ChatPhonePreview") is {Bounds.Height:>=240},"Chat editor needs a usable phone preview.");
                 var surface=dialog.FindControl<ComboBox>("ChatSurface")!;
                 surface.SelectedItem="Right bubble";
@@ -256,35 +259,35 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
                 Require(dialog.FindControl<NumericUpDown>("ChatBorderWidth")!.IsEffectivelyVisible&&dialog.FindControl<NumericUpDown>("ChatOutlineWidth")!.IsEffectivelyVisible,
                     "Independent border and outline widths must be accessible without changing the selected bubble.");
                 Capture(dialog,"mangetsu-chat-style",1);
-                PressChatButton(dialog,"ChatOk");return false;
+                PressChatButton(dialog,"ChatOk");_chatWaitStarted=Environment.TickCount64;return false;
             }
             case 23:
-                if(!_chatEditing!.IsCompleted){_stage--;return false;}
+                if(!_chatEditing!.IsCompleted)return WaitForChat("complete chat style command");
                 Require(_chatEditing.Result&&_chatLine!.Text==ChatSource,"Closing unchanged must preserve every source byte.");
                 OpenChatEditor();return false;
             case 24:
             {
                 var dialog=window.OwnedWindows.SingleOrDefault(owned=>owned.Name=="MangetsuChatStyle");
-                if(dialog is not {IsVisible:true}){_stage--;return false;}
+                if(dialog is not {IsVisible:true})return WaitForChat("open chat style window",opening:true);
                 dialog.FindControl<ComboBox>("ChatSurface")!.SelectedItem="Right message";
-                PressChatButton(dialog,"ChatColor");return false;
+                PressChatButton(dialog,"ChatColor");_chatWaitStarted=Environment.TickCount64;return false;
             }
             case 25:
             {
                 var dialog=window.OwnedWindows.SingleOrDefault(owned=>owned.Name=="MangetsuChatStyle");
                 var picker=dialog?.OwnedWindows.OfType<AssColorDialog>().SingleOrDefault();
-                if(picker is not {IsVisible:true}){_stage--;return false;}
+                if(picker is not {IsVisible:true})return WaitForChat("open nested chat color picker",opening:true);
                 var hex=picker.GetVisualDescendants().OfType<TextBox>().Single(input=>input.Name=="HtmlHex");
                 hex.Text="#D23861";
                 Require(picker.SelectedColor==new AssColor(210,56,97,0),"Nested chat picker must update the actual selected color.");
                 var ok=picker.GetVisualDescendants().OfType<Button>().Single(button=>button.IsDefault&&button.Content is "OK");
                 Require(ok.Command?.CanExecute(null)==true,"Nested picker must allow accepting valid color.");
-                ok.Command!.Execute(null);return false;
+                ok.Command!.Execute(ok.CommandParameter);_chatWaitStarted=Environment.TickCount64;return false;
             }
             case 26:
             {
                 var dialog=window.OwnedWindows.SingleOrDefault(owned=>owned.Name=="MangetsuChatStyle");
-                if(dialog is not {IsVisible:true}||dialog.OwnedWindows.OfType<AssColorDialog>().Any()){_stage--;return false;}
+                if(dialog is not {IsVisible:true}||dialog.OwnedWindows.OfType<AssColorDialog>().Any(picker=>picker.IsVisible))return WaitForChat("close nested color picker and return to chat",opening:true);
                 var swatch=dialog.FindControl<Button>("ChatColor")!;
                 var paint=(Grid)swatch.Content!;
                 Require(paint.Children.OfType<Border>().Single().Background is ISolidColorBrush brush&&brush.Color==Color.FromRgb(210,56,97),"Accepted nested picker color must reach the chat swatch.");
@@ -302,10 +305,10 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
                 Require(chat.Right.BorderWidth==3&&chat.Right.OutlineWidth==2&&chat.Right.Background==AssChatStyle.DefaultPalette().Right.Background&&chat.Right.Text==new AssColor(210,56,97,0),
                     "Apply must serialize independent stroke widths and the actual default green palette.");
                 dialog.FindControl<NumericUpDown>("ChatReadDelay")!.Value=1250;
-                PressChatButton(dialog,"ChatCancel");return false;
+                PressChatButton(dialog,"ChatCancel");_chatWaitStarted=Environment.TickCount64;return false;
             }
             case 27:
-                if(!_chatEditing!.IsCompleted){_stage--;return false;}
+                if(!_chatEditing!.IsCompleted)return WaitForChat("complete chat style command");
                 Require(_chatEditing.Result&&_chatLine!.Text.Contains(@"\readtime750",StringComparison.Ordinal),"Cancel must preserve only the applied appearance.");
                 Invoke(model.Registry,CommandIds.EditUndo);
                 Require(_chatLine.Text==ChatSource,"One undo must restore the exact chat dialogue and transform source.");return false;
@@ -317,13 +320,31 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
         }
     }
 
-    private void OpenChatEditor() => _chatEditing=model.Registry.InvokeAsync("edit/chat/style",new()).AsTask();
+    private void OpenChatEditor()
+    {
+        var context=new CommandContext(model.ActiveDocumentId);
+        Require(model.Registry.CanExecute("edit/chat/style",context),
+            $"Chat style command must be available: selected {model.SelectedEvent is not null}, gesture {model.HasGesture}, status {model.SubtitleStatus}.");
+        _chatWaitStarted=Environment.TickCount64;
+        _chatEditing=model.Registry.InvokeAsync("edit/chat/style",context).AsTask();
+        Require(!_chatEditing.IsCompleted,
+            $"Chat style command completed before opening its modal window: task {_chatEditing.Status}, status {model.SubtitleStatus}.");
+    }
+
+    private bool WaitForChat(string operation,bool opening=false)
+    {
+        if(opening)Require(_chatEditing is {IsCompleted:false},
+            $"Cannot {operation}: the chat command already ended ({_chatEditing?.Status}); status {model.SubtitleStatus}.");
+        Require(Environment.TickCount64-_chatWaitStarted<5000,
+            $"Could not {operation} within 5 seconds: status {model.SubtitleStatus}; owned windows {string.Join(", ",window.OwnedWindows.Select(w=>$"{w.Name}/{w.IsVisible}"))}.");
+        _stage--;return false;
+    }
 
     private static void PressChatButton(Window dialog,string name)
     {
         var button=dialog.FindControl<Button>(name)!;
         Require(button.Command?.CanExecute(null)==true,$"{name} must have a usable command.");
-        button.Command!.Execute(null);
+        button.Command!.Execute(button.CommandParameter);
     }
     private void CheckVirtualizedGrid()
     {

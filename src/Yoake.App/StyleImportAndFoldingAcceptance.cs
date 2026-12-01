@@ -61,7 +61,7 @@ internal sealed class StyleImportAndFoldingAcceptance(IClassicDesktopStyleApplic
         Require(dialog.GetVisualDescendants().OfType<TextBlock>().Any(label => label.Name == "StyleImportResolutionWarning" &&
             label.Text?.Contains("640 × 360", StringComparison.Ordinal) == true), "The native dialog must warn about differing authoring resolutions.");
         Click(NamedButton(dialog, "StyleImportCancel"));
-        Require(await importing.WaitAsync(TimeSpan.FromSeconds(5)) && destination.Document.Serialize() == initial,
+        Require(await Complete(importing, "Cancel style import") && destination.Document.Serialize() == initial,
             "Cancel must preserve the document byte for byte.");
 
         importing = styles.Registry.InvokeAsync("script/style/import", new(), importPath).AsTask();
@@ -70,14 +70,14 @@ internal sealed class StyleImportAndFoldingAcceptance(IClassicDesktopStyleApplic
         Require(dialog.GetVisualDescendants().OfType<ComboBox>().Count(box => box.SelectedIndex == 1) == 2,
             "Replace All must select Replace for both conflicts, including the inherited dependency.");
         Click(NamedButton(dialog, "StyleImportConfirm"));
-        Require(await importing.WaitAsync(TimeSpan.FromSeconds(5)), "Import command must complete.");
+        Require(await Complete(importing, "Confirm style import"), "Import command must complete.");
         Require(destination.Document.Styles.First(style => style.Name == "Default").Get("Fontname") == "Courier New" &&
             destination.Document.Styles.First(style => style.Name == "Caption").Get("Fontname") == "Arial Black",
             "Replace All must replace both definitions in the original slots.");
         Require(!destination.Document.Serialize().Contains(@"\future(old)", StringComparison.Ordinal) &&
             destination.Document.Events.Count(MangetsuMetadata.IsInherited) == 1,
             "Replacement must retain the incoming style metadata and inherited event.");
-        styles.Close(); await stylesOpening.WaitAsync(TimeSpan.FromSeconds(5));
+        styles.Close(); Require(await Complete(stylesOpening, "Close Style Manager"), "Style Manager command must complete.");
         Require(destination.Undo.Undo() && destination.Document.Serialize() == initial, "Import must undo as one action.");
 
         var rows = destination.Document.Events.Where(line => !line.IsComment).ToArray();
@@ -101,6 +101,12 @@ internal sealed class StyleImportAndFoldingAcceptance(IClassicDesktopStyleApplic
             "Both folds and the nested collapse state must persist through reopen.");
     }
 
+    private static async Task<bool> Complete(Task<bool> command, string operation)
+    {
+        try { return await command.WaitAsync(TimeSpan.FromSeconds(5)); }
+        catch (TimeoutException error) { throw new InvalidOperationException(operation + " did not complete after button activation.", error); }
+    }
+
     private async Task CreateFold(AssEvent first, AssEvent last)
     {
         model.SelectedEvent = first;
@@ -113,7 +119,16 @@ internal sealed class StyleImportAndFoldingAcceptance(IClassicDesktopStyleApplic
     private static void Click(Button button)
     {
         Require(button.IsEffectivelyVisible && button.IsEnabled, "The button must be usable: " + button.Name);
-        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        // Raising ClickEvent alone does not invoke Avalonia Button.OnClick's
+        // command dispatch. Mirror its order, including the Handled guard,
+        // while retaining event-backed controls such as the fold gutter.
+        var click = new RoutedEventArgs(Button.ClickEvent);
+        button.RaiseEvent(click);
+        if (!click.Handled && button.Command is { } command)
+        {
+            Require(command.CanExecute(button.CommandParameter), "The button command must be available: " + button.Name);
+            command.Execute(button.CommandParameter);
+        }
     }
 
     private static async Task<T> Until<T>(Func<T?> read, string operation) where T : class
