@@ -24,7 +24,7 @@ internal sealed class OptionsUiAcceptanceVerification(IClassicDesktopStyleApplic
     private bool _shortcutSearchChecked;
     private readonly DispatcherTimer _timer=new() { Interval=TimeSpan.FromMilliseconds(180) };
     private OptionsWindow? _dialog;
-    private int _stage;private bool _ticking;
+    private int _stage;private bool _ticking;private bool _initialAudioLockScroll;
     private double? _initialSize;
     private string _source="";
     private T Get<T>(string name) where T:Control => _dialog!.FindControl<T>(name) ?? throw new InvalidOperationException("Missing Options control: "+name);
@@ -38,6 +38,7 @@ internal sealed class OptionsUiAcceptanceVerification(IClassicDesktopStyleApplic
             {
                 case 0:
                     _initialSize=model.UiFontSize;
+                    _initialAudioLockScroll=model.AudioLockScroll;
                     if(File.Exists(Path.Combine(options.ProfileDirectory!,"options-tested")))Require(_initialSize==15,"Font size must persist across process restart.");
                     _source=model.ActiveEditor!.Document.Serialize();
                     Open();return;
@@ -99,9 +100,14 @@ internal sealed class OptionsUiAcceptanceVerification(IClassicDesktopStyleApplic
                     Get<CheckBox>("AudioDialogueKeyframes").IsChecked=false;
                     Get<NumericUpDown>("AudioBoundaryThickness").Value=4;
                     Get<ComboBox>("AudioInactiveLines").SelectedItem=AudioInactiveLineMode.PreviousAndNext;
+                    // This acceptance runs again against the profile written by
+                    // its first pass. Toggle a real setting on every pass so
+                    // Apply remains enabled even when the other values already
+                    // match the restored profile.
+                    Get<CheckBox>("AudioLockScroll").IsChecked=!_initialAudioLockScroll;
                     _dialog!.SelectSettingsPage("Appearance/Fonts");
                     Get<NumericUpDown>("UiFontSize").Value=null;Press(Get<Button>("OptionsApply"));
-                    Require(model.UiFontSize==_initialSize,"An incomplete numeric setting must not partially save any category.");
+                    Require(model.UiFontSize==_initialSize&&model.AudioLockScroll==_initialAudioLockScroll,"An incomplete numeric setting must not partially save any category.");
                     Get<NumericUpDown>("UiFontSize").Value=15;
                     Get<NumericUpDown>("EditFontSize").Value=19;
                     Get<FontPicker>("UiFontFamily").FontName="Yoake missing test font 日本語";
@@ -110,12 +116,12 @@ internal sealed class OptionsUiAcceptanceVerification(IClassicDesktopStyleApplic
                     Press(Get<Button>("OptionsApply"));return;
                 case 7:
                     Require(model.UiFontSize==15&&model.AutosaveIntervalSeconds==90&&model.GlobalTimingHotkeys&&model.AudioVolumeLinked&&!model.IsVolumeIndependent,"Apply must publish all categories together, including linked volume.");
-                    Require(model.AudioWheelZoom&&!model.AudioDialogueKeyframes&&model.AudioBoundaryThickness==4&&model.AudioInactiveLines==AudioInactiveLineMode.PreviousAndNext,"Aegisub audio preferences must publish to the live runtime.");
+                    Require(model.AudioWheelZoom&&!model.AudioDialogueKeyframes&&model.AudioBoundaryThickness==4&&model.AudioInactiveLines==AudioInactiveLineMode.PreviousAndNext&&model.AudioLockScroll!=_initialAudioLockScroll,"Aegisub audio preferences must publish to the live runtime.");
                     Require(Application.Current!.ActualThemeVariant==Avalonia.Styling.ThemeVariant.Dark,"Applying dark appearance must update the real native window theme.");
                     Require(model.UiFontFamily=="Yoake missing test font 日本語","Missing families must retain the requested name with fallback rendering.");
                     var saved=new SettingsStore(Path.Combine(options.ProfileDirectory!,"settings.json")).Load();
                     Require(saved.UiFontSize==15&&saved.AutosaveIntervalSeconds==90&&saved.AudioLeadOut==425&&saved.EditorPreferences?.EditFont.Size==19,"Apply must persist all categories.");
-                    Require(saved.AudioWheelZoom==true&&saved.AudioDialogueKeyframes==false&&saved.AudioBoundaryThickness==4&&saved.AudioInactiveLines==AudioInactiveLineMode.PreviousAndNext,"Audio preferences must persist.");
+                    Require(saved.AudioWheelZoom==true&&saved.AudioDialogueKeyframes==false&&saved.AudioBoundaryThickness==4&&saved.AudioInactiveLines==AudioInactiveLineMode.PreviousAndNext&&saved.AudioLockScroll==!_initialAudioLockScroll,"Audio preferences must persist.");
                     Require(!Get<Button>("OptionsApply").IsEnabled,"Apply disables after a successful commit.");
                     _dialog!.SelectSettingsPage("Appearance/Fonts");
                     Get<MenuItem>("ResetSettingsCategory").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));return;
