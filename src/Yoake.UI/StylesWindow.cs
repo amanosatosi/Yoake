@@ -61,18 +61,19 @@ public sealed class StylesWindow : Window
         // widths avoid GridSplitter's star/minimum redistribution involving
         // the third pane and preserve the fixed toolbar track.
         CanResize=true;
-        var root=new Grid{Name="StyleManagerLayout",ColumnDefinitions=new("128,40,128,10,570"),RowDefinitions=new("Auto,0,20,*,Auto,Auto"),Margin=new Thickness(8),ColumnSpacing=0,RowSpacing=3,ClipToBounds=true};Content=root;
+        var root=new Grid{Name="StyleManagerLayout",ColumnDefinitions=new("128,10,30,128,10,570"),RowDefinitions=new("Auto,0,20,*,Auto,Auto"),Margin=new Thickness(8),ColumnSpacing=0,RowSpacing=3,ClipToBounds=true};Content=root;
         // Leave actual resize travel even at the minimum supported window.
         // Previously 144+144+570+66+16=940: every pane was hard locked.
         double[] minimum=[128,128,570];
         double[] weights=splitWeights is {Length:3}&&splitWeights.All(w=>double.IsFinite(w)&&w>0)?(double[])splitWeights.Clone():[1,1,3.4];
         double[] widths=[128,128,570];
         bool layoutChanged=false;
-        const double fixedTracks=50; // toolbar and editor divider; no hidden Grid spacing
+        const double fixedTracks=50; // two 10-DIP dividers and a separate 30-DIP toolbar
+        int[] paneColumns=[0,3,5];
         void Publish(double[] values)
         {
             widths=values;
-            for(var i=0;i<3;i++)root.ColumnDefinitions[i*2].Width=new GridLength(values[i]);
+            for(var i=0;i<3;i++)root.ColumnDefinitions[paneColumns[i]].Width=new GridLength(values[i]);
         }
         void FitPanes()
         {
@@ -114,7 +115,7 @@ public sealed class StylesWindow : Window
             var splitter=new Border
             {
                 Name=index==0?"StyleLibrarySplitter":"StyleEditorSplitter",
-                Width=10,ZIndex=20,HorizontalAlignment=index==0?HorizontalAlignment.Left:HorizontalAlignment.Stretch,
+                Width=10,HorizontalAlignment=HorizontalAlignment.Stretch,
                 VerticalAlignment=VerticalAlignment.Stretch,Focusable=true,
                 Cursor=new Cursor(StandardCursorType.SizeWestEast),
                 Background=new SolidColorBrush(Color.FromArgb(90,128,128,128))
@@ -143,19 +144,19 @@ public sealed class StylesWindow : Window
                 if(e.Key is not (Key.Left or Key.Right))return;
                 Adjust(index,(double[])widths.Clone(),e.Key==Key.Left?-12:12);e.Handled=true;
             };
-            Grid.SetColumn(splitter,index==0?1:3);Grid.SetRow(splitter,index==0?2:0);Grid.SetRowSpan(splitter,index==0?3:5);root.Children.Add(splitter);
+            Grid.SetColumn(splitter,index==0?1:4);Grid.SetRow(splitter,index==0?2:0);Grid.SetRowSpan(splitter,index==0?3:5);root.Children.Add(splitter);
         }
         Closed+=(_,_)=>{try{if(layoutChanged)saveLayout?.Invoke(weights);}catch(Exception e){_commands.ReportFailure("styles/layout",e);}};
         void Place(Control control,int column,int row){Grid.SetColumn(control,column);At(root,control,row);}
         var catalog=new Grid{Name="StyleCatalog",ColumnDefinitions=new("*,Auto"),ColumnSpacing=6};
         catalog.Children.Add(_collections);
         var catalogBar=new StackPanel{Name="StyleCatalogActions",Orientation=Orientation.Horizontal,Spacing=4};Grid.SetColumn(catalogBar,1);catalog.Children.Add(catalogBar);
-        var catalogGroup=Group("Catalog of available storages",catalog);Grid.SetColumnSpan(catalogGroup,3);Place(catalogGroup,0,0);
+        var catalogGroup=Group("Catalog of available storages",catalog);Grid.SetColumnSpan(catalogGroup,4);Place(catalogGroup,0,0);
         var libraryHeader=new TextBlock{Text="STYLE LIBRARY",FontWeight=FontWeight.Normal,FontSize=11,VerticalAlignment=VerticalAlignment.Center};
         var scriptHeader=new TextBlock{Text="CURRENT SCRIPT",FontWeight=FontWeight.Normal,FontSize=11,VerticalAlignment=VerticalAlignment.Center};
         libraryHeader.Bind(TextBlock.ForegroundProperty,this.GetResourceObservable("InactiveTabTextBrush"));
         scriptHeader.Bind(TextBlock.ForegroundProperty,this.GetResourceObservable("InactiveTabTextBrush"));
-        Place(libraryHeader,0,2);Place(scriptHeader,2,2);
+        Place(libraryHeader,0,2);Place(scriptHeader,3,2);
         foreach(var list in new[]{_libraryList,_scriptList})
         {
             list.Padding=new Thickness(3);list.BorderThickness=new Thickness(1);list.CornerRadius=new CornerRadius(3);
@@ -163,9 +164,9 @@ public sealed class StylesWindow : Window
         }
         UpdateActiveListAppearance();
         var libraryBar=new StackPanel{Orientation=Orientation.Horizontal,Spacing=2};Place(libraryBar,0,4);Place(_libraryList,0,3);
-        var scriptBar=new StackPanel{Orientation=Orientation.Horizontal,Spacing=2};Place(scriptBar,2,4);Place(_scriptList,2,3);
-        var copyBar=new StackPanel{Name="StyleSharedToolbar",Spacing=4,Width=30,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center};Place(copyBar,1,3);
-        var pane=new Grid{Name="StyleEditorPane",RowDefinitions=new("30,*"),RowSpacing=5,Margin=new Thickness(4,0,0,0)};Grid.SetColumn(pane,4);Grid.SetRowSpan(pane,5);root.Children.Add(pane);
+        var scriptBar=new StackPanel{Orientation=Orientation.Horizontal,Spacing=2};Place(scriptBar,3,4);Place(_scriptList,3,3);
+        var copyBar=new StackPanel{Name="StyleSharedToolbar",Spacing=4,Width=30,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};Place(copyBar,2,3);
+        var pane=new Grid{Name="StyleEditorPane",RowDefinitions=new("30,*"),RowSpacing=5,Margin=new Thickness(4,0,0,0)};Grid.SetColumn(pane,5);Grid.SetRowSpan(pane,5);root.Children.Add(pane);
         _tabs.Styles.Add(new Style(selector=>selector.OfType<TabStripItem>())
         {
             Setters={new Setter(TabStripItem.FontSizeProperty,12d),new Setter(TabStripItem.FontWeightProperty,FontWeight.Normal),new Setter(TabStripItem.PaddingProperty,new Thickness(8,3)),new Setter(TabStripItem.MinWidthProperty,0d),new Setter(TabStripItem.MinHeightProperty,0d)}
@@ -178,7 +179,7 @@ public sealed class StylesWindow : Window
         rightEditor.Children.Add(rightProperties);
         form.Children.Add(properties);Grid.SetColumn(rightEditor,1);form.Children.Add(rightEditor);
         pane.Children.Add(_tabs);At(pane,form,1);
-        var footer=new Grid{ColumnDefinitions=new("*,Auto")};Grid.SetRow(footer,5);Grid.SetColumnSpan(footer,5);root.Children.Add(footer);footer.Children.Add(_status);
+        var footer=new Grid{ColumnDefinitions=new("*,Auto")};Grid.SetRow(footer,5);Grid.SetColumnSpan(footer,6);root.Children.Add(footer);footer.Children.Add(_status);
         var editBar=new StackPanel{Orientation=Orientation.Horizontal,Spacing=3,HorizontalAlignment=HorizontalAlignment.Right};Grid.SetColumn(editBar,1);footer.Children.Add(editBar);
         var sampleRow=new Grid{ColumnDefinitions=new("115,*"),ColumnSpacing=4};sampleRow.Children.Add(_previewMode);Grid.SetColumn(_sample,1);sampleRow.Children.Add(_sample);
         var previewBody=new Grid{RowDefinitions=new("*,Auto"),RowSpacing=4,MinHeight=180};previewBody.Children.Add(Preview);At(previewBody,sampleRow,1);

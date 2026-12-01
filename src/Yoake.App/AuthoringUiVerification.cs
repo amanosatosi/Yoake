@@ -68,8 +68,9 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
                 text.CaretIndex=text.SelectionStart=text.SelectionEnd=Sample.Length;
                 return false;
             case 1:
+                if(!VerifyStyleSplitterDrags()){_stage--;return false;}
                 Capture(styles,"styles-dark-normal",1);
-                CheckGrid();CheckMetadataDropDowns();CheckNavigation(text);CheckStylePaneLayout();VerifyStyleSplitterDrags();CheckStandardStyleVisibility();CheckChrome();
+                CheckGrid();CheckMetadataDropDowns();CheckNavigation(text);CheckStylePaneLayout();CheckStandardStyleVisibility();CheckChrome();
                 Capture(window,"editor-default-1440x900",1);
                 CheckDefaultWorkspace();
                 foreach(var scale in new[]{1d,1.25,1.5,2})Capture(window,$"editor-dark-{scale*100:0}",scale);
@@ -96,7 +97,8 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
                 workspace.ColumnDefinitions[2].Width=new GridLength(480);
                 return false;
             case 3:
-                Capture(window,"editor-light-narrow",1);Capture(styles,"styles-light-narrow",1);CheckMainFields();CheckStylePaneLayout();VerifyStyleSplitterDrags();CheckStandardStyleVisibility();CheckStyleFields();
+                if(!VerifyStyleSplitterDrags()){_stage--;return false;}
+                Capture(window,"editor-light-narrow",1);Capture(styles,"styles-light-narrow",1);CheckMainFields();CheckStylePaneLayout();CheckStandardStyleVisibility();CheckStyleFields();
                 Require(window.FindControl<Grid>("EventEditorRegion")!.Bounds.Width<_normalEditorWidth-50,"Responsive verification must exercise a genuinely narrower editor pane.");
                 window.RequestedThemeVariant=styles.RequestedThemeVariant=ThemeVariant.Dark;
                 return false;
@@ -280,12 +282,15 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
         var layout=Named<Grid>(styles,"StyleManagerLayout");
         var columns=layout.ColumnDefinitions;
         Require(columns.All(c=>c.Width.IsAbsolute),"Style pane widths must be explicit and bounded.");
-        Require(Math.Abs(columns.Sum(c=>c.Width.Value)+4*layout.ColumnSpacing-layout.Bounds.Width)<=2,
+        Require(Math.Abs(columns.Sum(c=>c.Width.Value)+(columns.Count-1)*layout.ColumnSpacing-layout.Bounds.Width)<=2,
             $"Requested pane tracks must fill the available width: tracks {string.Join(",",columns.Select(c=>c.Width.Value))}, spacing {layout.ColumnSpacing}, root {layout.Bounds}, client {styles.ClientSize}.");
         var editor=Named<Grid>(styles,"StyleEditorPane");var editorRight=editor.TranslatePoint(new Point(editor.Bounds.Width,0),layout)!.Value.X;
         Require(Math.Abs(editorRight-layout.Bounds.Width)<=2,$"Editor must end at the actual layout boundary: {editorRight}, layout {layout.Bounds}.");
         var form=Named<Grid>(styles,"StyleEditorForm");
         Require(form.ColumnDefinitions[0].Width.IsStar&&form.ColumnDefinitions[0].MaxWidth<=340&&form.ColumnDefinitions[1].Width.IsStar,"Standard fields must stay compact; the preview receives surplus horizontal space.");
+        var toolbar=Named<StackPanel>(styles,"StyleSharedToolbar");
+        Require(columns.Count==6&&Grid.GetColumn(toolbar)==2&&Grid.GetColumn(Named<Border>(styles,"StyleLibrarySplitter"))==1&&Grid.GetColumn(Named<Border>(styles,"StyleEditorSplitter"))==4,
+            "Both dividers must have exclusive tracks separate from the shared toolbar.");
         foreach(var name in new[]{"StyleLibrarySplitter","StyleEditorSplitter"})
         {
             var splitter=Named<Border>(styles,name);
@@ -315,44 +320,70 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
         }
     }
 
-    private void VerifyStyleSplitterDrags()
+    private int _styleDragStep;
+    private long _styleHitDeadline;
+    private double[]? _styleDragBaseline;
+    private double _styleDragAmount;
+
+    // One gesture per verification tick: UpdateLayout updates Bounds, but
+    // the compositor's hit-test snapshot can still describe the old frame.
+    // A bounded wait for the real hit-test target is not a skipped assertion.
+    private bool VerifyStyleSplitterDrags()
     {
         var root=Named<Grid>(styles,"StyleManagerLayout");
-        var pointer=new Pointer(913,PointerType.Mouse,true);
-        double[] Widths()=>new[]{root.ColumnDefinitions[0].ActualWidth,root.ColumnDefinitions[2].ActualWidth,root.ColumnDefinitions[4].ActualWidth};
-        double[] minimum=[128,128,570];
-        for(var i=0;i<2;i++)
+        var names=new[]{"StyleLibrarySplitter","StyleEditorSplitter"};
+        bool Ready(string name,out Border splitter,out Point p)
         {
-            var name=i==0?"StyleLibrarySplitter":"StyleEditorSplitter";
-            var before=Widths();
-            var delta=before[i+1]-minimum[i+1]>=8?8:before[i]-minimum[i]>=8?-8:0;
-            Require(delta!=0,$"{name} has no resize travel at client {styles.ClientSize}; widths {string.Join(",",before)}.");
-            void Drag(double amount)
-            {
-                var splitter=Named<Border>(styles,name);
-                var p=splitter.TranslatePoint(new Point(splitter.Bounds.Width/2,splitter.Bounds.Height/2),styles)!.Value;
-                Require(ReferenceEquals(styles.InputHitTest(p),splitter),name+" is covered by another control.");
-                splitter.RaiseEvent(new PointerPressedEventArgs(splitter,pointer,styles,p,0,new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),KeyModifiers.None));
-                Require(ReferenceEquals(pointer.Captured,splitter),name+" must capture pointer immediately.");
-                var end=new Point(p.X+amount,p.Y);
-                var dragStart=Widths();
-                splitter.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent,splitter,pointer,styles,end,0,new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.Other),KeyModifiers.None));
-                styles.UpdateLayout();
-                var during=Widths();
-                Require(Math.Abs(during[i]-dragStart[i]-amount)<=1&&Math.Abs(during[i+1]-dragStart[i+1]+amount)<=1,
-                    $"{name} must resize live while the pointer is held, not just after release; start {string.Join(",",dragStart)}, during {string.Join(",",during)}.");
-                splitter.RaiseEvent(new PointerReleasedEventArgs(splitter,pointer,styles,end,0,new(RawInputModifiers.None,PointerUpdateKind.LeftButtonReleased),KeyModifiers.None,MouseButton.Left));
-                Require(pointer.Captured is null,name+" must release capture at the end of each drag.");
-                styles.UpdateLayout();
-            }
-            Drag(delta);
-            var after=Widths();
-            Require(Math.Abs(after[i]-before[i]-delta)<=1&&Math.Abs(after[i+1]-before[i+1]+delta)<=1&&Math.Abs(after[i==0?2:0]-before[i==0?2:0])<=1,
-                $"{name} must redistribute only its two neighbors: before {string.Join(",",before)}, after {string.Join(",",after)}, drag {delta}.");
-            Drag(-delta);
-            var restored=Widths();
-            Require(restored.Zip(before,(actual,expected)=>Math.Abs(actual-expected)<=1).All(equal=>equal),name+" must support reverse dragging without accumulating width drift.");
+            splitter=Named<Border>(styles,name);
+            p=splitter.TranslatePoint(new Point(splitter.Bounds.Width/2,splitter.Bounds.Height/2),styles)!.Value;
+            var hit=styles.InputHitTest(p);
+            if(splitter.IsEffectivelyVisible&&splitter.IsHitTestVisible&&splitter.Bounds.Width>0&&splitter.Bounds.Height>0&&ReferenceEquals(hit,splitter))return true;
+            if(_styleHitDeadline==0)_styleHitDeadline=Environment.TickCount64+3000;
+            Require(Environment.TickCount64<_styleHitDeadline,
+                $"{name} is not hit-testable after layout publication: step {_styleDragStep}, hit {hit?.GetType().Name}/{(hit as Control)?.Name}, point {p}, splitter {splitter.Bounds}, root {root.Bounds}.");
+            return false;
         }
+        if(_styleDragStep==4)
+        {
+            if(!Ready(names[0],out _,out _)||!Ready(names[1],out _,out _))return false;
+            _styleDragStep=0;_styleHitDeadline=0;_styleDragBaseline=null;return true;
+        }
+        int i=_styleDragStep/2;
+        bool reverse=_styleDragStep%2==1;
+        var name=names[i];
+        if(!Ready(name,out var divider,out var point))return false;
+        _styleHitDeadline=0;
+        double[] Widths()=>new[]{root.ColumnDefinitions[0].ActualWidth,root.ColumnDefinitions[3].ActualWidth,root.ColumnDefinitions[5].ActualWidth};
+        double[] minimum=[128,128,570];
+        var before=Widths();
+        if(!reverse)
+        {
+            _styleDragBaseline=before;
+            _styleDragAmount=before[i+1]-minimum[i+1]>=8?8:before[i]-minimum[i]>=8?-8:0;
+            Require(_styleDragAmount!=0,$"{name} has no resize travel at client {styles.ClientSize}; widths {string.Join(",",before)}.");
+        }
+        var amount=reverse?-_styleDragAmount:_styleDragAmount;
+        var pointer=new Pointer(913,PointerType.Mouse,true);
+        divider.RaiseEvent(new PointerPressedEventArgs(divider,pointer,styles,point,0,new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),KeyModifiers.None));
+        Require(ReferenceEquals(pointer.Captured,divider),name+" must capture pointer immediately.");
+        var end=new Point(point.X+amount,point.Y);
+        divider.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent,divider,pointer,styles,end,0,new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.Other),KeyModifiers.None));
+        styles.UpdateLayout();
+        var during=Widths();
+        void CheckWidths(double[] actual,string phase)
+        {
+            Require(Math.Abs(actual[i]-before[i]-amount)<=1&&Math.Abs(actual[i+1]-before[i+1]+amount)<=1&&Math.Abs(actual[i==0?2:0]-before[i==0?2:0])<=1,
+                $"{name} must resize only its neighboring panes {phase}: before {string.Join(",",before)}, actual {string.Join(",",actual)}, drag {amount}.");
+        }
+        CheckWidths(during,"while the pointer is held");
+        divider.RaiseEvent(new PointerReleasedEventArgs(divider,pointer,styles,end,0,new(RawInputModifiers.None,PointerUpdateKind.LeftButtonReleased),KeyModifiers.None,MouseButton.Left));
+        Require(pointer.Captured is null,name+" must release capture at the end of each drag.");
+        styles.UpdateLayout();
+        var after=Widths();CheckWidths(after,"after release");
+        if(reverse)Require(after.Zip(_styleDragBaseline!,(actual,expected)=>Math.Abs(actual-expected)<=1).All(equal=>equal),
+            name+" must support reverse dragging without accumulating width drift.");
+        _styleDragStep++;
+        return false;
     }
 
     private void CheckStandardStyleVisibility()
