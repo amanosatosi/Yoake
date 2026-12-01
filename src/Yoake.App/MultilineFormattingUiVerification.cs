@@ -43,14 +43,51 @@ internal static class MultilineFormattingUiVerification
             "Dialogue: 0,0:00:07.00,0:00:08.00,Default,HARU,0,0,0,{uketsugu},{\\future(inherit)}base,inherit-extra\n"+
             "Dialogue: 0,0:00:01.00,0:00:03.00,Default,A,1,2,3,,{\\future(opaque)}日本語 é မြန်မာ,first-extra\n"+
             "Dialogue: 0,0:00:04.00,0:00:06.00,Default,B,4,5,6,,{\\b1\\future(second)}abc 日本,second-extra\n");
-        Require(model.OpenSubtitle(path),"Open bulk formatting fixture.");model.SelectedEvent=model.Events[3];await Layout();
-        var grid=window.FindControl<ListBox>("SubtitleRows")!;
-        var row=grid.GetVisualDescendants().OfType<ListBoxItem>().First();Require(row.Focus(),"The actual subtitle row accepts keyboard focus.");
-        row.RaiseEvent(new KeyEventArgs { RoutedEvent=InputElement.KeyDownEvent,Key=Key.A,KeyModifiers=KeyModifiers.Control,Source=row });await Layout();
-        Require(model.SelectedEvents.Count==5,"Grid Ctrl+A selects ordinary and protected records.");
+        Require(model.OpenSubtitle(path),"Open bulk formatting fixture.");
+        var initialMetadataVisibility = model.ShowMangetsuMetadata;
+        var sourceBeforeSelection = model.ActiveEditor!.Document.Serialize();
+        var grid = window.FindControl<ListBox>("SubtitleRows")!;
+
+        async Task VerifySelectAll(AssEvent[] expected, int count, string state)
+        {
+            Require(model.Events.Count == 5 && expected.Length == count && model.GridEvents.SequenceEqual(expected),
+                $"Only {count} fixture rows should be visible with {state}.");
+            var active = model.Events[3];
+            model.SelectedEvent = active;
+            model.SetSelectedEvents([active]);
+            await Layout();
+            var row = grid.GetVisualDescendants().OfType<ListBoxItem>().Single(item => ReferenceEquals(item.DataContext, active));
+            Require(row.Focus() && grid.IsKeyboardFocusWithin,"The actual subtitle row accepts keyboard focus.");
+            var key = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.A, KeyModifiers = KeyModifiers.Control, Source = row };
+            row.RaiseEvent(key);
+            await Layout();
+            Require(key.Handled && model.SelectedEvents.Count == count && model.SelectedEvents.ToHashSet().SetEquals(expected) &&
+                grid.SelectedItems is { } selected && selected.Count == count && selected.OfType<AssEvent>().ToHashSet().SetEquals(expected),
+                $"Grid Ctrl+A must select exactly the {count} visible rows with {state}.");
+        }
+
+        const string toggleMetadata = "grid/display/mangetsu-metadata";
+        if (model.ShowMangetsuMetadata) await Invoke(toggleMetadata);
+        Require(!model.ShowMangetsuMetadata,"Mangetsu style metadata must be hidden for the first check.");
+        await VerifySelectAll(model.Events.Skip(1).ToArray(), 4, "style metadata hidden");
+        await Invoke(toggleMetadata);
+        Require(model.ShowMangetsuMetadata,"Mangetsu style metadata must be shown for the second check.");
+        await VerifySelectAll(model.Events.ToArray(), 5, "style metadata shown");
+        Require(model.ActiveEditor.Document.Serialize() == sourceBeforeSelection,"Changing metadata visibility and selection preserves the exact ASS source.");
+
+        // Fold the two dialogue rows, then restore the fixture for bulk formatting.
+        model.SelectedEvent = model.Events[3];
+        model.SetSelectedEvents([model.Events[3], model.Events[4]]);
+        await Invoke("grid/fold/create");
+        await VerifySelectAll(model.Events.Take(4).ToArray(), 4, "a collapsed fold");
+        await Invoke(CommandIds.EditUndo);
+        Require(model.ActiveEditor.Document.Serialize() == sourceBeforeSelection,"Undo removes the test fold without changing the fixture.");
+        await VerifySelectAll(model.Events.ToArray(), 5, "style metadata shown and the fold removed");
+
         // Focusing a grid row can change the active item; restore its own editor
         // without collapsing the real multi-selection.
         model.SelectedEvent=model.Events[3];await Layout();
+        Require(model.SelectedEvents.Count == 5,"Bulk formatting must exercise all five records, including the protected rows.");
         var input=window.FindControl<AssTextBox>("SubtitleText")!;Require(input.Focus(),"Actual editor owns the formatted range.");
         var start=model.Draft!.Text.IndexOf("日本語",StringComparison.Ordinal);
         input.CaretIndex=input.DisplayIndex(start+3);input.SelectionStart=input.DisplayIndex(start);input.SelectionEnd=input.DisplayIndex(start+3);
@@ -109,6 +146,7 @@ internal static class MultilineFormattingUiVerification
                 $"Canceling toolbar color {channel} must retain the pending draft.");
         }
         draft.Text=originalText;
+        if (model.ShowMangetsuMetadata != initialMetadataVisibility) await Invoke(toggleMetadata);
         Console.WriteLine("PASS: real grid multi-selection, native font/color dialogs and all four toolbar pointer routes, pending draft retention, mapped Unicode selections, protected metadata/inheritance, exact alpha and one-step batch undo/redo/save.");
     }
     private static void Require(bool condition,string message){if(!condition)throw new InvalidOperationException(message);}
