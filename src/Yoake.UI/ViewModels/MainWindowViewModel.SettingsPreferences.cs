@@ -23,6 +23,8 @@ public sealed partial class MainWindowViewModel
     public bool ExpandMotionData => ShowMotionData || !CompactMotionData;
     public bool AudioCurrentFrameRange => UserPreferences.AudioCurrentFrameRange;
     public bool AudioPreviousFrameRange => UserPreferences.AudioPreviousFrameRange;
+    public bool DialogTimeChangerEnabled => UserPreferences.DialogTimeChanger;
+    public bool AudioDragNearestMarker => UserPreferences.AudioDragNearestMarker;
     public int VisualHandleSize => UserPreferences.VisualHandleSize;
     public int ToolbarIconSize => UserPreferences.ToolbarIconSize;
     private (string? Text, int Severity) _characterCounter;
@@ -64,6 +66,15 @@ public sealed partial class MainWindowViewModel
     }
 
     public void RestoreOptionsPreview() => PreviewOptions(_settings);
+
+    public Task<bool> RestoreStartupSubtitleAsync()
+    {
+        if (_disposed || UserPreferences.StartupDocument != StartupDocumentMode.ReopenLastSubtitle ||
+            _workspace.Documents.Count != 1 || _workspace.ActiveDocument is not { Path: null, IsDirty: false })
+            return Task.FromResult(false);
+        var recent = RecentFiles.FirstOrDefault(File.Exists);
+        return recent is null ? Task.FromResult(false) : OpenSubtitleForUserAsync(recent);
+    }
 
     internal Avalonia.Media.Color DefaultSettingsColor(ThemeColorRole role, bool dark) =>
         _theme is ThemeService theme ? theme.DefaultColor(role, dark) : ThemeColorCatalog.FallbackColor(role);

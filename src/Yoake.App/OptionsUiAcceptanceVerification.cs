@@ -61,7 +61,7 @@ internal sealed class OptionsUiAcceptanceVerification(IClassicDesktopStyleApplic
                     var gridRow=window.FindControl<ListBox>("SubtitleRows")!.ContainerFromIndex(0) as Control;
                     Require(gridRow is { Bounds.Height:>=40 },"Subtitle grid containers must reflow with enlarged fonts.");
                     Require(window.FindControl<TextBox>("LineStart")!.Bounds.Width>=180,"Timing fields must expand with UI typography.");
-                    _dialog!.Width=700;_dialog.Height=400;return;
+                    _dialog!.Width=620;_dialog.Height=360;return;
                 case 3:
                     foreach(var name in new[] { "RestoreOptionsDefaults","OptionsApply","OptionsOk","OptionsCancel" })
                     {
@@ -69,7 +69,8 @@ internal sealed class OptionsUiAcceptanceVerification(IClassicDesktopStyleApplic
                         Require(button.IsEffectivelyVisible&&button.Bounds.Width>0&&origin is {} point&&point.X>=0&&point.Y>=0&&point.X+button.Bounds.Width<=_dialog!.ClientSize.Width+.5&&point.Y+button.Bounds.Height<=_dialog.ClientSize.Height+.5,
                             "Every footer action must fit inside the compact client area at 24pt: "+name+" · "+origin+" · "+button.Bounds+" · "+_dialog!.ClientSize+" · root "+(_dialog.Content as Control)?.Bounds+" · children "+string.Join(";",(_dialog.Content as Grid)!.Children.Select(c=>c.GetType().Name+" "+c.Bounds+" desired "+c.DesiredSize))+" · default font "+Avalonia.Media.FontManager.Current.DefaultFontFamily.Name);
                     }
-                    Require(_dialog!.ClientSize.Height<=400&&Get<ScrollViewer>("OptionsContent").Viewport.Height>=80,"Compact Options must leave a usable scrolling preference viewport.");
+                    Require(_dialog!.ClientSize.Height<=360&&Get<ScrollViewer>("OptionsContent").Viewport.Height>=80,"Minimum-size Settings must leave a usable scrolling preference viewport.");
+                    Capture(Path.ChangeExtension(options.VerificationReport!, ".compact.png"));
                     Press(Get<Button>("OptionsCancel"));return;
                 case 4:
                     var appliedFamily=Application.Current!.Resources["YoakeUiFontFamily"];
@@ -199,13 +200,18 @@ internal sealed class OptionsUiAcceptanceVerification(IClassicDesktopStyleApplic
                 await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
                 Require(_dialog.CurrentSettingsPage == page, "Cannot open Settings page: " + page);
                 Require(_dialog.ActualThemeVariant == theme, "Settings screenshot must use the requested theme.");
-                var size = _dialog.ClientSize;
-                using var capture = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height)), new Vector(96, 96));
-                capture.Render(_dialog);
                 var file = page.Replace("/", "-").Replace(" & ", "-").Replace(" ", "-").ToLowerInvariant();
-                capture.Save(Path.Combine(directory, name + "-" + file + ".png"));
+                Capture(Path.Combine(directory, name + "-" + file + ".png"));
             }
         }
+    }
+
+    private void Capture(string path)
+    {
+        var size = _dialog!.ClientSize;
+        using var capture = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height)), new Vector(96, 96));
+        capture.Render(_dialog);
+        capture.Save(path);
     }
 
     private void Open() { _dialog=new(model);_dialog.Show(window); }

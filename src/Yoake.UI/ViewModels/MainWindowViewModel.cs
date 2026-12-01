@@ -36,6 +36,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         public string PositionMode="Endpoints",ScaleMode="Drag",RotateZMode="Ring",ShiftMode="All",DrawingMode="Select",DrawingPreset="No preset",NumericVisualTag="bord",VisualTagOperation="Adjust";
         public FastActorState FastActor = new();
         public bool ShowMotionData;
+        public bool HasOpenedVideo;
         public VideoAspect VideoAspect = new();
         public VideoViewState VideoView = new();
         public int VideoProviderRevision;
@@ -632,6 +633,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             if(state.Media.HasVideo)RememberMedia(path,true);if(media is not null)RememberMedia(path,false);
             if (_activeId==id) { _media=state.Media;NotifyVideoPresentation();OnPropertyChanged(nameof(VideoAspectRatio));if(!_media!.HasVideo)VideoFrame=null; ReconcileWorkspaceView(); OnPropertyChanged(nameof(HasAudio)); MediaDurationSeconds=_media.Info.DurationSeconds; CurrentTimeSeconds=0; WaveformSamples=state.Waveform; OnPropertyChanged(nameof(VideoSourcePath));OnPropertyChanged(nameof(AudioSourcePath));OnPropertyChanged(nameof(AudioTracks));OnPropertyChanged(nameof(AudioTrackIndex));OnPropertyChanged(nameof(CanPlayMedia));OnPropertyChanged(nameof(FrameTimes));OnPropertyChanged(nameof(Keyframes));OnPropertyChanged(nameof(FramePositionDisplay)); MediaStatus=Path.GetFileName(path); await RefreshVideoFrameAsync(0); }
             _registry.NotifyStateChanged();
+            if (_activeId == id && state.Media.HasVideo)
+                await ReconcileVideoResolutionAsync(id, state, token);
             if(media is null)return true;
             WaveformData? peaks=null;
             var analysis=_jobs.Run("Audio peaks",ct=> { peaks=media.BuildWaveform(cancellationToken:ct); return Task.CompletedTask; },token); await analysis.Completion;

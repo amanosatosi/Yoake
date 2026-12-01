@@ -813,6 +813,13 @@ public partial class MainWindow : Window, IEditorDialogs
         token.ThrowIfCancellationRequested();
         return result == 0;
     }
+    public async Task<bool> ConfirmVideoResolutionAsync(string title, string message, string accept, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var result = await AskAsync(title, message, [accept, "Keep current resolution"]);
+        token.ThrowIfCancellationRequested();
+        return result == 0;
+    }
     public async Task ShowRecoveryAsync(MainWindowViewModel model,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();var dialog=new RecoveryWindow(model);

@@ -10,6 +10,68 @@ namespace Yoake.UI.Tests;
 public sealed partial class EditorWorkflowTests
 {
     [Fact]
+    public async Task FirstVideoInitializesTheNewScriptsResolutionAndLayoutTogether()
+    {
+        var baseline = _model.CaptureOptions();
+        await _model.ApplyOptionsAsync(baseline, baseline with { EditorPreferences = baseline.EditorPreferences! with
+        {
+            UseFirstVideoResolution = true, MissingLayoutResolution = MissingLayoutResolutionMode.SetFromVideo
+        } });
+        var document = _model.ActiveEditor!.Document;
+        var original = document.Serialize();
+        Assert.True(await _model.OpenDummyVideoAsync(new() { Width = 640, Height = 360, FrameCount = 12 }));
+        Assert.Equal((640, 360), _model.ScriptResolution);
+        Assert.Equal("640", document.GetScriptInfo("LayoutResX"));
+        Assert.Equal("360", document.GetScriptInfo("LayoutResY"));
+        await Command(CommandIds.EditUndo);
+        Assert.Equal(original, document.Serialize());
+        Assert.True(await _model.OpenDummyVideoAsync(new() { Width = 320, Height = 180, FrameCount = 12 }));
+        Assert.Equal((1920, 1080), _model.ScriptResolution);
+        Assert.Equal("320", document.GetScriptInfo("LayoutResX"));
+    }
+
+    [Fact]
+    public async Task ExistingSubtitleCanResampleOnVideoOpenAndPreservesLayoutWhenUnchanged()
+    {
+        var baseline = _model.CaptureOptions();
+        await _model.ApplyOptionsAsync(baseline, baseline with { EditorPreferences = baseline.EditorPreferences! with
+        {
+            ScriptResolutionMismatch = ScriptResolutionMismatchMode.Resample,
+            MissingLayoutResolution = MissingLayoutResolutionMode.SetFromScript
+        } });
+        var path = Path.Combine(_root, "resample-on-open.ass");
+        var source = AssDocument.CreateNew();
+        var editor = new SubtitleEditor(source);
+        editor.SetField(source.Events[0], "Text", @"{\pos(40,60)}日本語", "Test position");
+        source.Save(path);
+        Assert.True(_model.OpenSubtitle(path));
+        var original = _model.ActiveEditor!.Document.Serialize();
+        Assert.True(await _model.OpenDummyVideoAsync(new() { Width = 960, Height = 540, FrameCount = 12 }));
+        Assert.Equal((960, 540), _model.ScriptResolution);
+        Assert.Equal("960", _model.ActiveEditor.Document.GetScriptInfo("LayoutResX"));
+        Assert.Equal(@"{\pos(20,30)}日本語", Assert.Single(_model.Events).Text);
+        await Command(CommandIds.EditUndo);
+        Assert.Equal(original, _model.ActiveEditor.Document.Serialize());
+    }
+
+    [Fact]
+    public async Task StartupPreferenceReopensTheSavedSubtitleThroughItsDocumentSession()
+    {
+        var baseline = _model.CaptureOptions();
+        var path = Path.Combine(_root, "previous.ass");
+        AssDocument.CreateNew().Save(path);
+        var preference = baseline.EditorPreferences! with { StartupDocument = StartupDocumentMode.ReopenLastSubtitle, LinkedFiles = LinkedFilePolicy.Never };
+        var store = new SettingsStore(Path.Combine(_root, "restore-settings.json"));
+        store.Save(baseline with { EditorPreferences = preference, RecentFiles = [path] });
+        using var fresh = new MainWindowViewModel(new CommandRegistry(), new Yoake.Core.Workspace.WorkspaceManager(), new Yoake.Core.Undo.UndoManager(),
+            new Yoake.UI.Services.ThemeService(), store, store.Load());
+        Assert.True(await fresh.RestoreStartupSubtitleAsync());
+        Assert.Equal(path, fresh.ActiveSubtitlePath);
+        Assert.Single(fresh.Tabs);
+        Assert.False(await fresh.RestoreStartupSubtitleAsync());
+    }
+
+    [Fact]
     public async Task NewDocumentUsesTheSelectedCatalogAndResolutionAndBacksUpTheExistingFile()
     {
         var library = new StyleLibraryStore(_model.StyleLibraryPath);
@@ -85,9 +147,14 @@ public sealed partial class EditorWorkflowTests
         await Command("video/autoseek");await Command("audio/timing/preferences",new AudioTimingPreferencesRequest(4000,50,150));
         var path=Path.Combine(_root,"recent.ass");File.WriteAllText(path,"[Events]\nFormat: "+string.Join(',',AssDocument.EventFormat)+"\n");
         Assert.True(_model.OpenSubtitle(path));
+        var notified = new List<string?>();
+        _model.PropertyChanged += (_, change) => notified.Add(change.PropertyName);
         await _model.ApplyOptionsAsync(baseline,edited);
         var saved=new SettingsStore(Path.Combine(_root,"settings.json")).Load();
         Assert.False(saved.VideoAutoSeek);Assert.Equal(4000,saved.AudioDefaultDuration);Assert.Contains(path,saved.RecentFiles);Assert.Equal(16,saved.UiFontSize);
+        Assert.Contains(nameof(MainWindowViewModel.UiFontSize), notified);
+        Assert.DoesNotContain(nameof(MainWindowViewModel.IsAudioSpectrum), notified);
+        Assert.DoesNotContain(nameof(MainWindowViewModel.AutomationAutoloadDirectories), notified);
     }
 
     [Fact]

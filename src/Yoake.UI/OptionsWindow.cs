@@ -28,7 +28,7 @@ public sealed partial class OptionsWindow : Window
     private readonly List<PreferenceRow> _rows = [];
     private readonly Dictionary<(string Category,string Group),(StackPanel Frame,StackPanel Rows)> _groups = new();
     private readonly NameScope _names = new();
-    private readonly TreeView _navigation = new() { Name = "OptionsCategories", Width = 204 };
+    private readonly TreeView _navigation = new() { Name = "OptionsCategories", Width = 214 };
     private readonly TextBox _search = new() { Name = "OptionsSearch", PlaceholderText = "Search all settings…" };
     private readonly TextBlock _status = new() { Name = "OptionsStatus", TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel _form = new() { Spacing = 8, Margin = new Thickness(10, 8) };

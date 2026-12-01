@@ -31,8 +31,19 @@ public sealed partial class OptionsWindow
         void TextPreference(string page, string label, string description, string name,
             Func<EditorPreferences, string?> read, Func<EditorPreferences, string, EditorPreferences> write) =>
             TextSetting(page, label, description, name, s => read(Preferences(s)) ?? "", (s, value) => Edit(s, prefs => write(prefs, value)), defaults);
+        void ChoicePreference<T>(string page, string label, string description, string name, (T Value, string Text)[] values,
+            Func<EditorPreferences, T> read, Func<EditorPreferences, T, EditorPreferences> write) where T : Enum
+        {
+            var choices = values.Select(item => new LabeledChoice<T>(item.Value, item.Text)).ToArray();
+            ChoiceSetting(page, label, description, name, choices,
+                s => choices.First(item => Equals(item.Value, read(Preferences(s)))),
+                (s, choice) => Edit(s, prefs => write(prefs, choice.Value)), defaults);
+        }
 
         const string general = "General";
+        ChoicePreference<StartupDocumentMode>(general, "On startup", "After the window opens, start blank or reopen the most recent available subtitle.",
+            "StartupDocument", [(StartupDocumentMode.NewDocument, "New subtitle"), (StartupDocumentMode.ReopenLastSubtitle, "Reopen last subtitle")],
+            p => p.StartupDocument, (p, value) => p with { StartupDocument = value });
         ChoiceSetting(general, "Automatically load linked files", "Subtitle project video, audio, timecodes and keyframes on open.", "LinkedFiles",
             Enum.GetValues<LinkedFilePolicy>(), s => Preferences(s).LinkedFiles, (s, value) => Edit(s, prefs => prefs with { LinkedFiles = value }), defaults);
         TogglePreference(general, "Save project view in subtitle files", "Write the active line, grid scroll and video position, zoom and aspect on save.",
@@ -101,6 +112,10 @@ public sealed partial class OptionsWindow
             "AudioCurrentFrameRange", p => p.AudioCurrentFrameRange, (p, value) => p with { AudioCurrentFrameRange = value });
         TogglePreference("Audio/Display", "Previous frame range", "Shade the preceding video frame on the audio timeline.",
             "AudioPreviousFrameRange", p => p.AudioPreviousFrameRange, (p, value) => p with { AudioPreviousFrameRange = value });
+        TogglePreference("Audio/Timing", "Enable Dialog Time Changer", "Use Shift+left-drag to trim, split or move the boundary between events.",
+            "DialogTimeChanger", p => p.DialogTimeChanger, (p, value) => p with { DialogTimeChanger = value });
+        TogglePreference("Audio/Timing", "Left-drag adjusts the nearest marker", "Start a dialogue timing drag outside the marker’s grab area.",
+            "AudioDragNearestMarker", p => p.AudioDragNearestMarker, (p, value) => p with { AudioDragNearestMarker = value });
         TogglePreference("Video/Playback & Navigation", "Automatically open audio with video", "Load embedded audio when the active document has no audio provider.",
             "AutoOpenVideoAudio", p => p.AutoOpenVideoAudio, (p, value) => p with { AutoOpenVideoAudio = value });
         TextPreference("Video/Playback & Navigation", "Screenshot directory", "Directory for PNG snapshots. Leave blank to use the existing video or subtitle location.",
@@ -108,10 +123,22 @@ public sealed partial class OptionsWindow
         NumberPreference("Video/Visual Tools", "Shape handle size", "Visual handle diameter in logical pixels. The hit area grows with the handle.",
             "VisualHandleSize", 4, 24, p => p.VisualHandleSize, (p, value) => p with { VisualHandleSize = value });
         const string resolution = "Video/Resolution & Color Matrix";
+        TogglePreference(resolution, "Use the first video’s resolution for new scripts", "Set PlayRes when first opening video in an unsaved new document.",
+            "UseFirstVideoResolution", p => p.UseFirstVideoResolution, (p, value) => p with { UseFirstVideoResolution = value });
         NumberPreference(resolution, "Default script width", "PlayResX for new subtitle documents.", "DefaultScriptWidth",
             1, 16384, p => p.DefaultScriptWidth, (p, value) => p with { DefaultScriptWidth = value });
         NumberPreference(resolution, "Default script height", "PlayResY for new subtitle documents.", "DefaultScriptHeight",
             1, 16384, p => p.DefaultScriptHeight, (p, value) => p with { DefaultScriptHeight = value });
+        ChoicePreference<ScriptResolutionMismatchMode>(resolution, "Script resolution mismatch", "Use the existing resampler to match PlayRes to the video dimensions.",
+            "ScriptResolutionMismatch", [(ScriptResolutionMismatchMode.Never, "Never"), (ScriptResolutionMismatchMode.Ask, "Ask"), (ScriptResolutionMismatchMode.Resample, "Always resample")],
+            p => p.ScriptResolutionMismatch, (p, value) => p with { ScriptResolutionMismatch = value });
+        ChoicePreference<MissingLayoutResolutionMode>(resolution, "Set missing layout resolution", "Supply LayoutRes when it is absent.",
+            "MissingLayoutResolution", [(MissingLayoutResolutionMode.Never, "Never"), (MissingLayoutResolutionMode.Ask, "Ask"),
+                (MissingLayoutResolutionMode.SetFromVideo, "Use video resolution"), (MissingLayoutResolutionMode.SetFromScript, "Use script resolution")],
+            p => p.MissingLayoutResolution, (p, value) => p with { MissingLayoutResolution = value });
+        ChoicePreference<LayoutResolutionMismatchMode>(resolution, "Ask about layout resolution mismatch", "Confirm before replacing a stored LayoutRes with the video dimensions.",
+            "LayoutResolutionMismatch", [(LayoutResolutionMismatchMode.Never, "Never"), (LayoutResolutionMismatchMode.AspectRatioChanges, "When aspect ratio changes"),
+                (LayoutResolutionMismatchMode.Always, "Always")], p => p.LayoutResolutionMismatch, (p, value) => p with { LayoutResolutionMismatch = value });
 
         AddFontArea("Subtitle edit box", "EditFont", p => p.EditFont, (p, font) => p with { EditFont = font }, defaults);
         AddFontArea("Subtitle grid", "GridFont", p => p.GridFont, (p, font) => p with { GridFont = font }, defaults);
@@ -130,6 +157,11 @@ public sealed partial class OptionsWindow
         AddInformation("Advanced/Video", "Video backend", "FFMS2 provides video indexing and decoding.");
         AddInformation("Advanced/Renderer", "Subtitle renderer", "Mangetsu renders ASS subtitles and native Mangetsu extensions.");
         AddCommandLink("Advanced/Performance", "Open application log", "Inspect startup and operation diagnostics.", "OptionsApplicationLog", "app/log");
+    }
+
+    private sealed record LabeledChoice<T>(T Value, string Title)
+    {
+        public override string ToString() => Title;
     }
 
     private void AddFontArea(string label, string name, Func<EditorPreferences, FontAreaPreferences> read,

@@ -87,7 +87,11 @@ public partial class App : Application
                 Dispatcher.UIThread.Post(() =>
                 {
                     StartupDiagnostics.Checkpoint("Dispatcher entered");
-                    if (_startup.VerificationReport is null) StartupDiagnostics.Complete();
+                    if (_startup.VerificationReport is null)
+                    {
+                        StartupDiagnostics.Complete();
+                        _ = viewModel.RestoreStartupSubtitleAsync();
+                    }
                 }, DispatcherPriority.Background);
             };
             if (_startup.VerificationReport is not null)

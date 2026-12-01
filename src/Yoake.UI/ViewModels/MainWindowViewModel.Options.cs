@@ -146,7 +146,8 @@ public sealed partial class MainWindowViewModel
         {
             foreach (var property in new[] { nameof(GridFocusOnClick), nameof(HighlightCurrentFrame), nameof(ShowFoldMarkers), nameof(HiddenTagPlaceholder),
                 nameof(SyntaxHighlighting), nameof(EditorBreakShortcutTip), nameof(BreaksInsideOverrides), nameof(CompactMotionData), nameof(AudioCurrentFrameRange), nameof(AudioPreviousFrameRange),
-                nameof(VisualHandleSize), nameof(ToolbarIconSize), nameof(ExpandMotionData) }) OnPropertyChanged(property);
+                nameof(VisualHandleSize), nameof(ToolbarIconSize), nameof(ExpandMotionData), nameof(GridCompactMotion),
+                nameof(DialogTimeChangerEnabled), nameof(AudioDragNearestMarker) }) OnPropertyChanged(property);
             UpdateCharacterCounter();
         }
         if (recoveryChanged)
@@ -154,19 +155,66 @@ public sealed partial class MainWindowViewModel
             foreach (var id in _documents.Keys) InvalidateRecovery(id);
             _recoveryStore = new(recoveryDirectory);
             ConfigureRecoveryTimer();
+            OnPropertyChanged(nameof(AutosaveEnabled));
+            OnPropertyChanged(nameof(AutosaveIntervalSeconds));
+            OnPropertyChanged(nameof(RecoveryDirectory));
         }
-        foreach (var name in new[] { nameof(UiFontFamily), nameof(UiFontSize), nameof(ToolbarVisible), nameof(ToolbarRowHeight),
-            nameof(BetterView), nameof(ShowOriginal), nameof(GridTagDisplay), nameof(GridShowLineBreaks), nameof(GridCompactMotion), nameof(IsAudioSpectrum), nameof(AudioDisplayModeIndex),
-            nameof(AudioAutoScroll), nameof(AudioAutoCommit), nameof(AudioAutoNext), nameof(AudioTimingDefaultDuration),
-            nameof(AudioVolumeLinked),nameof(IsVolumeIndependent),nameof(PlaybackVolume),nameof(PlaybackMuted),nameof(KaraokeAutoCut),
-            nameof(AudioSnap),nameof(AudioSnapDistance),nameof(AudioLabelFont),nameof(SpectrumQuality),nameof(SpectrumFrequency),nameof(SpectrumCacheMiB),nameof(VideoSliderKeyframes),nameof(VideoVisualAutohide),nameof(VideoScroll),nameof(VideoCtrlScroll),nameof(VideoShiftScroll),
-            nameof(AudioWheelZoom),nameof(AudioLockScroll),nameof(AudioAutoFocus),nameof(AudioMarkerSensitivity),nameof(AudioBoundaryThickness),nameof(AudioInactiveLines),nameof(AudioInactiveComments),nameof(AudioDialogueKeyframes),nameof(AudioKaraokeKeyframes),nameof(AudioCursorTime),nameof(AudioVideoPosition),nameof(AudioSecondsBoundaries),nameof(AudioLabelSize),
-            nameof(AudioTimingLeadIn), nameof(AudioTimingLeadOut), nameof(VideoAutoSeek), nameof(ShowVideoOverscan), nameof(VideoFastJumpStep),
-            nameof(AutosaveEnabled), nameof(AutosaveIntervalSeconds), nameof(RecoveryDirectory),
-            nameof(GlobalTimingHotkeys), nameof(AutomationMacros), nameof(AutomationAutoloadDirectories), nameof(AutomationIncludeDirectories) }) OnPropertyChanged(name);
+        void Changed<T>(T before, T after, params string[] properties)
+        {
+            if (EqualityComparer<T>.Default.Equals(before, after)) return;
+            foreach (var name in properties) OnPropertyChanged(name);
+        }
+        Changed(previous.UiFontFamily, candidate.UiFontFamily, nameof(UiFontFamily));
+        Changed(previous.UiFontSize, candidate.UiFontSize, nameof(UiFontSize));
+        Changed(previous.ToolbarVisible, candidate.ToolbarVisible, nameof(ToolbarVisible), nameof(ToolbarRowHeight));
+        Changed(previous.BetterView, candidate.BetterView, nameof(BetterView), nameof(GridCompactMotion));
+        Changed(previous.ShowOriginal, candidate.ShowOriginal, nameof(ShowOriginal));
+        Changed(previous.GridTagDisplay, candidate.GridTagDisplay, nameof(GridTagDisplay));
+        Changed(previous.GridShowLineBreaks, candidate.GridShowLineBreaks, nameof(GridShowLineBreaks));
+        Changed(previous.AudioSpectrum, candidate.AudioSpectrum, nameof(IsAudioSpectrum), nameof(AudioDisplayModeIndex));
+        Changed(previous.AudioAutoScroll, candidate.AudioAutoScroll, nameof(AudioAutoScroll));
+        Changed(previous.AudioAutoCommit, candidate.AudioAutoCommit, nameof(AudioAutoCommit));
+        Changed(previous.AudioAutoNext, candidate.AudioAutoNext, nameof(AudioAutoNext));
+        Changed(previous.AudioDefaultDuration, candidate.AudioDefaultDuration, nameof(AudioTimingDefaultDuration));
+        Changed(previous.AudioVolumeLinked, candidate.AudioVolumeLinked, nameof(AudioVolumeLinked), nameof(IsVolumeIndependent));
+        Changed(previous.PlaybackVolume, candidate.PlaybackVolume, nameof(PlaybackVolume));
+        Changed(previous.PlaybackMuted, candidate.PlaybackMuted, nameof(PlaybackMuted));
+        Changed(previous.KaraokeAutoCut, candidate.KaraokeAutoCut, nameof(KaraokeAutoCut));
+        Changed(previous.AudioSnap, candidate.AudioSnap, nameof(AudioSnap));
+        Changed(previous.AudioSnapDistance, candidate.AudioSnapDistance, nameof(AudioSnapDistance));
+        Changed(previous.AudioLabelFont, candidate.AudioLabelFont, nameof(AudioLabelFont));
+        Changed(previous.AudioLabelSize, candidate.AudioLabelSize, nameof(AudioLabelSize));
+        Changed(previous.SpectrumQuality, candidate.SpectrumQuality, nameof(SpectrumQuality));
+        Changed(previous.SpectrumFrequency, candidate.SpectrumFrequency, nameof(SpectrumFrequency));
+        Changed(previous.SpectrumCacheMiB, candidate.SpectrumCacheMiB, nameof(SpectrumCacheMiB));
+        Changed(previous.VideoSliderKeyframes, candidate.VideoSliderKeyframes, nameof(VideoSliderKeyframes));
+        Changed(previous.VideoVisualAutohide, candidate.VideoVisualAutohide, nameof(VideoVisualAutohide));
+        Changed(previous.VideoScroll, candidate.VideoScroll, nameof(VideoScroll));
+        Changed(previous.VideoCtrlScroll, candidate.VideoCtrlScroll, nameof(VideoCtrlScroll));
+        Changed(previous.VideoShiftScroll, candidate.VideoShiftScroll, nameof(VideoShiftScroll));
+        Changed(previous.AudioWheelZoom, candidate.AudioWheelZoom, nameof(AudioWheelZoom));
+        Changed(previous.AudioLockScroll, candidate.AudioLockScroll, nameof(AudioLockScroll));
+        Changed(previous.AudioAutoFocus, candidate.AudioAutoFocus, nameof(AudioAutoFocus));
+        Changed(previous.AudioMarkerSensitivity, candidate.AudioMarkerSensitivity, nameof(AudioMarkerSensitivity));
+        Changed(previous.AudioBoundaryThickness, candidate.AudioBoundaryThickness, nameof(AudioBoundaryThickness));
+        Changed(previous.AudioInactiveLines, candidate.AudioInactiveLines, nameof(AudioInactiveLines));
+        Changed(previous.AudioInactiveComments, candidate.AudioInactiveComments, nameof(AudioInactiveComments));
+        Changed(previous.AudioDialogueKeyframes, candidate.AudioDialogueKeyframes, nameof(AudioDialogueKeyframes));
+        Changed(previous.AudioKaraokeKeyframes, candidate.AudioKaraokeKeyframes, nameof(AudioKaraokeKeyframes));
+        Changed(previous.AudioCursorTime, candidate.AudioCursorTime, nameof(AudioCursorTime));
+        Changed(previous.AudioVideoPosition, candidate.AudioVideoPosition, nameof(AudioVideoPosition));
+        Changed(previous.AudioSecondsBoundaries, candidate.AudioSecondsBoundaries, nameof(AudioSecondsBoundaries));
+        Changed(previous.AudioLeadIn, candidate.AudioLeadIn, nameof(AudioTimingLeadIn));
+        Changed(previous.AudioLeadOut, candidate.AudioLeadOut, nameof(AudioTimingLeadOut));
+        Changed(previous.VideoAutoSeek, candidate.VideoAutoSeek, nameof(VideoAutoSeek));
+        Changed(previous.VideoOverscan, candidate.VideoOverscan, nameof(ShowVideoOverscan));
+        Changed(previous.VideoFastJumpStep, candidate.VideoFastJumpStep, nameof(VideoFastJumpStep));
+        Changed(previous.GlobalTimingHotkeys, candidate.GlobalTimingHotkeys, nameof(GlobalTimingHotkeys));
         _registry.NotifyStateChanged();
         if (pathsChanged)
         {
+            OnPropertyChanged(nameof(AutomationAutoloadDirectories));
+            OnPropertyChanged(nameof(AutomationIncludeDirectories));
             try
             {
                 await RescanAutomationAsync(token);

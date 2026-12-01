@@ -71,6 +71,7 @@ public sealed partial class OptionsWindow
         Register(scroll); Register(results);
         var content = new Grid { Children = { scroll, shortcuts, results } };
         var body = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 7, Margin = new Thickness(8, 0) };
+        ScrollViewer.SetHorizontalScrollBarVisibility(_navigation, ScrollBarVisibility.Disabled);
         body.Children.Add(_navigation); Grid.SetColumn(content, 1); body.Children.Add(content);
 
         void ShowPage()
@@ -166,7 +167,7 @@ public sealed partial class OptionsWindow
             artwork.Bind(PathIcon.ForegroundProperty, this.GetResourceObservable("VisualToolPrimaryBrush"));
             caption.Children.Add(artwork);
         }
-        caption.Children.Add(new TextBlock { Text = title, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = icon is null ? 150 : 155 });
+        caption.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, MaxWidth = 146 });
         var node = new TreeViewItem { Tag = path, Header = caption };
         ToolTip.SetTip(node,title);
         return node;

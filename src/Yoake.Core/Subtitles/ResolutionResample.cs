@@ -286,13 +286,16 @@ public sealed partial class SubtitleEditor
         var info=new[]{"PlayResX","PlayResY","LayoutResX","LayoutResY"}.ToDictionary(k=>k,Document.GetScriptInfo,StringComparer.OrdinalIgnoreCase);
         return new(this,rows,info,draftLine,baseline);
     }
-    public void ApplyResample(ResamplePlan plan,CancellationToken token=default)
+    public void ApplyResample(ResamplePlan plan,CancellationToken token=default,IReadOnlyDictionary<string,string>? additionalInfo=null)
     {
         token.ThrowIfCancellationRequested();var snapshot=plan.Snapshot;
         var owned=Document.Styles.Cast<AssRecord>().Concat(Document.Events).ToHashSet();
         if(!ReferenceEquals(snapshot.Editor,this)||snapshot.Revision!=Document.Revision||snapshot.Rows.Any(r=>!owned.Contains(r.Target)))throw new InvalidOperationException("The subtitle source changed while resampling. Nothing was changed.");
         if(snapshot.DraftLine is {} line&&snapshot.DraftFields is {} fields&&!line.Fields.SequenceEqual(fields))throw new InvalidOperationException("The draft's stored row changed. Nothing was changed.");
-        if(!plan.HasChanges)return;
+        if(!plan.HasChanges&&(additionalInfo?.Count??0)==0)return;
+        var info=new Dictionary<string,string>(plan.Info,StringComparer.OrdinalIgnoreCase);
+        if(additionalInfo is not null)
+            foreach(var pair in additionalInfo)info[pair.Key]=pair.Value;
         var edits=plan.Edits.ToDictionary(e=>e.Row.Target);
         using var update=Document.BeginUpdate();using var transaction=Undo.BeginTransaction("Resample resolution");
         foreach(var row in snapshot.Rows)
@@ -300,6 +303,6 @@ public sealed partial class SubtitleEditor
             token.ThrowIfCancellationRequested();var values=edits.GetValueOrDefault(row.Target)?.Fields??(ReferenceEquals(row.Target,snapshot.DraftLine)?row.Fields:null);if(values is null||values.SequenceEqual(row.Target.Fields))continue;
             Undo.Execute(new FieldEditOperation("Resample resolution",row.Target,(string[])row.Target.Fields.Clone(),(string[])values.Clone()));
         }
-        if(plan.Info.Count>0)SetScriptInfo(plan.Info);token.ThrowIfCancellationRequested();transaction.Commit();
+        if(info.Count>0)SetScriptInfo(info);token.ThrowIfCancellationRequested();transaction.Commit();
     }
 }

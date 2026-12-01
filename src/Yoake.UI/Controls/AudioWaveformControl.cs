@@ -307,7 +307,7 @@ public sealed class AudioWaveformControl : Control
         }
         if(!point.Properties.IsLeftButtonPressed)return;
         _pointerTime=Time(point.Position.X);_dragRange= model.PrimaryAudioRange;
-        if (e.KeyModifiers == KeyModifiers.Shift)
+        if (e.KeyModifiers == KeyModifiers.Shift && model.DialogTimeChangerEnabled)
         {
             if (model.BeginDialogTimeChange(DialogTimeAt(model, point.Position.X)))
             {
@@ -328,9 +328,12 @@ public sealed class AudioWaveformControl : Control
             _ => KeyModifiers.Control
         };
         var moveRange = e.KeyModifiers == rangeMoveModifier && _pointerTime >= start && _pointerTime <= end;
-        if(line is not null && (nearStart||nearEnd||moveRange))
+        var dragNearest = model.AudioDragNearestMarker && e.KeyModifiers == KeyModifiers.None && range is not null && !nearStart && !nearEnd;
+        if(line is not null && (nearStart||nearEnd||moveRange||dragNearest))
         {
-            _part=moveRange?2:nearStart?0:1;
+            var adjustStart = nearStart || dragNearest && Math.Abs(_pointerTime-start) <= Math.Abs(_pointerTime-end);
+            _part = moveRange ? 2 : adjustStart ? 0 : 1;
+            if (dragNearest) _pointerTime = _part == 0 ? start : end;
             if(model.BeginAudioTimingGesture()){_drag=true;_timingPointer=e.Pointer;e.Pointer.Capture(this);}
         }
         else _=model.Registry.InvokeAsync(CommandIds.VideoSeek,new(),AssTime.Format((long)(_pointerTime*1000)));

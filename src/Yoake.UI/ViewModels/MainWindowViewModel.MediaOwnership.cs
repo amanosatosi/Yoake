@@ -186,6 +186,8 @@ public sealed partial class MainWindowViewModel
             var historyWarning = dummy is null ? RememberMedia(full, video) : RememberDummyVideo(dummy);
             if (video && dummy is null && !oldHadAudio && replacement.HasAudio)
                 historyWarning ??= RememberMedia(full, false);
+            if (video && !reload && _activeId == id && replacement.HasVideo)
+                await ReconcileVideoResolutionAsync(id, state, token);
             if (_activeId == id && state.Media?.HasVideo == true) await RefreshVideoFrameAsync(CurrentTimeSeconds);
             // Media publication is the commit boundary. After a frame refresh,
             // use the current owner AND request identity to decide completion.

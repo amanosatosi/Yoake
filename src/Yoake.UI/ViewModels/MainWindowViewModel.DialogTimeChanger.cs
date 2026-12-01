@@ -38,7 +38,8 @@ public sealed partial class MainWindowViewModel
             }, context => Owned(context) && available()));
             Actions[id] = new RegistryCommand(_registry, id, CurrentContext);
         }
-        Register("audio/dialog-time/begin", "Start Dialog Time Changer", StartDialogTimeChange, () => !HasGesture && !HasEditOperation && !IsKaraokeMode);
+        Register("audio/dialog-time/begin", "Start Dialog Time Changer", StartDialogTimeChange,
+            () => DialogTimeChangerEnabled && !HasGesture && !HasEditOperation && !IsKaraokeMode);
         Register("audio/dialog-time/update", "Preview Dialog Time Changer", PreviewDialogTimeChange, () => _dialogTimeGesture is not null);
         Register("audio/dialog-time/apply", "Apply Dialog Time Changer", release => FinishDialogTimeChange(release), () => _dialogTimeGesture is not null);
     }
