@@ -126,7 +126,11 @@ public sealed partial class MainWindowViewModel
         var previous = _settings;
         _settingsStore.Save(candidate); // Atomic disk replace succeeds before any live state changes.
         _settings = candidate;
-        if (nextSkin != currentSkin) OnPropertyChanged(nameof(AutomationPreferences));
+        if (nextSkin != currentSkin)
+        {
+            OnPropertyChanged(nameof(AutomationPreferences));
+            OnPropertyChanged(nameof(AutomationMacros));
+        }
         if (previous.PlaybackVolume != candidate.PlaybackVolume || previous.PlaybackMuted != candidate.PlaybackMuted)
             _audioPlayer?.SetVolume(PlaybackVolume,PlaybackMuted);
         if (!HotkeyProfile.SameOverrides(previous.HotkeyOverrides, profile.Overrides))

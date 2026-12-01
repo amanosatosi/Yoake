@@ -1,4 +1,5 @@
 using Xunit;
+using Yoake.Core.Automation;
 using Yoake.Core.Commands;
 using Yoake.Core.Hotkeys;
 using Yoake.Core.Settings;
@@ -155,6 +156,40 @@ public sealed partial class EditorWorkflowTests
         Assert.Contains(nameof(MainWindowViewModel.UiFontSize), notified);
         Assert.DoesNotContain(nameof(MainWindowViewModel.IsAudioSpectrum), notified);
         Assert.DoesNotContain(nameof(MainWindowViewModel.AutomationAutoloadDirectories), notified);
+    }
+
+    [Fact]
+    public async Task GlobalAutomationSkinApplyRefreshesMacrosWithoutNotifyingForOrdinarySettings()
+    {
+        var baseline = _model.CaptureOptions();
+        var workspace = baseline.AutomationWorkspace ?? new AutomationWorkspacePreferences();
+        var changes = new List<string?>();
+        _model.PropertyChanged += (_, change) => changes.Add(change.PropertyName);
+
+        await _model.ApplyOptionsAsync(baseline, baseline with
+        {
+            AutomationWorkspace = workspace with
+            {
+                GlobalSkin = workspace.GlobalSkin with
+                {
+                    Mode = AutomationGlobalSkinMode.OverrideAll,
+                    SkinId = "settings-notification-test"
+                }
+            }
+        });
+
+        Assert.Contains(nameof(MainWindowViewModel.AutomationPreferences), changes);
+        Assert.Contains(nameof(MainWindowViewModel.AutomationMacros), changes);
+
+        changes.Clear();
+        baseline = _model.CaptureOptions();
+        await _model.ApplyOptionsAsync(baseline, baseline with
+        {
+            UiFontSize = baseline.UiFontSize == 16 ? 17 : 16
+        });
+
+        Assert.DoesNotContain(nameof(MainWindowViewModel.AutomationPreferences), changes);
+        Assert.DoesNotContain(nameof(MainWindowViewModel.AutomationMacros), changes);
     }
 
     [Fact]
