@@ -14,7 +14,7 @@ using Yoake.UI.Commands;
 
 namespace Yoake.UI.Controls;
 
-public sealed class AssColorDialog : Window
+public class AssColorDialog : Window
 {
     private AssColor _color;
     private readonly ColorSpectrum _spectrum=new(){Name="ColorSpectrum"};
@@ -33,7 +33,8 @@ public sealed class AssColorDialog : Window
     private IPointer? _lastPointer;
     private bool _sync,_valid=true;
     public AssColor SelectedColor=>_color;
-    public AssColorDialog(AssColor color,string? historyPath=null,Func<Window,AssColor,bool,Task<bool>>? editGradient=null)
+    protected bool IsColorValid=>_valid;
+    public AssColorDialog(AssColor color,string? historyPath=null,Func<Window,AssColor,bool,Task<bool>>? editGradient=null,bool embedded=false)
     {
         _color=color;_recent=new(historyPath??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Yoake","recent-colors.txt"));
         Title="Select Color";Width=624;SizeToContent=SizeToContent.Height;CanResize=false;ShowInTaskbar=false;WindowStartupLocation=WindowStartupLocation.CenterOwner;FontSize=12;FontWeight=FontWeight.Normal;
@@ -121,8 +122,11 @@ public sealed class AssColorDialog : Window
         // Style mode uses the text fields’ native clipboard context menus.
         ActionButton(clipboardBar,"color/copy","Copy exact",async()=>{if(Clipboard is null)return;var data=new DataTransfer();data.Add(DataTransferItem.CreateText(_color.StyleValue));await Clipboard.SetDataAsync(data);await Clipboard.FlushAsync();});
         ActionButton(clipboardBar,"color/paste","Paste",async()=>{if(Clipboard is null)return;using var data=await Clipboard.TryGetDataAsync();var text=data is null?null:await data.TryGetTextAsync();if(ColorSpace.TryHtml(text,_color.Transparency,out var c)||AssColor.TryParse(text,out c)){_color=c;Refresh();}else Invalid("Clipboard does not contain an ASS or HTML color.");});
-        ActionButton(bar,"color/accept","OK",()=>{if(_valid){RememberColor();Close((AssColor?)_color);}return Task.CompletedTask;},accept:true);
-        ActionButton(bar,"color/cancel","Cancel",()=>{Close();return Task.CompletedTask;},cancel:true);
+        if(!embedded)
+        {
+            ActionButton(bar,"color/accept","OK",()=>{if(_valid){RememberColor();Close((AssColor?)_color);}return Task.CompletedTask;},accept:true);
+            ActionButton(bar,"color/cancel","Cancel",()=>{Close();return Task.CompletedTask;},cancel:true);
+        }
         AddHandler(KeyDownEvent,(_,e)=>{if(e.Key==Key.Escape&&_dropper.IsSampling){_dropper.Cancel();e.Handled=true;}},RoutingStrategies.Tunnel);
         Deactivated+=(_,_)=>_dropper.Cancel();Closed+=(_,_)=>_dropper.Cancel();Refresh();
     }
@@ -132,7 +136,7 @@ public sealed class AssColorDialog : Window
         try{return _recent.Load();}
         catch(Exception e) when(e is IOException or UnauthorizedAccessException){System.Diagnostics.Debug.WriteLine(e.Message);return [];}
     }
-    private void RememberColor()
+    protected void RememberColor()
     {
         try{_recent.Remember(_color);}
         catch(Exception e) when(e is IOException or UnauthorizedAccessException){System.Diagnostics.Debug.WriteLine(e.Message);}

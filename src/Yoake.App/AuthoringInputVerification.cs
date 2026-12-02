@@ -163,7 +163,23 @@ internal sealed class AuthoringInputVerification(MainWindow window,MainWindowVie
                 window.Activate();
                 Text.Focus();PressKey(Key.Z,KeyModifiers.Control);
                 Require(model.SelectedEvent!.Text==_stable,"One editor Undo must restore the original gradient source.");
-                Text.SetCurrentValue(AssTextBox.SourceTextProperty,_original);model.CommitDraft();return true;
+                Text.SetCurrentValue(AssTextBox.SourceTextProperty,_original);model.CommitDraft();
+                model.Actions["edit/color/control_center"].Execute(null);return false;
+            case 15:
+                _dialog=window.OwnedWindows.OfType<Window>().Single(w=>w.Name=="GradientEditor");
+                var mode=_dialog.FindControl<ComboBox>("ColorCenterMode")!;
+                Require(mode.SelectedIndex==0,"Color Control Center must open in raw ASS color insertion mode.");
+                Require(_dialog.GetVisualDescendants().OfType<TextBox>().Any(c=>c.Name=="AssHex"&&c.IsEffectivelyVisible),
+                    "Raw mode must expose the actual compact color picker.");
+                mode.SelectedIndex=2;
+                _dialog.FindControl<ComboBox>("GradientFormat")!.SelectedItem=AssGradientFormat.VSFilterMod;
+                return false;
+            case 16:
+                var corners=_dialog!.GetVisualDescendants().OfType<Grid>().Single(c=>c.Name=="CornerFillGrid");
+                Require(corners.Children.OfType<Button>().Count()==12,"VSFilterMod editor must retain all twelve Toshi-ban corner and edge fill controls.");
+                Require(!_dialog.GetVisualDescendants().OfType<Border>().Any(c=>c.Name=="StyleGradientStrip"&&c.IsEffectivelyVisible),
+                    "Four-corner editing must not show a linear strip as its preview.");
+                _dialog.Close();return true;
             default:return true;
         }
     }

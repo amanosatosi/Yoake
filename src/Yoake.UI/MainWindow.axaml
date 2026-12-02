@@ -121,6 +121,7 @@
 <MenuItem Name="SelectVisibleMenu" Header="Select visible lines" InputGesture="{Binding Actions[subtitle/select/visible].InputGesture}" Command="{Binding Actions[subtitle/select/visible]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.SelectVisible}" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Clear line text" InputGesture="{Binding Actions[edit/clear].InputGesture}" Command="{Binding Actions[edit/clear]}" />
 <MenuItem Header="Clear visible text" InputGesture="{Binding Actions[edit/clear/text].InputGesture}" Command="{Binding Actions[edit/clear/text]}" />
+<MenuItem Header="Color Control Center…" Command="{Binding Actions[edit/color/control_center]}" InputGesture="{Binding Actions[edit/color/control_center].InputGesture}" />
 <MenuItem Header="Insert Color Value…" Command="{Binding Actions[edit/color/insert_value]}" InputGesture="{Binding Actions[edit/color/insert_value].InputGesture}" />
 <MenuItem Header="Subtitle Gradients…" Command="{Binding Actions[edit/mangetsu/gradient]}" InputGesture="{Binding Actions[edit/mangetsu/gradient].InputGesture}" />
 <MenuItem Header="Mangetsu Chat Style…" Command="{Binding Actions[edit/chat/style]}" InputGesture="{Binding Actions[edit/chat/style].InputGesture}" />
@@ -648,35 +649,17 @@
             <controls:AssColorButton Value="{Binding Formatting.Secondary}" Label="2" Command="{Binding Actions[text/format/secondary]}" ToolTip.Tip="Secondary karaoke color and alpha at the caret" />
             <controls:AssColorButton Value="{Binding Formatting.Outline}" Label="3" Command="{Binding Actions[text/format/outline]}" ToolTip.Tip="Outline color and alpha at the caret" />
             <controls:AssColorButton Value="{Binding Formatting.Shadow}" Label="4" Command="{Binding Actions[text/format/shadow]}" ToolTip.Tip="Shadow color and alpha at the caret" />
-            <Button Name="SubtitleColorValueButton" Command="{Binding Actions[edit/color/insert_value]}" Padding="5,0" ToolTip.Tip="Insert an ASS color value at the cursor position" AutomationProperties.Name="Color Value">
-              <Border Width="16" Height="16" CornerRadius="2" Background="#F5F5F5" BorderBrush="#282828" BorderThickness="1">
-                <TextBlock Text="C" FontFamily="Segoe UI" FontSize="12" FontWeight="Bold" Foreground="#141414" HorizontalAlignment="Center" VerticalAlignment="Center" />
-              </Border>
-            </Button>
-            <Button Name="SubtitleGradientButton" Command="{Binding Actions[edit/mangetsu/gradient]}" Padding="5,0" ToolTip.Tip="Mangetsu Gradient Color/Alpha" AutomationProperties.Name="Gradient">
-              <Border Width="16" Height="16" CornerRadius="2" Background="#F8F8F8" BorderBrush="#232323" BorderThickness="1">
-                <Grid RowDefinitions="10,*">
-                  <TextBlock Text="色" FontFamily="Yu Gothic UI" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <TextBlock.Foreground>
-                      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
-                        <GradientStop Color="#003CFF" Offset="0" />
-                        <GradientStop Color="#80D280" Offset="0.5" />
-                        <GradientStop Color="#FF3C00" Offset="1" />
-                      </LinearGradientBrush>
-                    </TextBlock.Foreground>
-                  </TextBlock>
-                  <Border Grid.Row="1" Margin="1,0,1,1" BorderBrush="#141414" BorderThickness="0.5">
-                    <Border.Background>
-                      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
-                        <GradientStop Color="#FF00FF" Offset="0" />
-                        <GradientStop Color="#0066FF" Offset="0.35" />
-                        <GradientStop Color="#00CC44" Offset="0.7" />
-                        <GradientStop Color="#FFFF00" Offset="1" />
-                      </LinearGradientBrush>
-                    </Border.Background>
-                  </Border>
-                </Grid>
-              </Border>
+            <Button Name="SubtitleColorCenterButton" Command="{Binding Actions[edit/color/control_center]}" Padding="5,0" ToolTip.Tip="Color Control Center" AutomationProperties.Name="Color Control Center">
+              <Viewbox Width="20" Height="20"><Canvas Width="64" Height="64" IsHitTestVisible="False">
+                <Path Data="M32 7 C13 7 4 21 6 35 C7 48 18 58 29 57 C37 57 39 52 35 46 C30 38 37 33 45 35 C57 38 61 28 54 18 C49 10 40 7 32 7 Z" Fill="{DynamicResource ColorCenterPaletteBrush}" Stroke="{DynamicResource IconForegroundBrush}" StrokeThickness="3.5"/>
+                <Ellipse Canvas.Left="13" Canvas.Top="16" Width="12" Height="12" Fill="{DynamicResource VisualToolPrimaryBrush}"/>
+                <Ellipse Canvas.Left="28" Canvas.Top="10" Width="12" Height="12" Fill="{DynamicResource VisualToolWarningBrush}"/>
+                <Ellipse Canvas.Left="40" Canvas.Top="18" Width="12" Height="12" Fill="{DynamicResource VisualToolDetailBrush}"/>
+                <Ellipse Canvas.Left="14" Canvas.Top="35" Width="10" Height="10" Fill="{DynamicResource IconForegroundBrush}"/>
+                <Path Data="M42 44 H59 M42 53 H59" Stroke="{DynamicResource IconForegroundBrush}" StrokeThickness="3.5" StrokeLineCap="Round"/>
+                <Ellipse Canvas.Left="44" Canvas.Top="40" Width="8" Height="8" Fill="{DynamicResource VisualToolDetailBrush}"/>
+                <Ellipse Canvas.Left="50" Canvas.Top="49" Width="8" Height="8" Fill="{DynamicResource VisualToolPrimaryBrush}"/>
+              </Canvas></Viewbox>
             </Button>
             <Button Name="SubtitleChatStyleButton" Command="{Binding Actions[edit/chat/style]}" Padding="5,0" ToolTip.Tip="Mangetsu Chat Style" AutomationProperties.Name="Mangetsu Chat Style"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ChatStyle}" /></Button>
           </StackPanel>

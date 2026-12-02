@@ -50,6 +50,7 @@
           <SolidColorBrush x:Key="DividerBrush">#C8CDD6</SolidColorBrush>
           <SolidColorBrush x:Key="SplitterBrush">#C4C9D1</SolidColorBrush>
           <SolidColorBrush x:Key="IconForegroundBrush">#252A32</SolidColorBrush>
+          <SolidColorBrush x:Key="ColorCenterPaletteBrush">#CFD3D9</SolidColorBrush>
           <SolidColorBrush x:Key="IconAccentBrush">#4467D7</SolidColorBrush>
           <SolidColorBrush x:Key="IconTimingStartBrush">#16734D</SolidColorBrush>
           <SolidColorBrush x:Key="IconTimingEndBrush">#A03749</SolidColorBrush>
@@ -94,6 +95,7 @@
           <SolidColorBrush x:Key="DividerBrush">#3A3F48</SolidColorBrush>
           <SolidColorBrush x:Key="SplitterBrush">#4A505A</SolidColorBrush>
           <SolidColorBrush x:Key="IconForegroundBrush">#E9ECF1</SolidColorBrush>
+          <SolidColorBrush x:Key="ColorCenterPaletteBrush">#383C42</SolidColorBrush>
           <SolidColorBrush x:Key="IconAccentBrush">#8AA4FF</SolidColorBrush>
           <SolidColorBrush x:Key="IconTimingStartBrush">#82C6A3</SolidColorBrush>
           <SolidColorBrush x:Key="IconTimingEndBrush">#EF9C9F</SolidColorBrush>

@@ -117,29 +117,15 @@ public sealed partial class MainWindowViewModel
             }, context => !_disposed && _activeId is not null && (context.DocumentId is null || context.DocumentId == _activeId) &&
                 HasSelectedEvent && !HasGesture && Dialogs is not null));
         Actions[raw] = new Yoake.UI.Commands.RegistryCommand(_registry, raw, CurrentContext, hotkeys: () => HotkeyProfile);
-        const string gradients = "edit/mangetsu/gradient";
-        _registry.Register(new(new(gradients, "Subtitle Gradients…", "Edit Mangetsu and VSFilterMod paint gradients", "Edit"),
-            async (_, token) =>
-            {
-                if (Dialogs is null || !CommitDraft() || ActiveEditor is not { } editor ||
-                    SelectedEvent is not { IsComment: false, IsVisualLocked: false } line || CaptureFormattingTarget() is not { } current) return;
-                var start = line.StartMilliseconds ?? 0;
-                var end = Math.Max(start + 1, line.EndMilliseconds ?? start + 1);
-                var time = CurrentTimeSeconds >= start / 1000d && CurrentTimeSeconds < end / 1000d
-                    ? CurrentTimeSeconds : (start + Math.Min(500d, (end - start) / 2d)) / 1000d;
-                var preview = VisualMeasurement.AuthoringPreview(editor.Document, line);
-                bool Apply(AssTextEdit edit)
-                {
-                    if (!current() || line.IsVisualLocked) return false;
-                    FormatText("Edit subtitle gradients", (_, _, _, _) => edit);
-                    current = CaptureFormattingTarget() ?? (() => false);
-                    return true;
-                }
-                await Dialogs.ShowGradientEditorAsync(new(new(line.Text, TextSelectionStart, TextSelectionEnd), preview,
-                    time, RecentColorsPath, Apply), token);
-            }, context => !_disposed && _activeId is not null && (context.DocumentId is null || context.DocumentId == _activeId) &&
-                SelectedEvent is { IsComment: false, IsVisualLocked: false } && !HasGesture && Dialogs is not null));
-        Actions[gradients] = new Yoake.UI.Commands.RegistryCommand(_registry, gradients, CurrentContext, hotkeys: () => HotkeyProfile);
+        foreach(var (command,rawDefault) in new[]{("edit/mangetsu/gradient",false),("edit/color/control_center",true)})
+        {
+            var label=rawDefault?"Color Control Center…":"Subtitle Gradients…";
+            _registry.Register(new(new(command,label,"Edit subtitle paint or insert an ASS color value","Edit"),
+                async (_,token)=>await OpenColorCenterAsync(rawDefault,token),
+                context=>!_disposed&&_activeId is not null&&(context.DocumentId is null||context.DocumentId==_activeId)&&
+                SelectedEvent is {IsComment:false,IsVisualLocked:false}&&!HasGesture&&Dialogs is not null));
+            Actions[command]=new Yoake.UI.Commands.RegistryCommand(_registry,command,CurrentContext,hotkeys:()=>HotkeyProfile);
+        }
         const string chat = "edit/chat/style";
         _registry.Register(new(new(chat, "Mangetsu Chat Style…", "Edit the active event’s chat appearance", "Edit"), async (_, token) =>
         {
@@ -159,6 +145,43 @@ public sealed partial class MainWindowViewModel
         }, context => !_disposed && _activeId is not null && (context.DocumentId is null || context.DocumentId == _activeId) &&
             SelectedEvent is { IsComment: false } && !HasGesture && Dialogs is not null));
         Actions[chat] = new Yoake.UI.Commands.RegistryCommand(_registry, chat, CurrentContext, hotkeys: () => HotkeyProfile);
+    }
+    private async ValueTask OpenColorCenterAsync(bool rawDefault,CancellationToken token)
+    {
+        if(Dialogs is null||!CommitDraft()||ActiveEditor is not {} editor||
+            SelectedEvent is not {IsComment:false,IsVisualLocked:false} line||CaptureFormattingTarget() is not {} current)return;
+        var start=line.StartMilliseconds??0;var end=Math.Max(start+1,line.EndMilliseconds??start+1);
+        var time=CurrentTimeSeconds>=start/1000d&&CurrentTimeSeconds<end/1000d
+            ?CurrentTimeSeconds:(start+Math.Min(500d,(end-start)/2d))/1000d;
+        var preview=VisualMeasurement.AuthoringPreview(editor.Document,line);
+        AssColor Resolve(AssGradientTarget target)
+        {
+            var channel=target.Surface switch
+            {
+                AssGradientSurface.Border or AssGradientSurface.WaitingOutline=>3,
+                AssGradientSurface.BoxBorder=>4,
+                _=>Math.Clamp(target.Index,1,4)
+            };
+            var state=AssFormatting.State(line.Text,AssFormatting.Boundary(line.Text,TextSelectionStart,true),FormattingStyle,ResolveFormatStyle);
+            var rgb=AssColor.TryParse(state.GetValueOrDefault(channel+"c"),out var c)?c:new AssColor(255,255,255,0);
+            if(AssColor.TryParse(state.GetValueOrDefault(channel+"a"),out var a))rgb=rgb with{Transparency=a.Red};
+            var solid=AssGradientEditing.ReadSolid(line.Text,TextSelectionStart,target with{Alpha=false});
+            if(AssColor.TryParse(solid,out var s))rgb=s with{Transparency=rgb.Transparency};
+            var alpha=AssGradientEditing.ReadSolid(line.Text,TextSelectionStart,target with{Alpha=true});
+            if(AssColor.TryParse(alpha,out var opacity))rgb=rgb with{Transparency=opacity.Red};
+            return rgb;
+        }
+        bool Apply(AssTextEdit edit)
+        {
+            if(!current()||line.IsVisualLocked)return false;
+            FormatText("Edit subtitle color",(_,_,_,_)=>edit);
+            current=CaptureFormattingTarget()??(()=>false);
+            return true;
+        }
+        await Dialogs.ShowGradientEditorAsync(new(new(line.Text,TextSelectionStart,TextSelectionEnd),preview,time,RecentColorsPath,Apply)
+        {
+            StartWithRawColor=rawDefault,InitialColor=Resolve(new(AssGradientSurface.Text,1,false)),ResolveColor=Resolve
+        },token);
     }
     // A modal result belongs to the exact editor, draft and text range that opened
     // it. Neither tab activation nor edits/undo while it is pending may redirect it.

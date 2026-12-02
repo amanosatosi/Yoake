@@ -31,7 +31,7 @@ public readonly record struct AssGradientTarget(AssGradientSurface Surface, int 
         };
     }
 
-    internal string SolidTag => Surface switch
+    public string SolidTag => Surface switch
     {
         AssGradientSurface.PositionedAlpha => "",
         AssGradientSurface.WaitingOutline => "3sc",
@@ -104,6 +104,26 @@ public static class AssGradientEditing
         arguments = arguments.Trim();
         if (arguments != "()" && !ValidArguments(arguments, format, target.Alpha))
             throw new ArgumentException("Enter valid gradient arguments for the selected format.");
+        return ApplyPaint(source,start,end,target,name,arguments,"\\"+name+"()");
+    }
+
+    public static string? ReadSolid(string source,int caret,AssGradientTarget target)
+    {
+        var at=AssFormatting.Boundary(source,caret,true);
+        var tag=Effective(source,at,target);
+        return tag is {} existing&&IsSolid(existing.Name,target)?source[existing.ValueStart..existing.End].Trim():null;
+    }
+
+    public static AssTextEdit ApplySolid(string source,int start,int end,AssGradientTarget target,AssColor color)
+    {
+        var name=target.SolidTag;
+        if(name.Length==0||target.Alpha&&target.Surface==AssGradientSurface.WaitingOutline)
+            throw new ArgumentException("This target has no solid paint component.");
+        return ApplyPaint(source,start,end,target,name,target.Alpha?color.AlphaOverride:color.RgbOverride,"\\"+name);
+    }
+
+    private static AssTextEdit ApplyPaint(string source,int start,int end,AssGradientTarget target,string name,string arguments,string fallback)
+    {
         var left = AssFormatting.Boundary(source, Math.Min(start, end), true);
         var right = AssFormatting.Boundary(source, Math.Max(start, end), false);
         var tag = "\\" + name + arguments;
@@ -115,7 +135,7 @@ public static class AssGradientEditing
         }
 
         var prior = Effective(source, right, target);
-        var restored = prior is { } previous ? source[previous.Start..previous.End] : "\\" + name + "()";
+        var restored = prior is { } previous ? source[previous.Start..previous.End] : fallback;
         if (prior?.Name == "alpha" && target.Alpha && target.SolidTag.Length > 0)
             restored = "\\" + target.SolidTag + source[prior.Value.ValueStart..prior.Value.End];
         var edit = new AssTextEdit(source, left, right);
