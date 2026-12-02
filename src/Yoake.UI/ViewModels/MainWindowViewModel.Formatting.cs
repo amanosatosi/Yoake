@@ -223,13 +223,44 @@ public sealed partial class MainWindowViewModel
         _editBurstDelay?.Cancel();_editBurstDelay?.Dispose();_editBurstDelay=null;
         try
         {
-            var color=await Dialogs.ChooseColorAsync(initial,token);
-            token.ThrowIfCancellationRequested();
-            if (color is not { } chosen || !current()) return;
-            if (transform is not null)
-                FormatText("Change transformation color", (text, start, end, _) => AssTransformColors.Apply(text, start, end, channel, chosen));
+            var target=new AssGradientTarget(AssGradientSurface.Text,channel,false);
+            var alphaTarget=target with{Alpha=true};
+            ColorPaintChoice? paint;
+            if(transform is not null)
+            {
+                // Transform-local editing remains a solid-color operation.
+                var color=await Dialogs.ChooseColorAsync(initial,token);
+                paint=color is {} solid?new(solid,null,null,null):null;
+            }
             else
-                FormatText("Change subtitle color",(text,start,end,style)=>AssFormatting.Apply(text,start,end,new Dictionary<string,string>{{channel+"c",chosen.RgbOverride},{channel+"a",chosen.AlphaOverride}},style,ResolveFormatStyle),true);
+                paint=await Dialogs.ChooseColorPaintAsync(initial,
+                    AssGradientEditing.ReadInline(Draft.Text,TextSelectionStart,target),
+                    AssGradientEditing.ReadInline(Draft.Text,TextSelectionStart,alphaTarget),token);
+            token.ThrowIfCancellationRequested();
+            if(paint is null||!current())return;
+            if(paint.Format is {} format)
+            {
+                FormatText("Change subtitle gradient",(text,start,end,_)=>
+                {
+                    var edit=new AssTextEdit(text,start,end);
+                    var existing=AssGradientEditing.ReadInline(text,start,target);
+                    var existingAlpha=AssGradientEditing.ReadInline(text,start,alphaTarget);
+                    if(paint.ColorArguments is not null||existing is not null)
+                        edit=AssGradientEditing.Apply(edit.Text,edit.SelectionStart,edit.SelectionEnd,target,
+                            paint.ColorArguments is null?existing!.Format:format,paint.ColorArguments??"()");
+                    if(paint.AlphaArguments is not null||existingAlpha is not null&&paint.ColorArguments is null)
+                        edit=AssGradientEditing.Apply(edit.Text,edit.SelectionStart,edit.SelectionEnd,alphaTarget,
+                            paint.AlphaArguments is null?existingAlpha!.Format:format,paint.AlphaArguments??"()");
+                    return edit;
+                },true);
+            }
+            else if(paint.Solid is {} chosen)
+            {
+                if(transform is not null)
+                    FormatText("Change transformation color",(text,start,end,_)=>AssTransformColors.Apply(text,start,end,channel,chosen));
+                else
+                    FormatText("Change subtitle color",(text,start,end,style)=>AssFormatting.Apply(text,start,end,new Dictionary<string,string>{{channel+"c",chosen.RgbOverride},{channel+"a",chosen.AlphaOverride}},style,ResolveFormatStyle),true);
+            }
         }
         finally
         {

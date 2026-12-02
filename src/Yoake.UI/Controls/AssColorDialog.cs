@@ -97,7 +97,7 @@ public class AssColorDialog : Window
         if(editGradient is not null)
         {
             var gradientBar=new StackPanel{Name="ColorGradientActions",Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Left,Spacing=5};footerRow.Children.Add(gradientBar);
-            ActionButton(gradientBar,"color/gradient","Gradient",async()=>{if(_valid&&await editGradient(this,_color,false))Close((AssColor?)null);});
+            ActionButton(gradientBar,"color/gradient","Mangetsu Gradient",async()=>{if(_valid&&await editGradient(this,_color,false))Close((AssColor?)null);});
             ActionButton(gradientBar,"color/vsfilter-gradient","VSFilterMod Gradient",async()=>{if(_valid&&await editGradient(this,_color,true))Close((AssColor?)null);});
         }
         _commands.CommandFailed+=(_,e)=>_error.Text=e.Exception.Message;
@@ -118,10 +118,6 @@ public class AssColorDialog : Window
         var sampling=new Grid{Name="SamplingAndRecent",ColumnDefinitions=new("Auto,*"),ColumnSpacing=6};sampling.Children.Add(dropperRow);Grid.SetColumn(recent,1);sampling.Children.Add(recent);right.Children.Add(sampling);
         var palette=Palette("Palette",fixedColors.Select(rgb=>new AssColor((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,0)),false,16);
         right.Children.Add(palette);
-        var clipboardBar=editGradient is null?bar:new StackPanel{Orientation=Orientation.Horizontal,Spacing=4};
-        // Style mode uses the text fields’ native clipboard context menus.
-        ActionButton(clipboardBar,"color/copy","Copy exact",async()=>{if(Clipboard is null)return;var data=new DataTransfer();data.Add(DataTransferItem.CreateText(_color.StyleValue));await Clipboard.SetDataAsync(data);await Clipboard.FlushAsync();});
-        ActionButton(clipboardBar,"color/paste","Paste",async()=>{if(Clipboard is null)return;using var data=await Clipboard.TryGetDataAsync();var text=data is null?null:await data.TryGetTextAsync();if(ColorSpace.TryHtml(text,_color.Transparency,out var c)||AssColor.TryParse(text,out c)){_color=c;Refresh();}else Invalid("Clipboard does not contain an ASS or HTML color.");});
         if(!embedded)
         {
             ActionButton(bar,"color/accept","OK",()=>{if(_valid){RememberColor();Close((AssColor?)_color);}return Task.CompletedTask;},accept:true);

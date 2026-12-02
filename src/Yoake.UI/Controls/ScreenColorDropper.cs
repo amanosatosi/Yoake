@@ -101,7 +101,6 @@ public sealed class ScreenColorDropper : Control
             if(_bitmap is not null)context.DrawImage(_bitmap,new Rect(1,1,56,56));
             context.DrawRectangle(null,new Pen(Brushes.Black,3),new Rect(25,25,8,8));context.DrawRectangle(null,new Pen(Brushes.White,1),new Rect(25,25,8,8));
         }
-        else{var hint=new FormattedText("7 × 7",System.Globalization.CultureInfo.InvariantCulture,FlowDirection.LeftToRight,Typeface.Default,11,Brushes.White);context.DrawText(hint,new Point(12,20));}
         context.DrawRectangle(null,new Pen(IsSampling?Brushes.Yellow:Brushes.Gray,1),new Rect(0.5,0.5,57,57));
     }
     protected override void OnPointerPressed(PointerPressedEventArgs e)

@@ -135,6 +135,12 @@ internal static class MultilineFormattingUiVerification
         {
             ClickColor(channel.ToString(),true);await Layout();
             var picker=window.OwnedWindows.OfType<AssColorDialog>().Single();
+            var pickerButtons=picker.GetVisualDescendants().OfType<Button>().ToArray();
+            Require(pickerButtons.Any(b=>b.Command is RegistryCommand {CommandId:"color/gradient"}&&b.IsEffectivelyVisible)&&
+                pickerButtons.Any(b=>b.Command is RegistryCommand {CommandId:"color/vsfilter-gradient"}&&b.IsEffectivelyVisible),
+                "Ordinary channel pickers must expose both gradient editors.");
+            Require(!pickerButtons.Any(b=>b.Command is RegistryCommand {CommandId:"color/copy" or "color/paste"}),
+                "The color picker must not have redundant clipboard buttons.");
             if(channel==2)
             {
                 await Task.Delay(1200);await Layout();
