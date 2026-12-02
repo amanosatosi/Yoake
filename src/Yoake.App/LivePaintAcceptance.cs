@@ -110,13 +110,23 @@ internal sealed class LivePaintAcceptance(IClassicDesktopStyleApplicationLifetim
         }
         _stage = "raw Color Control Center Apply checkpoint";
         SelectCaret(original.Length);
+        await Wait(() => model.TextCursor == original.Length && model.TextSelectionStart == original.Length &&
+            model.TextSelectionEnd == original.Length && editor.SourceIndex(editor.CaretIndex) == original.Length,
+            () => $"Raw insertion selection must settle at the fixture end before opening Color Control Center; actual caret/start/end={model.TextCursor}/{model.TextSelectionStart}/{model.TextSelectionEnd}, editor source index={editor.SourceIndex(editor.CaretIndex)}, editor source='{editor.SourceText}', draft='{model.Draft?.Text}'.");
+        var rawOpeningCaret = model.TextCursor;
+        var rawOpeningStart = model.TextSelectionStart;
+        var rawOpeningEnd = model.TextSelectionEnd;
+        var rawOpeningSource = editor.SourceText;
         edit = Invoke("edit/color/control_center");
         dialog = await Picker(window);
         exact = Find<TextBox>(dialog, "AssHex");
         Require(dialog.Title == "Color Control Center", "Use the raw insertion mode of Color Control Center.");
-        exact.Text = "&H000000FF";
+        var rawColor = "&H000000FF";
+        exact.Text = rawColor;
         await Layout();
-        Require(editor.SourceText == original + "&H0000FF&", "Raw insertion previews exactly one color value.");
+        var rawDiagnostics = $"Opening source='{rawOpeningSource}'; caret/start/end={rawOpeningCaret}/{rawOpeningStart}/{rawOpeningEnd}; chosen='{rawColor}'; AssHex visible={exact.IsEffectivelyVisible}; editor='{editor.SourceText}'; draft='{model.Draft?.Text}'.";
+        Require(exact.IsEffectivelyVisible, "Raw ASS color input must be visible. " + rawDiagnostics);
+        Require(editor.SourceText == original + "&H0000FF&", "Raw insertion previews exactly one color value. " + rawDiagnostics);
         Press(dialog.FindControl<Button>("GradientApply")!);
         exact.Text = "&H0000FF00";
         await Layout();
@@ -171,14 +181,15 @@ internal sealed class LivePaintAcceptance(IClassicDesktopStyleApplicationLifetim
     }
     private static void Press(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     private static async Task Layout() => await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-    private static async Task Wait(Func<bool> condition, string failure)
+    private static Task Wait(Func<bool> condition, string failure) => Wait(condition, () => failure);
+    private static async Task Wait(Func<bool> condition, Func<string> failure)
     {
         for (var i = 0; i < 500; i++)
         {
             if (condition()) return;
             await Task.Delay(16);
         }
-        throw new InvalidOperationException(failure);
+        throw new InvalidOperationException(failure());
     }
     private static int Pixels(WriteableBitmap bitmap, Func<byte, byte, byte, bool> match)
     {
