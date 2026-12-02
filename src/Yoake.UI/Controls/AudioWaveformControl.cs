@@ -260,8 +260,8 @@ public sealed class AudioWaveformControl : Control
         }
         }
         context.FillRectangle(new SolidColorBrush(Color.FromRgb(8,4,13)),new Rect(0,0,Bounds.Width,RulerHeight));
-        var key=(ViewportStart,VisibleSeconds,Bounds.Width);
-        if(_rulerKey!=key||_rulerGeometry is null)
+        var rulerKey=(ViewportStart,VisibleSeconds,Bounds.Width);
+        if(_rulerKey!=rulerKey||_rulerGeometry is null)
         {
         _rulerLabels.Clear();
         var geometry=new StreamGeometry();
@@ -288,7 +288,7 @@ public sealed class AudioWaveformControl : Control
             if(x+2>=lastLabelRight&&x+2+label.Width<=Bounds.Width){_rulerLabels.Add((label,new Point(x+2,0)));lastLabelRight=x+label.Width+5;}
         }
         }
-        _rulerGeometry=geometry;_rulerKey=key;
+        _rulerGeometry=geometry;_rulerKey=rulerKey;
         }
         context.DrawGeometry(null,RulerPen,_rulerGeometry);
         foreach(var (text,position) in _rulerLabels)context.DrawText(text,position);
