@@ -102,6 +102,56 @@ public static class AssFormatting
         var result = text[..left] + prefix + selected + suffix + text[right..];
         return new(result,left+prefix.Length,left+prefix.Length+selected.Length);
     }
+
+    public static AssTextEdit ApplyColor(string text, int start, int end, int channel, AssColor color,
+        AssStyle style, Func<string, AssStyle?>? resolve = null)
+    {
+        var rgb = channel + "c";
+        var alpha = channel + "a";
+        var values = new Dictionary<string, string> { [rgb] = color.RgbOverride, [alpha] = color.AlphaOverride };
+        var first = Math.Min(start, end);
+        var last = Math.Max(start, end);
+        var block = AssTextOperations.Blocks(text).FirstOrDefault(block => block.Closed &&
+            block.Start < first && (first == last ? last <= block.End : last < block.End));
+        if (block.End == 0) return Apply(text, start, end, values, style, resolve);
+
+        // A hard break inside an override block separates two placement scopes.
+        var left = block.Start + 1;
+        var right = block.End - 1;
+        var tags = AssSyntax.TagsInRange(text, left, right, block.Start, right).ToArray();
+        if (tags.Length == 0) return Apply(text, start, end, values, style, resolve);
+        foreach (var divider in tags.Where(tag => text.AsSpan(tag.Start).StartsWith("\\N", StringComparison.Ordinal)))
+        {
+            if (divider.Start >= last) { right = divider.Start; break; }
+            left = divider.Start + 2;
+        }
+        var patches = new List<(int Start, int End, string Value)>();
+        var insert = "";
+        foreach (var (name, value) in values)
+        {
+            var candidate = tags.LastOrDefault(tag => tag.Start >= left && tag.End <= right && (tag.Name == "r" ||
+                tag.Name == name || (name == "1c" && tag.Name == "c") || (name == alpha && tag.Name == "alpha")));
+            if (candidate.Name is null || candidate.Name == "r" || candidate.Name == "alpha")
+            {
+                insert += "\\" + name + value;
+                continue;
+            }
+            var valueStart = candidate.ValueStart;
+            var valueEnd = candidate.End;
+            while (valueStart < valueEnd && char.IsWhiteSpace(text[valueStart])) valueStart++;
+            while (valueEnd > valueStart && char.IsWhiteSpace(text[valueEnd - 1])) valueEnd--;
+            patches.Add((valueStart, valueEnd, value));
+        }
+        if (insert.Length > 0) patches.Insert(0, (right, right, insert));
+        var caret = Math.Clamp(last, block.Start + 1, block.End);
+        foreach (var patch in patches.OrderByDescending(patch => patch.Start))
+        {
+            text = text[..patch.Start] + patch.Value + text[patch.End..];
+            if (caret >= patch.End) caret += patch.Value.Length - (patch.End - patch.Start);
+            else if (caret > patch.Start) caret = patch.Start + patch.Value.Length;
+        }
+        return new(text, caret, caret);
+    }
     public static AssTextEdit Reset(string text, int start, int end, AssStyle style, Func<string,AssStyle?>? resolve = null)
     {
         var left=Boundary(text,Math.Min(start,end),start==end); var right=start==end?left:Boundary(text,Math.Max(start,end),true);

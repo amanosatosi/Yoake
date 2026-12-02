@@ -106,15 +106,7 @@ public sealed partial class MainWindowViewModel
         }
         const string raw = "edit/color/insert_value";
         _registry.Register(new(new(raw, "Insert Color Value…", "Insert an ASS color value at the caret", "Edit"),
-            async (_, token) =>
-            {
-                if (Dialogs is null || CaptureFormattingTarget() is not { } current) return;
-                var initial = Formatting.Primary ?? new AssColor(255, 255, 255, 0);
-                var chosen = await Dialogs.ChooseColorAsync(initial, token);
-                token.ThrowIfCancellationRequested();
-                if (chosen is { } color && current())
-                    FormatText("Insert color value", (text, start, end, _) => AssTransformColors.InsertValue(text, start, end, color));
-            }, context => !_disposed && _activeId is not null && (context.DocumentId is null || context.DocumentId == _activeId) &&
+            (_, token) => FormatColorAsync(0, token), context => !_disposed && _activeId is not null && (context.DocumentId is null || context.DocumentId == _activeId) &&
                 HasSelectedEvent && !HasGesture && Dialogs is not null));
         Actions[raw] = new Yoake.UI.Commands.RegistryCommand(_registry, raw, CurrentContext, hotkeys: () => HotkeyProfile);
         foreach(var (command,rawDefault) in new[]{("edit/mangetsu/gradient",false),("edit/color/control_center",true)})
@@ -148,8 +140,10 @@ public sealed partial class MainWindowViewModel
     }
     private async ValueTask OpenColorCenterAsync(bool rawDefault,CancellationToken token)
     {
-        if(Dialogs is null||!CommitDraft()||ActiveEditor is not {} editor||
-            SelectedEvent is not {IsComment:false,IsVisualLocked:false} line||CaptureFormattingTarget() is not {} current)return;
+        if(Dialogs is null||ActiveEditor is not {} editor||
+            SelectedEvent is not {IsComment:false,IsVisualLocked:false} line)return;
+        using var paint = BeginLivePaint();
+        if (paint is null) return;
         var start=line.StartMilliseconds??0;var end=Math.Max(start+1,line.EndMilliseconds??start+1);
         var time=CurrentTimeSeconds>=start/1000d&&CurrentTimeSeconds<end/1000d
             ?CurrentTimeSeconds:(start+Math.Min(500d,(end-start)/2d))/1000d;
@@ -162,26 +156,29 @@ public sealed partial class MainWindowViewModel
                 AssGradientSurface.BoxBorder=>4,
                 _=>Math.Clamp(target.Index,1,4)
             };
-            var state=AssFormatting.State(line.Text,AssFormatting.Boundary(line.Text,TextSelectionStart,true),FormattingStyle,ResolveFormatStyle);
+            var source = paint.Source;
+            var state=AssFormatting.State(source.Text,AssFormatting.Boundary(source.Text,source.SelectionStart,true),FormattingStyle,ResolveFormatStyle);
             var rgb=AssColor.TryParse(state.GetValueOrDefault(channel+"c"),out var c)?c:new AssColor(255,255,255,0);
             if(AssColor.TryParse(state.GetValueOrDefault(channel+"a"),out var a))rgb=rgb with{Transparency=a.Red};
-            var solid=AssGradientEditing.ReadSolid(line.Text,TextSelectionStart,target with{Alpha=false});
+            var solid=AssGradientEditing.ReadSolid(source.Text,source.SelectionStart,target with{Alpha=false});
             if(AssColor.TryParse(solid,out var s))rgb=s with{Transparency=rgb.Transparency};
-            var alpha=AssGradientEditing.ReadSolid(line.Text,TextSelectionStart,target with{Alpha=true});
+            var alpha=AssGradientEditing.ReadSolid(source.Text,source.SelectionStart,target with{Alpha=true});
             if(AssColor.TryParse(alpha,out var opacity))rgb=rgb with{Transparency=opacity.Red};
             return rgb;
         }
         bool Apply(AssTextEdit edit)
         {
-            if(!current()||line.IsVisualLocked)return false;
-            FormatText("Edit subtitle color",(_,_,_,_)=>edit);
-            current=CaptureFormattingTarget()??(()=>false);
-            return true;
+            token.ThrowIfCancellationRequested();
+            return (paint.IsShowing(edit) || paint.Preview((_, _) => edit)) && paint.Accept("Edit subtitle color");
         }
-        await Dialogs.ShowGradientEditorAsync(new(new(line.Text,TextSelectionStart,TextSelectionEnd),preview,time,RecentColorsPath,Apply)
+        await Dialogs.ShowGradientEditorAsync(new(paint.Source, preview, time, RecentColorsPath, Apply)
         {
-            StartWithRawColor=rawDefault,InitialColor=Resolve(new(AssGradientSurface.Text,1,false)),ResolveColor=Resolve
-        },token);
+            StartWithRawColor = rawDefault,
+            InitialColor = Resolve(new(AssGradientSurface.Text, 1, false)),
+            ResolveColor = Resolve,
+            PreviewEdit = edit => paint.Preview((_, _) => edit),
+            RestorePreview = paint.ClearPreview
+        }, token);
     }
     // A modal result belongs to the exact editor, draft and text range that opened
     // it. Neither tab activation nor edits/undo while it is pending may redirect it.
@@ -206,71 +203,74 @@ public sealed partial class MainWindowViewModel
         token.ThrowIfCancellationRequested();
         if(choice is not null && current())FormatText("Change subtitle font",(text,start,end,style)=>AssFormatting.Apply(text,start,end,new Dictionary<string,string>{{"fn",choice.Family},{"fs",choice.Size}},style,ResolveFormatStyle),true);
     }
-    private async ValueTask FormatColorAsync(int channel,CancellationToken token)
+    private async ValueTask FormatColorAsync(int channel, CancellationToken token)
     {
-        if(Dialogs is null || Draft is null || CaptureFormattingTarget() is not {} current)return;
-        var state=CaretFormatState();
-        AssColor.TryParse(state.GetValueOrDefault(channel+"c"),out var rgb);AssColor.TryParse(state.GetValueOrDefault(channel+"a"),out var alpha);
+        if (Dialogs is not { } dialogs || Draft is null || SelectedEvent is null) return;
+        using var paint = BeginLivePaint();
+        if (paint is null) return;
+        var raw = channel == 0;
+        if (raw) channel = 1;
+        var state = CaretFormatState();
+        AssColor.TryParse(state.GetValueOrDefault(channel + "c"), out var rgb);
+        AssColor.TryParse(state.GetValueOrDefault(channel + "a"), out var alpha);
         var initial = rgb with { Transparency = alpha.Red };
-        var transform = AssTransformColors.Resolve(Draft.Text, TextSelectionStart, TextSelectionEnd);
-        if (transform is { } scope) initial = AssTransformColors.Read(Draft.Text, scope, channel, initial);
-        // The idle editor commit is not a user edit. If it fires during a
-        // modal picker it replaces Draft and changes the document revision,
-        // invalidating an otherwise legitimate color result. Share the
-        // document's existing draft-pause counter with media operations.
-        if(_activeId is not {} owner||!_documents.TryGetValue(owner,out var documentState))return;
-        documentState.MediaDraftPauses++;
-        _editBurstDelay?.Cancel();_editBurstDelay?.Dispose();_editBurstDelay=null;
-        try
+        var source = paint.Source;
+        var transform = AssTransformColors.Resolve(source.Text, source.SelectionStart, source.SelectionEnd);
+        if (transform is { } scope) initial = AssTransformColors.Read(source.Text, scope, channel, initial);
+        if (raw && AssColor.TryParse(FormattingStyle.Get("PrimaryColour"), out var styleColor)) initial = styleColor;
+
+        bool Preview(AssColor color)
         {
-            var target=new AssGradientTarget(AssGradientSurface.Text,channel,false);
-            var alphaTarget=target with{Alpha=true};
-            ColorPaintChoice? paint;
-            if(transform is not null)
+            if (raw)
+                return paint.Preview((edit, _) => AssTransformColors.InsertValue(edit.Text, edit.SelectionStart, edit.SelectionEnd, color));
+            if (color == initial)
             {
-                // Transform-local editing remains a solid-color operation.
-                var color=await Dialogs.ChooseColorAsync(initial,token);
-                paint=color is {} solid?new(solid,null,null,null):null;
+                paint.ClearPreview();
+                return true;
             }
-            else
-                paint=await Dialogs.ChooseColorPaintAsync(initial,
-                    AssGradientEditing.ReadInline(Draft.Text,TextSelectionStart,target),
-                    AssGradientEditing.ReadInline(Draft.Text,TextSelectionStart,alphaTarget),token);
-            token.ThrowIfCancellationRequested();
-            if(paint is null||!current())return;
-            if(paint.Format is {} format)
+            return paint.Preview((edit, style) =>
+                AssTransformColors.Resolve(edit.Text, edit.SelectionStart, edit.SelectionEnd) is not null
+                    ? AssTransformColors.Apply(edit.Text, edit.SelectionStart, edit.SelectionEnd, channel, color)
+                    : AssFormatting.ApplyColor(edit.Text, edit.SelectionStart, edit.SelectionEnd, channel, color, style, ResolveFormatStyle),
+                selectedLines: transform is null);
+        }
+
+        var target = new AssGradientTarget(AssGradientSurface.Text, channel, false);
+        var alphaTarget = target with { Alpha = true };
+        PublishGradientPaint BeginGradient()
+        {
+            var restore = paint.SavePreview();
+            return (gradient, accept) =>
             {
-                FormatText("Change subtitle gradient",(text,start,end,_)=>
+                if (gradient is null) { restore(); return false; }
+                var format = gradient.Format;
+                bool staged = paint.Preview((edit, _) =>
                 {
-                    var edit=new AssTextEdit(text,start,end);
-                    var existing=AssGradientEditing.ReadInline(text,start,target);
-                    var existingAlpha=AssGradientEditing.ReadInline(text,start,alphaTarget);
-                    if(paint.ColorArguments is not null||existing is not null)
-                        edit=AssGradientEditing.Apply(edit.Text,edit.SelectionStart,edit.SelectionEnd,target,
-                            paint.ColorArguments is null?existing!.Format:format,paint.ColorArguments??"()");
-                    if(paint.AlphaArguments is not null||existingAlpha is not null&&paint.ColorArguments is null)
-                        edit=AssGradientEditing.Apply(edit.Text,edit.SelectionStart,edit.SelectionEnd,alphaTarget,
-                            paint.AlphaArguments is null?existingAlpha!.Format:format,paint.AlphaArguments??"()");
+                    var existing = AssGradientEditing.ReadInline(edit.Text, edit.SelectionStart, target);
+                    var existingAlpha = AssGradientEditing.ReadInline(edit.Text, edit.SelectionStart, alphaTarget);
+                    if (gradient.ColorArguments is not null || existing is not null)
+                        edit = AssGradientEditing.Apply(edit.Text, edit.SelectionStart, edit.SelectionEnd, target,
+                            gradient.ColorArguments is null ? existing!.Format : format, gradient.ColorArguments ?? "()");
+                    if (gradient.AlphaArguments is not null || existingAlpha is not null && gradient.ColorArguments is null)
+                        edit = AssGradientEditing.Apply(edit.Text, edit.SelectionStart, edit.SelectionEnd, alphaTarget,
+                            gradient.AlphaArguments is null ? existingAlpha!.Format : format, gradient.AlphaArguments ?? "()");
                     return edit;
-                },true);
-            }
-            else if(paint.Solid is {} chosen)
-            {
-                if(transform is not null)
-                    FormatText("Change transformation color",(text,start,end,_)=>AssTransformColors.Apply(text,start,end,channel,chosen));
-                else
-                    FormatText("Change subtitle color",(text,start,end,style)=>AssFormatting.Apply(text,start,end,new Dictionary<string,string>{{channel+"c",chosen.RgbOverride},{channel+"a",chosen.AlphaOverride}},style,ResolveFormatStyle),true);
-            }
+                }, selectedLines: true);
+                return staged && (!accept || paint.Accept("Change subtitle gradient"));
+            };
         }
-        finally
-        {
-            documentState.MediaDraftPauses--;
-            if(documentState.MediaDraftPauses==0&&!_disposed&&_activeId==owner&&
-                _documents.TryGetValue(owner,out var live)&&ReferenceEquals(live,documentState)&&
-                !documentState.KaraokeEnabled&&Draft?.IsChanged==true&&_editBurstDelay is null)
+        var request = new ColorEditorRequest(initial, color => Preview(color));
+        if (!raw && transform is null)
+            request = request with
             {
-                var delay=new CancellationTokenSource();_editBurstDelay=delay;_=FinalizeBurstAsync(delay.Token);
-            }
-        }
+                Rgb = AssGradientEditing.ReadInline(source.Text, source.SelectionStart, target),
+                Alpha = AssGradientEditing.ReadInline(source.Text, source.SelectionStart, alphaTarget),
+                BeginGradient = BeginGradient
+            };
+
+        var chosen = await dialogs.ChooseLiveColorAsync(request, token);
+        token.ThrowIfCancellationRequested();
+        if (chosen is { } value && Preview(value))
+            paint.Accept(raw ? "Insert color value" : "Change subtitle color");
     }
 }

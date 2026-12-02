@@ -264,14 +264,14 @@ public partial class MainWindow : Window, IEditorDialogs
     private void SearchSelectionApplied(object? sender,EventArgs args)
     {
         if(_model is not {} model)return;
-        var document=model.ActiveDocumentId;var line=model.SelectedEvent;var start=model.TextSelectionStart;var end=model.TextSelectionEnd;
+        var document=model.ActiveDocumentId;var line=model.SelectedEvent;var start=model.TextSelectionStart;var end=model.TextSelectionEnd;var caret=model.TextCursor;
         var generation=++_textSelectionGeneration;
         Dispatcher.UIThread.Post(()=>
         {
             if(generation!=_textSelectionGeneration||!ReferenceEquals(_model,model)||model.ActiveDocumentId!=document||!ReferenceEquals(model.SelectedEvent,line))return;
             // Apply after the new draft binding, retaining focus in the modeless
             // search window or the control which issued Find Next.
-            SubtitleText.CaretIndex=SubtitleText.DisplayIndex(end);SubtitleText.SelectionStart=SubtitleText.DisplayIndex(start);SubtitleText.SelectionEnd=SubtitleText.DisplayIndex(end);
+            SubtitleText.RestoreSourceSelection(caret, start, end);
         });
     }
     private WeakReference<Control>? _previousVideoFocus;
@@ -304,24 +304,33 @@ public partial class MainWindow : Window, IEditorDialogs
         using var registration=token.Register(()=>Dispatcher.UIThread.Post(()=>dialog.Close((AssColor?)null)));
         return await dialog.ShowDialog<AssColor?>(this);
     }
-    public async Task<ColorPaintChoice?> ChooseColorPaintAsync(AssColor color,AssGradientValue? rgb,AssGradientValue? alpha,CancellationToken token=default)
+    public async Task<AssColor?> ChooseLiveColorAsync(ColorEditorRequest request, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var recent=_model?.RecentColorsPath??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Yoake","recent-colors.txt");
-        StyleGradientSelection? gradient=null;
-        var dialog=new AssColorDialog(color,recent,async (owner,initial,corners)=>
+        var recent = _model?.RecentColorsPath ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "Yoake", "recent-colors.txt");
+        async Task<bool> Gradient(Window owner, AssColor initial, bool corners)
         {
-            var format=corners?AssGradientFormat.VSFilterMod:AssGradientFormat.Mangetsu;
-            var picker=new StyleGradientPicker(initial,rgb?.Format==format?rgb.Arguments:null,alpha?.Format==format?alpha.Arguments:null,corners,recent);
-            using var cancelGradient=token.Register(()=>Dispatcher.UIThread.Post(()=>{if(picker.IsVisible)picker.Close(null);}));
-            gradient=await picker.ShowDialog<StyleGradientSelection?>(owner);
-            return gradient is not null;
-        });
-        using var registration=token.Register(()=>Dispatcher.UIThread.Post(()=>{if(dialog.IsVisible)dialog.Close((AssColor?)null);}));
-        var solid=await dialog.ShowDialog<AssColor?>(this);
-        token.ThrowIfCancellationRequested();
-        if(gradient is {} paint)return new(null,paint.Corners?AssGradientFormat.VSFilterMod:AssGradientFormat.Mangetsu,paint.Color,paint.Alpha);
-        return solid is {} chosen?new(chosen,null,null,null):null;
+            if (request.BeginGradient?.Invoke() is not { } publish) return false;
+            var format = corners ? AssGradientFormat.VSFilterMod : AssGradientFormat.Mangetsu;
+            GradientPaintChoice? Convert(StyleGradientSelection? selection) =>
+                selection is { } paint ? new(format, paint.Color, paint.Alpha) : null;
+            var picker = new StyleGradientPicker(initial, request.Rgb?.Format == format ? request.Rgb.Arguments : null,
+                request.Alpha?.Format == format ? request.Alpha.Arguments : null, corners, recent,
+                selection => publish(Convert(selection), false));
+            using var cancelGradient = token.Register(() => Dispatcher.UIThread.Post(() => { if (picker.IsVisible) picker.Close(null); }));
+            var accepted = false;
+            try
+            {
+                var gradient = await picker.ShowDialog<StyleGradientSelection?>(owner);
+                token.ThrowIfCancellationRequested();
+                return accepted = gradient is not null && publish(Convert(gradient), true);
+            }
+            finally { if (!accepted) publish(null, false); }
+        }
+        var dialog = new AssColorDialog(request.Initial, recent, request.BeginGradient is null ? null : Gradient, previewColor: request.Preview);
+        using var registration = token.Register(() => Dispatcher.UIThread.Post(() => { if (dialog.IsVisible) dialog.Close(); }));
+        return await dialog.ShowDialog<AssColor?>(this);
     }
     public async Task<FontChoice?> ChooseFontAsync(string family,string size,CancellationToken token=default)
     {

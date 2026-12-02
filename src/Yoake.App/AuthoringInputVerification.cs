@@ -155,6 +155,9 @@ internal sealed class AuthoringInputVerification(MainWindow window,MainWindowVie
                 _dialog.FindControl<TextBox>("GradientGlobalSlide")!.Text="30";return false;
             case 13:
                 Require(model.SelectedEvent!.Text==_stable,"Gradient preview must leave ASS unchanged until Apply.");
+                Require(Text.SourceText.Contains(@"\grds30\1grd", StringComparison.Ordinal) &&
+                    model.SelectedEvent.DisplayText.Contains(@"\grds30\1grd", StringComparison.Ordinal),
+                    "The live gradient must appear in the actual editor and grid before Apply.");
                 _dialog!.FindControl<Button>("GradientApply")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Require(model.SelectedEvent.Text.Contains(@"\grds30\1grd",StringComparison.Ordinal)&&model.SelectedEvent.Text.Contains(@"\1grds15\future(keep)",StringComparison.Ordinal),
                     "Apply must change the global slide width and preserve per-target width and unrelated tags.");

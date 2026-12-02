@@ -113,6 +113,10 @@ internal static class MultilineFormattingUiVerification
         var color=window.OwnedWindows.OfType<AssColorDialog>().Single();
         color.GetVisualDescendants().OfType<TextBox>().Single(box=>box.Name=="AssHex").Text="&H44332211";await Layout();
         Require(color.SelectedColor==new AssColor(17,34,51,68),"The actual exact-color input includes ASS alpha.");
+        Require(input.SourceText.Contains(@"\1c&H332211&", StringComparison.Ordinal) &&
+            model.Events.Skip(3).All(line => line.DisplayText.Contains(@"\1a&H44&", StringComparison.Ordinal)) &&
+            model.ActiveEditor.Document.Serialize() == before,
+            "Selected rows must preview the picker color and alpha before the batch enters undo history.");
         Press(color.GetVisualDescendants().OfType<Button>().Single(button=>button.Command is RegistryCommand { CommandId:"color/accept" }));
         await Layout();
         Require(!window.OwnedWindows.OfType<AssColorDialog>().Any(),"Actual color button opens and accepts the native dialog.");
@@ -124,7 +128,7 @@ internal static class MultilineFormattingUiVerification
         await Layout();
         var verification=GridSaveVerification.Capture(window,model,after);
         await Invoke(CommandIds.SubtitleSave);
-        verification.VerifySaved(model,path,"Bulk formatting save preserves all unknown columns and metadata.");
+        var saved = verification.VerifySaved(model,path,"Bulk formatting save preserves all unknown columns and metadata.");
         VerifyNonTextFields();
         // Exercise actual toolbar input with a still-uncommitted edit. The
         // picker must remain valid even after the normal idle-commit interval.
@@ -144,7 +148,7 @@ internal static class MultilineFormattingUiVerification
             if(channel==2)
             {
                 await Task.Delay(1200);await Layout();
-                Require(ReferenceEquals(model.Draft,draft)&&draft.IsChanged&&model.ActiveEditor.Document.Serialize()==after,
+                Require(ReferenceEquals(model.Draft,draft)&&draft.IsChanged&&model.ActiveEditor.Document.Serialize()==saved,
                     "An open color picker must pause the idle commit without losing the pending draft.");
             }
             Press(picker.GetVisualDescendants().OfType<Button>().Single(button=>button.Command is RegistryCommand {CommandId:"color/cancel"}));await Layout();

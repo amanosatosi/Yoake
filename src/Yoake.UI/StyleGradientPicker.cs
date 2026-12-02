@@ -16,20 +16,22 @@ internal sealed record StyleGradientSelection(bool Corners,string? Color,string?
 internal sealed class StyleGradientPicker : Window
 {
     private sealed record Stop(double Position,AssColor Color);
-    public StyleGradientPicker(AssColor initial,string? rgb,string? alpha,bool corners,string recentPath)
+    public StyleGradientPicker(AssColor initial,string? rgb,string? alpha,bool corners,string recentPath,
+        Action<StyleGradientSelection?>? preview = null)
     {
         Title=corners?"VSFilterMod Gradient":"Gradient";ShowInTaskbar=false;CanResize=false;Width=corners?350:520;SizeToContent=SizeToContent.Height;WindowStartupLocation=WindowStartupLocation.CenterOwner;FontSize=12;FontWeight=FontWeight.Normal;
         this.Bind(BackgroundProperty,this.GetResourceObservable("AppBackgroundBrush"));
-        Content=CreateEditor(this,initial,rgb,alpha,corners,recentPath,result=>Close(result));
+        Content=CreateEditor(this,initial,rgb,alpha,corners,recentPath,result=>Close(result), preview);
     }
 
     // The standalone style dialog and the line color center share the same
     // stop editor. Inline mode reports only intentional changes.
     internal static Control CreateEditor(Window owner,AssColor initial,string? rgb,string? alpha,bool corners,string recentPath,
-        Action<StyleGradientSelection?>? close=null,Action<StyleGradientSelection>? changed=null,bool alphaOnly=false)
+        Action<StyleGradientSelection?>? close=null,Action<StyleGradientSelection?>? changed=null,bool alphaOnly=false)
     {
         var root=new StackPanel{Margin=new Thickness(close is null?0:10),Spacing=6};
         bool initialized=false;
+        bool published=false;
         bool hadAlpha=!string.IsNullOrWhiteSpace(alpha);
         var angle=new NumericUpDown{Minimum=-360000,Maximum=360000,Increment=1,Width=72,Value=0};
         var stops=new List<Stop>();var selected=0;
@@ -45,12 +47,13 @@ internal sealed class StyleGradientPicker : Window
         IPointer? dragging=null;double dragOffset=0;
         List<Stop>? dragBefore=null;int dragSelected=0;
         var markers=new List<Border>();
+        var slotsAndSwatches=new List<(Button Button, Border Swatch)>();
         string F(double n)=>n.ToString("0.##",CultureInfo.InvariantCulture);
         void Refresh()
         {
             if(!corners)strip.Background=BrushFor(exact.Text,exactAlpha.Text,null,null);
-            if(corners)rows.Children.Clear();
-            else if(!editable||markers.Count!=stops.Count)
+            rows.IsVisible=editable;
+            if(!corners&&(!editable||markers.Count!=stops.Count))
             {
                 handles.Children.Clear();markers.Clear();
             }
@@ -62,6 +65,8 @@ internal sealed class StyleGradientPicker : Window
             syncing=true;position.Value=(decimal)stops[selected].Position;syncing=false;
             if(corners)
             {
+                if (slotsAndSwatches.Count == 0)
+                {
                 // Toshi-ban vcva_tag_gui.cpp: central four slots, four edge
                 // fills and four three-corner fills. Slot order is TL/TR/BL/BR.
                 var grid=new Grid{Name="CornerFillGrid",ColumnDefinitions=new("29,44,14,44,29"),RowDefinitions=new("29,44,44,29"),ColumnSpacing=5,RowSpacing=5,HorizontalAlignment=HorizontalAlignment.Left};
@@ -93,15 +98,26 @@ internal sealed class StyleGradientPicker : Window
                     int k=i;var color=stops[k].Color;
                     var swatch=new Grid{Width=34,Height=34,IsHitTestVisible=false};
                     swatch.Children.Add(new CheckerboardControl());
-                    swatch.Children.Add(new Border{Background=new SolidColorBrush(Color.FromArgb(color.Opacity,color.Red,color.Green,color.Blue))});
+                    var fill = new Border();
+                    swatch.Children.Add(fill);
                     var button=new Button{Name="CornerSlot"+(k+1),Content=swatch,Padding=new Thickness(2),MinHeight=0,MinWidth=0,
                         HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,
                         HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center};
-                    ToolTip.SetTip(button,new[]{"Top left","Top right","Bottom left","Bottom right"}[k]+" · "+color.StyleValue);
                     button.Click+=async(_,_)=>await ChooseSlots([k]);
                     Put(button,1+k/2,1+k%2*2);
+                    slotsAndSwatches.Add((button, fill));
                 }
                 rows.Children.Add(grid);
+                }
+                for (var i = 0; i < slotsAndSwatches.Count; i++)
+                {
+                    var (button, swatch) = slotsAndSwatches[i];
+                    var color = stops[i].Color;
+                    var fill = Color.FromArgb(color.Opacity, color.Red, color.Green, color.Blue);
+                    if (swatch.Background is not ISolidColorBrush previous || previous.Color != fill)
+                        swatch.Background = new SolidColorBrush(fill);
+                    ToolTip.SetTip(button, new[] { "Top left", "Top right", "Bottom left", "Bottom right" }[i] + " · " + color.StyleValue);
+                }
             }
             else
             {
@@ -187,15 +203,44 @@ internal sealed class StyleGradientPicker : Window
         async Task ChooseSlots(int[] slots)
         {
             if(slots.Length==0)return;
-            if(await new AssColorDialog(stops[slots[0]].Color,recentPath).ShowDialog<AssColor?>(owner) is not {} color)return;
-            foreach(var k in slots)
+            var initialColor = stops[slots[0]].Color;
+            var before = stops.ToList();
+            var oldSelection = selected;
+            var oldColor = exact.Text;
+            var oldAlpha = exactAlpha.Text;
+            var oldHadAlpha = hadAlpha;
+            var oldPublished = published;
+            var edited = false;
+            void Update(AssColor color)
             {
-                var previous=stops[k].Color;
-                var next=alphaOnly?previous with{Transparency=color.Transparency}:color;
-                if(previous.Transparency!=next.Transparency)hadAlpha=true;
-                stops[k]=stops[k] with{Color=next};
+                foreach(var k in slots)
+                {
+                    var previous=stops[k].Color;
+                    var next=alphaOnly?previous with{Transparency=color.Transparency}:color;
+                    if(previous.Transparency!=next.Transparency)hadAlpha=true;
+                    stops[k]=stops[k] with{Color=next};
+                }
+                edited = true;
+                selected=slots[0];Write();
             }
-            selected=slots[0];Write();
+            var picker = new AssColorDialog(initialColor,recentPath,previewColor:changed is null ? null : Update);
+            if (await picker.ShowDialog<AssColor?>(owner) is { } color)
+            {
+                if (!edited) Update(color);
+            }
+            else if (edited)
+            {
+                stops = before;
+                selected = oldSelection;
+                hadAlpha = oldHadAlpha;
+                syncing = true;
+                exact.Text = oldColor;
+                exactAlpha.Text = oldAlpha;
+                syncing = false;
+                Refresh();
+                if (oldPublished) Notify();
+                else { published = false; changed?.Invoke(null); }
+            }
         }
         void Read()
         {
@@ -208,8 +253,16 @@ internal sealed class StyleGradientPicker : Window
         void Notify()
         {
             if(!initialized||changed is null)return;
-            changed(new StyleGradientSelection(corners,string.IsNullOrWhiteSpace(exact.Text)?null:exact.Text.Trim(),
-                string.IsNullOrWhiteSpace(exactAlpha.Text)?null:exactAlpha.Text.Trim()));
+            var color = string.IsNullOrWhiteSpace(exact.Text) ? null : exact.Text.Trim();
+            var alpha = string.IsNullOrWhiteSpace(exactAlpha.Text) ? null : exactAlpha.Text.Trim();
+            try
+            {
+                if (color is not null) StyleDefaultProperties.Validate(corners ? "1vc" : "1grd", color);
+                if (alpha is not null) StyleDefaultProperties.Validate(corners ? "1va" : "1gra", alpha);
+                changed(new(corners, color, alpha));
+                published = true;
+            }
+            catch (ArgumentException error) { status.Text = error.Message; }
         }
         if(corners)root.Children.Add(new TextBlock{Text="Four corners · top left, top right, bottom left, bottom right"});
         else
@@ -230,7 +283,8 @@ internal sealed class StyleGradientPicker : Window
         var ok=new Button{Content="OK",IsDefault=true,Width=76,Height=28,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center};var cancel=new Button{Content="Cancel",IsCancel=true,Width=76,Height=28,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center};
         if(close is not null)root.Children.Add(new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Spacing=5,Children={ok,cancel}});
         handles.SizeChanged+=(_,_)=>Refresh();
-        exact.PropertyChanged+=(_,e)=>{if(e.Property==TextBox.TextProperty)Read();};exactAlpha.PropertyChanged+=(_,e)=>{if(e.Property==TextBox.TextProperty)Read();};
+        exact.PropertyChanged+=(_,e)=>{if(e.Property==TextBox.TextProperty&&!syncing){Read();Notify();}};
+        exactAlpha.PropertyChanged+=(_,e)=>{if(e.Property==TextBox.TextProperty&&!syncing){Read();Notify();}};
         angle.ValueChanged+=(_,_)=>{if(!syncing&&editable)Write();};
         position.ValueChanged+=(_,_)=>{if(syncing||!editable||selected<=0||selected>=stops.Count-1||position.Value is not {} value)return;MoveStop((double)value);};
         edit.Click+=async(_,_)=>{if(editable&&stops.Count>0)await Choose(selected);};
@@ -247,6 +301,7 @@ internal sealed class StyleGradientPicker : Window
                 hadAlpha=false;selected=0;editable=true;
                 initialized=false;Write();initialized=true;
                 changed?.Invoke(result);
+                published = true;
             }
         };
         cancel.Click+=(_,_)=>close?.Invoke(null);
@@ -271,6 +326,7 @@ internal sealed class StyleGradientPicker : Window
             if(!AssColor.TryParse(part,out var color))return false;
             positions.Add(pos);stops.Add(new(0,color with{Transparency=baseAlpha}));
         }
+        if (stops.Count < 2) return false;
         if(corners){for(int i=0;i<4;i++)stops[i]=stops[i] with{Position=i%2*100};}
         else
         {

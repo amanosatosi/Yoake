@@ -19,6 +19,20 @@ real two-line layout, Shift+Enter, second-line formatting and preedit isolation.
 Formatting transactions include their before/after source selection snapshots,
 so undo/redo keeps the selected text when tag insertion changes source lengths.
 
+Subtitle color and gradient dialogs preview from a fixed, document-owned draft
+snapshot. Color input updates the edit box and grid immediately. The video
+preview pump picks up the latest subtitle revision, including temporary text
+for other selected rows. These updates pause idle draft commits and leave the
+document source and undo history at the last accepted checkpoint. Apply or OK
+publishes one editor transaction. Cancel, Escape and window close restore the
+last checkpoint, including any draft text and selection that preceded the
+dialog. Nested stop and corner pickers restore their parent gradient on
+cancellation. Color Control Center starts in raw ASS value mode and replaces
+the same value range across adjustments and Apply.
+
+Behavioral reference for the snapshots, range replacement and nested
+gradient operations: [Aegisub Toshi-ban, compact Automation loading revision](https://github.com/amanosatosi/Aegisub_Toshi-ban/tree/9cdc102d296ec6135a44283dfc08ee6e38e81f85/src).
+
 Better View is enabled by default and can be toggled from the edit toolbar. It projects complete Yoake and Toshi-ban motion helper blocks as `{motion tracking}` while retaining their exact ASS source. Show motion data exposes the original block for editing and is owned by the tab; disabling Better View shows raw hard-break escapes and all motion text. Caret offsets map to the source boundaries of compact blocks. Partial edits inside a collapsed block are rejected; an explicit whole-block deletion is allowed. Both display switches leave the draft and undo history unchanged. Better View preference is saved with the other source-generated settings.
 
 Formatting commands analyze static overrides and the inherited style, snap selection boundaries to graphemes/ASS escape units, splice only requested tag parameters and restore the previous state after a selection. Transforms and unknown tags remain untouched. Reset inserts ASS reset semantics; it does not destructively strip arbitrary override blocks. Formatting is a semantic document undo operation, separate from committing previously typed text.

@@ -871,6 +871,9 @@ public sealed partial class EditorWorkflowTests : IDisposable
         public Task<FuriganaReading?> ChooseFuriganaAsync(string source,int start,int end,CancellationToken token=default)=>FuriganaDialog?.Invoke(token)??Task.FromResult<FuriganaReading?>(null);
         public Func<CancellationToken,Task<FontChoice?>>? FontDialog;
         public Func<CancellationToken,Task<AssColor?>>? ColorDialog;
+        public Func<ColorEditorRequest, CancellationToken, Task<AssColor?>>? LiveColorDialog;
+        public Task<AssColor?> ChooseLiveColorAsync(ColorEditorRequest request, CancellationToken token) =>
+            LiveColorDialog?.Invoke(request, token) ?? ChooseColorAsync(request.Initial, token);
         public Func<GradientEditorRequest, CancellationToken, Task>? GradientDialog;
         public Task ShowGradientEditorAsync(GradientEditorRequest request, CancellationToken token) =>
             GradientDialog?.Invoke(request, token) ?? Task.CompletedTask;

@@ -8,4 +8,6 @@ public sealed record GradientEditorRequest(AssTextEdit Source, Func<string, stri
     public bool StartWithRawColor {get;init;}
     public AssColor InitialColor {get;init;}=new(255,255,255,0);
     public Func<AssGradientTarget,AssColor>? ResolveColor {get;init;}
+    public Action<AssTextEdit>? PreviewEdit { get; init; }
+    public Action? RestorePreview { get; init; }
 }

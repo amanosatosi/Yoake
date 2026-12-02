@@ -34,6 +34,18 @@ public sealed class AssTextBox : TextBox
     private readonly HashSet<int> _expandedMotion=[];
     private bool _projecting;
     public bool IsProjecting => _projecting;
+    internal void RestoreSourceSelection(int caret, int start, int end)
+    {
+        var wasProjecting = _projecting;
+        _projecting = true;
+        try
+        {
+            CaretIndex = DisplayIndex(caret);
+            SelectionStart = DisplayIndex(start);
+            SelectionEnd = DisplayIndex(end);
+        }
+        finally { _projecting = wasProjecting; }
+    }
     public int SourceIndex(int display) => Text == _projection.Display ? _projection.ToSource(display) : AssEditorProjection.EncodeNewlines((Text ?? "")[..Math.Clamp(display, 0, Text?.Length ?? 0)]).Length;
     public int DisplayIndex(int source) => _projection.ToDisplay(source);
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)

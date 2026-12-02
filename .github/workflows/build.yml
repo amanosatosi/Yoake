@@ -337,6 +337,32 @@ jobs:
         run: python ci/create_myanmar_font_fixtures.py artifacts/editor-fixtures
       - name: Configure desktop for default workspace verification
         run: .\ci\set_ui_verification_display.ps1
+      - name: Verify packaged live color and gradients
+        if: ${{ !cancelled() && steps.portable_native.conclusion == 'success' }}
+        shell: pwsh
+        run: |
+          $output = New-Item -ItemType Directory -Force -Path artifacts/live-paint-verification
+          $report = Join-Path $output.FullName 'verification.txt'
+          $profile = Join-Path $output.FullName 'profile'
+          $arguments = '--verify-ui-live-paint "{0}" --profile-directory "{1}" --diagnostics-directory "{2}"' -f $report, $profile, $output.FullName
+          $process = Start-Process -FilePath (Resolve-Path artifacts/Yoake/Yoake.exe).Path -ArgumentList $arguments -WindowStyle Hidden -PassThru
+          try {
+            if (-not $process.WaitForExit(90000)) { throw 'Packaged live paint verification timed out.' }
+            if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
+            if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report) -or
+                (Get-Content -LiteralPath $report -Raw) -notmatch '(?m)^PASS:') {
+              throw "Packaged live paint verification failed: $($process.ExitCode)"
+            }
+          } finally {
+            if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
+            $process.Dispose()
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Yoake-Windows-live-paint-verification
+          path: artifacts/live-paint-verification/*.png
+          if-no-files-found: warn
       - name: Verify packaged two-stage Automation loading
         if: ${{ !cancelled() && steps.portable_native.conclusion == 'success' }}
         shell: pwsh

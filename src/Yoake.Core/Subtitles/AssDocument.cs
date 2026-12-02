@@ -102,36 +102,53 @@ public sealed partial class AssDocument
         }
         return _cached = output.ToString();
     }
-    public string SerializePreview(AssEvent? line,IReadOnlyDictionary<string,string>? values)
+    public string SerializePreview(AssEvent? line, IReadOnlyDictionary<string,string>? values,
+        IReadOnlyDictionary<AssEvent, string>? otherText = null)
     {
         var source = Serialize();
         var edited = PreviewEvent(line, values);
-        List<(int Start, int Length, string Text)>? patches = null;
+        Dictionary<int, (int Length, string Text)>? patches = null;
+        AssEvent WithText(AssEvent entry, string text)
+        {
+            var copy = entry.Clone();
+            copy.Text = text;
+            Patch(entry, copy);
+            return copy;
+        }
+        void Patch(AssEvent entry, AssEvent rendered)
+        {
+            var span = _eventSpans[entry];
+            (patches ??= [])[span.Start] = (span.Length, rendered.Serialize());
+        }
         foreach (var entry in Events)
         {
             var current = ReferenceEquals(entry, line) && edited is not null ? edited : entry;
+            if (!ReferenceEquals(entry, line) && otherText?.TryGetValue(entry, out var text) == true)
+                current = WithText(entry, text);
             var kind = MangetsuMetadata.Kind(current);
             if (kind == MangetsuMetadataKind.None) break;
             var rendered = MangetsuMetadata.ForRenderer(current, kind);
             if (!ReferenceEquals(rendered, current))
             {
-                var span = _eventSpans[entry];
-                (patches ??= []).Add((span.Start, span.Length, rendered.Serialize()));
+                Patch(entry, rendered);
                 if (ReferenceEquals(current, edited)) edited = null;
             }
         }
-        if (edited is not null)
-        {
-            var span = _eventSpans[line!];
-            (patches ??= []).Add((span.Start, span.Length, edited.Serialize()));
-        }
+        if (otherText is not null)
+            foreach (var (entry, text) in otherText)
+            {
+                if (ReferenceEquals(entry, line) || !_eventSpans.TryGetValue(entry, out var span) ||
+                    patches?.ContainsKey(span.Start) == true) continue;
+                WithText(entry, text);
+            }
+        if (edited is not null) Patch(line!, edited);
         if (patches is null) return source;
         var output = new StringBuilder(source.Length);
         var copied = 0;
-        foreach (var patch in patches.OrderBy(patch => patch.Start))
+        foreach (var (start, patch) in patches.OrderBy(patch => patch.Key))
         {
-            output.Append(source, copied, patch.Start - copied).Append(patch.Text);
-            copied = patch.Start + patch.Length;
+            output.Append(source, copied, start - copied).Append(patch.Text);
+            copied = start + patch.Length;
         }
         return output.Append(source, copied, source.Length - copied).ToString();
     }

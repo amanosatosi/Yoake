@@ -33,11 +33,8 @@ public interface IEditorDialogs
     void PreviewAlignmentDirection(AlignmentDirections direction, Yoake.Core.Hotkeys.KeyModifiers modifiers) { }
     Task<FontChoice?> ChooseFontAsync(string family,string size,CancellationToken token=default)=>Task.FromResult<FontChoice?>(null);
     Task<AssColor?> ChooseColorAsync(AssColor color,CancellationToken token=default)=>Task.FromResult<AssColor?>(null);
-    async Task<ColorPaintChoice?> ChooseColorPaintAsync(AssColor color,AssGradientValue? rgb,AssGradientValue? alpha,CancellationToken token=default)
-    {
-        var selected=await ChooseColorAsync(color,token);
-        return selected is {} solid?new ColorPaintChoice(solid,null,null,null):null;
-    }
+    Task<AssColor?> ChooseLiveColorAsync(ColorEditorRequest request, CancellationToken token) =>
+        ChooseColorAsync(request.Initial, token);
     Task ShowGradientEditorAsync(GradientEditorRequest request, CancellationToken token) => Task.CompletedTask;
     Task ShowChatStyleEditorAsync(ChatStyleEditorRequest request, CancellationToken token) => Task.CompletedTask;
     Task<ulong?> ChooseSubtitleTrackAsync(IReadOnlyList<Yoake.Core.Media.MatroskaSubtitleTrack> tracks,CancellationToken token=default)=>Task.FromResult<ulong?>(null);
@@ -84,6 +81,3 @@ public interface IAutomationProgressSession
     void Complete(Exception? failure);
 }
 public sealed record FontChoice(string Family,string Size);
-
-// The ordinary channel picker can return solid paint or one gradient format.
-public sealed record ColorPaintChoice(AssColor? Solid,AssGradientFormat? Format,string? ColorArguments,string? AlphaArguments);

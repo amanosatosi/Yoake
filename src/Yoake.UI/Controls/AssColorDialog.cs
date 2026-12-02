@@ -32,11 +32,16 @@ public class AssColorDialog : Window
     private readonly ScreenColorDropper _dropper=new();
     private IPointer? _lastPointer;
     private bool _sync,_valid=true;
+    private AssColor _lastPublished;
+    protected event Action<AssColor>? ColorChanged;
     public AssColor SelectedColor=>_color;
     protected bool IsColorValid=>_valid;
-    public AssColorDialog(AssColor color,string? historyPath=null,Func<Window,AssColor,bool,Task<bool>>? editGradient=null,bool embedded=false)
+    public AssColorDialog(AssColor color,string? historyPath=null,Func<Window,AssColor,bool,Task<bool>>? editGradient=null,bool embedded=false,
+        Action<AssColor>? previewColor=null)
     {
         _color=color;_recent=new(historyPath??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Yoake","recent-colors.txt"));
+        _lastPublished = color;
+        ColorChanged = previewColor;
         Title="Select Color";Width=624;SizeToContent=SizeToContent.Height;CanResize=false;ShowInTaskbar=false;WindowStartupLocation=WindowStartupLocation.CenterOwner;FontSize=12;FontWeight=FontWeight.Normal;
         this.Bind(BackgroundProperty,this.GetResourceObservable("AppBackgroundBrush"));
         var root=new Grid{Name="CompactColorLayout",Margin=new Thickness(8),ColumnDefinitions=new("312,*"),RowDefinitions=new("Auto,Auto"),ColumnSpacing=6,RowSpacing=6};Content=root;
@@ -123,7 +128,13 @@ public class AssColorDialog : Window
             ActionButton(bar,"color/accept","OK",()=>{if(_valid){RememberColor();Close((AssColor?)_color);}return Task.CompletedTask;},accept:true);
             ActionButton(bar,"color/cancel","Cancel",()=>{Close();return Task.CompletedTask;},cancel:true);
         }
-        AddHandler(KeyDownEvent,(_,e)=>{if(e.Key==Key.Escape&&_dropper.IsSampling){_dropper.Cancel();e.Handled=true;}},RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent,(_,e)=>
+        {
+            if (e.Key != Key.Escape) return;
+            if (_dropper.IsSampling) _dropper.Cancel();
+            else Close();
+            e.Handled = true;
+        },RoutingStrategies.Tunnel);
         Deactivated+=(_,_)=>_dropper.Cancel();Closed+=(_,_)=>_dropper.Cancel();Refresh();
     }
     // Color history is optional; failure must not block color selection.
@@ -181,5 +192,9 @@ public class AssColorDialog : Window
         if(updateExact)_exact.Text=_color.StyleValue;if(updateHtml)_html.Text=ColorSpace.Html(_color);
         _preview.Background=new SolidColorBrush(Color.FromArgb(_color.Opacity,_color.Red,_color.Green,_color.Blue));
         _transparencyGradient.Background=new LinearGradientBrush{StartPoint=new(0,0,RelativeUnit.Relative),EndPoint=new(0,1,RelativeUnit.Relative),GradientStops=[new(Color.FromRgb(_color.Red,_color.Green,_color.Blue),0),new(Colors.Transparent,1)]};_sync=false;
+        if (_color == _lastPublished) return;
+        _lastPublished = _color;
+        try { ColorChanged?.Invoke(_color); }
+        catch (ArgumentException error) { _error.Text = error.Message; }
     }
 }

@@ -34,8 +34,11 @@ internal sealed class GradientEditorWindow : AssColorDialog
     private readonly StackPanel _slideControls=new(){Spacing=4};
     private readonly StackPanel _formatControls=new(){Spacing=4};
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly StylePreviewControl _preview = new() { Name = "GradientPreview" };
+    private readonly StylePreviewControl _preview = new() { Name = "GradientPreview", LiveUpdates = true };
     private AssTextEdit _base;
+    private string? _previewText;
+    private (int Start, int End)? _rawValueRange;
+    private bool _rawChanged;
     private bool _loading;
 
     private AssGradientTarget Target
@@ -127,9 +130,14 @@ internal sealed class GradientEditorWindow : AssColorDialog
         void SwitchMode()
         {
             rawPicker.IsVisible=RawMode;advanced.IsVisible=!RawMode;
-            apply.IsVisible=!RawMode;
             ok.Content=RawMode?"Insert":"OK";
-            if(RawMode){Width=650;Height=465;_status.Text="Insert the exact ASS RGB value at the caret.";}
+            if(RawMode)
+            {
+                Width=650;Height=465;
+                if (_rawChanged) PreviewRawColor();
+                else _request.RestorePreview?.Invoke();
+                _status.Text="Insert the exact ASS RGB value at the caret.";
+            }
             else{Width=780;Height=620;SelectTarget();}
         }
         _mode.SelectionChanged+=(_,_)=>SwitchMode();
@@ -158,28 +166,45 @@ internal sealed class GradientEditorWindow : AssColorDialog
             catch (Exception error) { _status.Text = error.Message; }
         };
         clear.Click += (_, _) => _arguments.Text = "()";
-        apply.Click += (_, _) => Commit();
+        ColorChanged += _ => { if (RawMode) { _rawChanged = true; PreviewRawColor(); } };
+        apply.Click += (_, _) => { if (RawMode) CommitRawColor(); else Commit(); };
         ok.Click += (_, _) =>
         {
-            if(RawMode)
-            {
-                if(!IsColorValid)return;
-                try
-                {
-                    var edit=AssTransformColors.InsertValue(_base.Text,_base.SelectionStart,_base.SelectionEnd,SelectedColor);
-                    if(!_request.Apply(edit)){_status.Text="The subtitle changed. Reopen Color Control Center.";return;}
-                    RememberColor();Close();
-                }
-                catch(ArgumentException error){_status.Text=error.Message;}
-            }
-            else if(Commit())Close();
+            if (RawMode ? CommitRawColor() : Commit()) Close();
         };
         cancel.Click += (_, _) => Close();
-        Closed += (_, _) => _preview.Dispose();
+        Closed += (_, _) => { _preview.Dispose(); _request.RestorePreview?.Invoke(); };
         SwitchMode();
     }
 
     private AssGradientValue? Existing(AssGradientTarget target) => AssGradientEditing.ReadInline(_base.Text, _base.SelectionStart, target);
+
+    private AssTextEdit RawColorEdit() => AssTransformColors.InsertValue(_base.Text,
+        _rawValueRange?.Start ?? _base.SelectionStart, _rawValueRange?.End ?? _base.SelectionEnd, SelectedColor);
+
+    private void PreviewRawColor()
+    {
+        try { _request.PreviewEdit?.Invoke(RawColorEdit()); _status.Text = ""; }
+        catch (ArgumentException error) { _status.Text = error.Message; }
+    }
+
+    private bool CommitRawColor()
+    {
+        if (!IsColorValid) return false;
+        try
+        {
+            var edit = RawColorEdit();
+            if (!_request.Apply(edit)) { _status.Text = "The subtitle changed. Reopen Color Control Center."; return false; }
+            _base = edit;
+            _rawValueRange = (edit.SelectionEnd - SelectedColor.RgbOverride.Length, edit.SelectionEnd);
+            _paints.Clear();
+            _widths.Clear();
+            _previewText = null;
+            RememberColor();
+            return true;
+        }
+        catch (ArgumentException error) { _status.Text = error.Message; return false; }
+    }
 
     private void SelectTarget()
     {
@@ -258,6 +283,9 @@ internal sealed class GradientEditorWindow : AssColorDialog
         {
             var edit = Build();
             _status.Text = "";
+            _request.PreviewEdit?.Invoke(edit);
+            if (edit.Text == _previewText) return;
+            _previewText = edit.Text;
             _preview.Update(_request.Preview(edit.Text), _request.PreviewTime);
         }
         catch (ArgumentException error) { _status.Text = error.Message; }
@@ -271,6 +299,8 @@ internal sealed class GradientEditorWindow : AssColorDialog
             if (edit.Text != _base.Text && !_request.Apply(edit))
             { _status.Text = "The subtitle changed. Reopen the gradient editor."; return false; }
             _base = edit;
+            _rawValueRange = null;
+            _rawChanged = false;
             _paints.Clear();
             _widths.Clear();
             SelectTarget();
@@ -305,20 +335,47 @@ internal sealed class GradientEditorWindow : AssColorDialog
             var start=corners?0:1;
             return "("+string.Join(',',fields.Select((field,i)=>i<start||field.Trim().EndsWith('%')?field:"&HFFFFFF&"))+")";
         }
+        var alphaTarget = target with { Alpha = true };
+        var alphaPaint = _paints.GetValueOrDefault(alphaTarget);
+        var existingAlpha = Existing(alphaTarget);
+        var alphaValue = target.Alpha ? value : alphaPaint?.Format == format ? alphaPaint.Value :
+            existingAlpha?.Format == format ? existingAlpha.Arguments : null;
+        var originalPaint = _paints.GetValueOrDefault(target);
+        var originalArguments = _arguments.Text;
         _inline.Content=StyleGradientPicker.CreateEditor(this,initial,target.Alpha?Dummy(value):value,
-            target.Alpha?value:null,corners,_request.RecentColorsPath,changed:result=>
+            alphaValue is "()" ? null : alphaValue,corners,_request.RecentColorsPath,changed:result=>
             {
                 if(_loading||RawMode||SolidMode||Target!=target||Format!=format)return;
                 _writingInline=true;
                 try
                 {
-                    _arguments.Text=(target.Alpha?result.Alpha:result.Color)??"()";
-                    if(!target.Alpha&&result.Alpha is {} alpha&&target.Surface!=AssGradientSurface.WaitingOutline)
-                        _paints[target with{Alpha=true}]=new(format,alpha);
-                    SavePaint();
+                    if (result is null)
+                    {
+                        RestorePaint(target, originalPaint);
+                        RestorePaint(alphaTarget, alphaPaint);
+                        _arguments.Text = originalArguments;
+                        RefreshPreview();
+                    }
+                    else
+                    {
+                        _arguments.Text=(target.Alpha?result.Alpha:result.Color)??"()";
+                        if(!target.Alpha&&target.Surface!=AssGradientSurface.WaitingOutline)
+                        {
+                            if (result.Alpha is { } alpha) _paints[alphaTarget] = new(format, alpha);
+                            else if (result.Color is null && alphaValue is not null) _paints[alphaTarget] = new(format, "()");
+                            else RestorePaint(alphaTarget, alphaPaint);
+                        }
+                        SavePaint();
+                    }
                 }
                 finally{_writingInline=false;}
             },alphaOnly:target.Alpha);
+    }
+
+    private void RestorePaint(AssGradientTarget target, Paint? paint)
+    {
+        if (paint is null) _paints.Remove(target);
+        else _paints[target] = paint;
     }
 
     private async Task EditStopsAsync()
@@ -328,10 +385,31 @@ internal sealed class GradientEditorWindow : AssColorDialog
         var initial=_request.ResolveColor?.Invoke(target)??_request.InitialColor;
         if(AssColor.TryParse(_arguments.Text,out var parsed))
             initial=target.Alpha?initial with{Transparency=parsed.Red}:parsed with{Transparency=initial.Transparency};
-        if(await new AssColorDialog(initial,_request.RecentColorsPath).ShowDialog<AssColor?>(this) is not {} color)return;
-        _arguments.Text=target.Alpha?color.AlphaOverride:color.RgbOverride;
-        if(!target.Alpha&&color.Transparency!=initial.Transparency&&target.Surface!=AssGradientSurface.WaitingOutline)
-            _paints[target with{Alpha=true}]=new(null,color.AlphaOverride);
-        SavePaint();
+        var alphaTarget = target with { Alpha = true };
+        var originalPaint = _paints.GetValueOrDefault(target);
+        var originalAlpha = _paints.GetValueOrDefault(alphaTarget);
+        var originalArguments = _arguments.Text;
+        void SetArguments(string? text)
+        {
+            _writingInline = true;
+            try { _arguments.Text = text; }
+            finally { _writingInline = false; }
+        }
+        void Update(AssColor color)
+        {
+            SetArguments(target.Alpha ? color.AlphaOverride : color.RgbOverride);
+            if (!target.Alpha && target.Surface != AssGradientSurface.WaitingOutline)
+            {
+                if (color.Transparency != initial.Transparency) _paints[alphaTarget] = new(null, color.AlphaOverride);
+                else RestorePaint(alphaTarget, originalAlpha);
+            }
+            SavePaint();
+        }
+        if (await new AssColorDialog(initial, _request.RecentColorsPath, previewColor: Update).ShowDialog<AssColor?>(this) is not null)
+            return;
+        RestorePaint(target, originalPaint);
+        RestorePaint(alphaTarget, originalAlpha);
+        SetArguments(originalArguments);
+        RefreshPreview();
     }
 }
