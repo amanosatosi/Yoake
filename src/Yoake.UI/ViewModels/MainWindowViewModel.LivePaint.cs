@@ -180,14 +180,11 @@ public sealed partial class MainWindowViewModel
 
             using (var transaction = Editor.Undo.BeginTransaction(name))
             {
-                using (Editor.Document.BeginUpdate())
-                {
-                    Editor.EditEvent(_line, _draft.Values);
-                    for (var i = 1; i < edits.Length; i++)
-                        if (edits[i].Text != _rows[i].Source.Text)
-                            Editor.SetField(_rows[i].Line, "Text", edits[i].Text, name);
-                    Editor.Undo.Execute(new DelegateUndoOperation(name, () => Bookmark(before), () => Bookmark(after)));
-                }
+                Editor.EditEvent(_line, _draft.Values);
+                for (var i = 1; i < edits.Length; i++)
+                    if (edits[i].Text != _rows[i].Source.Text)
+                        Editor.SetField(_rows[i].Line, "Text", edits[i].Text, name);
+                Editor.Undo.Execute(new DelegateUndoOperation(name, () => Bookmark(before), () => Bookmark(after)));
                 transaction.Commit();
             }
             _working = null;
