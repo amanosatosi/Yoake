@@ -43,6 +43,7 @@ internal static class Program
     public static AppBuilder BuildAvaloniaApp() => BuildAvaloniaApp(new StartupOptions());
     private static AppBuilder BuildAvaloniaApp(StartupOptions options) => AppBuilder.Configure(() => new App(options))
         .With(TypographyUiAcceptanceVerification.Options(options))
+        .With(WindowsRenderingOptions())
         .UsePlatformDetect().LogToTrace()
         .AfterPlatformServicesSetup(_ => { Logger.Sink = new StartupLogSink(Logger.Sink); TypographyUiAcceptanceVerification.Install(options); })
         .AfterSetup(_ =>
@@ -54,6 +55,32 @@ internal static class Program
                 // Leave Handled false. A fatal UI exception must still terminate.
             };
         });
+
+    // Prefer the low-latency Windows presentation path. Keep all original
+    // fallbacks and allow an A/B comparison without rebuilding the application.
+    private static Win32PlatformOptions WindowsRenderingOptions()
+    {
+        var options = new Win32PlatformOptions();
+        if (!OperatingSystem.IsWindows()) return options;
+        var useDefault = string.Equals(Environment.GetEnvironmentVariable("YOAKE_WIN32_COMPOSITION"),
+            "default", StringComparison.OrdinalIgnoreCase);
+        if (!useDefault)
+        {
+            options.RenderingMode = new[]
+            {
+                Win32RenderingMode.AngleEgl, Win32RenderingMode.Software
+            };
+            options.CompositionMode = new[]
+            {
+                Win32CompositionMode.LowLatencyDxgiSwapChain,
+                Win32CompositionMode.WinUIComposition,
+                Win32CompositionMode.DirectComposition,
+                Win32CompositionMode.RedirectionSurface
+            };
+        }
+        StartupDiagnostics.Checkpoint($"Requested Windows rendering: {string.Join(", ", options.RenderingMode)}; composition: {string.Join(", ", options.CompositionMode)}");
+        return options;
+    }
 
     internal static void Fatal(string context, Exception exception)
     {
