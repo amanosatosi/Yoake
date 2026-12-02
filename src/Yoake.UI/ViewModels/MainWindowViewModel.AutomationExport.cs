@@ -17,10 +17,18 @@ public sealed partial class MainWindowViewModel
         try
         {
             var filters = AutomationExportPipeline.Filters(AutomationScripts.Where(e => e.Script is not null).Select(e => e.Script!));
-            // Reload/remove cancels the entire chain before any output is written.
-            var registrations = filters.Select(f => _automationEntries.First(e => ReferenceEquals(e.Script, f.Script)).Lifetime.Token.Register(cancellation.Cancel)).ToArray();
+            // The export window can remain open across a replacement. Retain
+            // every interpreter represented by its configuration until it closes.
+            var leases = new List<AutomationInterpreter.Lease>();
+            var registrations = new List<CancellationTokenRegistration>();
             try
             {
+                foreach (var script in filters.Select(filter => filter.Script).Distinct(ReferenceEqualityComparer.Instance))
+                {
+                    var item = _automationEntries.First(entry => ReferenceEquals(entry.Script, script));
+                    leases.Add(item.Interpreter!.Acquire());
+                    registrations.Add(item.Lifetime.Token.Register(cancellation.Cancel));
+                }
                 var services = CreateAutomationServices(id, null, interactive: false);
                 List<AutomationExportOption> options = [];
                 foreach (var filter in filters)
@@ -69,7 +77,11 @@ public sealed partial class MainWindowViewModel
                 catch (Exception e) { failure = e; throw; }
                 finally { progress?.Complete(failure); }
             }
-            finally { foreach (var registration in registrations) registration.Dispose(); }
+            finally
+            {
+                foreach (var registration in registrations) registration.Dispose();
+                foreach (var lease in leases) lease.Dispose();
+            }
         }
         catch (OperationCanceledException) { SubtitleStatus = "Export cancelled; output discarded"; }
         finally { _automationRuns.Remove(id); ScheduleAutomationValidation(); }

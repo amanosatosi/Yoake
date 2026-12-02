@@ -9,6 +9,9 @@ public enum AutomationCompatibility
     YoakeNative
 }
 
+public readonly record struct AutomationSourceInspection(AutomationCompatibility Compatibility, bool UsesDependencyControl,
+    bool ExplicitCompatibility);
+
 public static class AutomationCompatibilityClassifier
 {
     public static string DisplayName(this AutomationCompatibility compatibility) => compatibility switch
@@ -18,18 +21,23 @@ public static class AutomationCompatibilityClassifier
         _ => "Aegisub 3.2.2"
     };
 
-    public static AutomationCompatibility Classify(string source, bool modernDirectory, AutomationCompatibility? userOverride = null)
+    public static AutomationCompatibility Classify(string source, bool modernDirectory, AutomationCompatibility? userOverride = null) =>
+        userOverride ?? Inspect(source, modernDirectory).Compatibility;
+
+    public static AutomationSourceInspection Inspect(string source, bool modernDirectory, AutomationCompatibility? userOverride = null,
+        CancellationToken cancellationToken = default)
     {
-        if (userOverride is { } manual) return manual;
-        var tokens = Tokenize(source).ToArray();
-        var imports = new HashSet<string>(StringComparer.Ordinal) { "require" };
+        var tokens = Tokenize(source, cancellationToken).ToArray();
+        var imports = new HashSet<string>(StringComparer.Ordinal) { "require", "include" };
         var optional = new HashSet<string>(StringComparer.Ordinal) { "pcall", "xpcall" };
         var moduleNames = new Dictionary<string, string>(StringComparer.Ordinal);
         var modern = modernDirectory;
+        var dependencyControl = false;
         AutomationCompatibility? declared = null;
 
         for (var i = 0; i < tokens.Length; i++)
         {
+            if ((i & 1023) == 0) cancellationToken.ThrowIfCancellationRequested();
             var name = At(i);
             if (name.Kind != TokenKind.Name) continue;
             if (At(i + 1).Text == "=" && At(i - 1).Text is not ("." or ":"))
@@ -40,7 +48,7 @@ public static class AutomationCompatibilityClassifier
                 var isImport = value.Kind == TokenKind.Name && imports.Contains(value.Text);
                 var isOptional = value.Kind == TokenKind.Name && optional.Contains(value.Text);
                 var standalone = !StartsArgument(At(valueIndex + 1)) || At(valueIndex + 1).Line != value.Line;
-                if (name.Text != "require") SetAlias(imports, name.Text, isImport && standalone);
+                if (name.Text is not ("require" or "include")) SetAlias(imports, name.Text, isImport && standalone);
                 if (name.Text is not ("pcall" or "xpcall")) SetAlias(optional, name.Text, isOptional && standalone);
                 if (value.Kind == TokenKind.String) moduleNames[name.Text] = value.Text;
                 else moduleNames.Remove(name.Text);
@@ -70,13 +78,28 @@ public static class AutomationCompatibilityClassifier
             if (module.Kind == TokenKind.String || module.Kind == TokenKind.Name && moduleNames.ContainsKey(module.Text))
             {
                 var value = module.Kind == TokenKind.String ? module.Text : moduleNames[module.Text];
-                modern |= value == "l0.DependencyControl" || value.StartsWith("l0.DependencyControl.", StringComparison.Ordinal)
-                    || value is "aegisub.lfs" or "aegisub.internal.ffi" or "aegisub.internal.argcheck";
+                dependencyControl |= IsDependencyControl(value);
+                modern |= value is "aegisub.lfs" or "aegisub.internal.ffi" or "aegisub.internal.argcheck";
             }
         }
-        return declared ?? (modern ? AutomationCompatibility.Aegisub35 : AutomationCompatibility.Aegisub322);
+        return new(userOverride ?? declared ?? (modern || dependencyControl ? AutomationCompatibility.Aegisub35 : AutomationCompatibility.Aegisub322),
+            dependencyControl, userOverride.HasValue || declared.HasValue);
 
         Token At(int index) => (uint)index < (uint)tokens.Length ? tokens[index] : new("", TokenKind.Symbol, -1);
+    }
+
+    public static bool IsDependencyControl(string name)
+    {
+        var remaining = name.AsSpan();
+        while (!remaining.IsEmpty)
+        {
+            var separator = remaining.IndexOfAny('.', '/', '\\');
+            var component = separator < 0 ? remaining : remaining[..separator];
+            if (component.Equals("DependencyControl", StringComparison.OrdinalIgnoreCase)) return true;
+            if (separator < 0) break;
+            remaining = remaining[(separator + 1)..];
+        }
+        return false;
     }
 
     private static void SetAlias(HashSet<string> aliases, string name, bool enabled)
@@ -89,12 +112,13 @@ public static class AutomationCompatibilityClassifier
     private enum TokenKind { Name, String, Symbol }
     private readonly record struct Token(string Text, TokenKind Kind, int Line);
 
-    private static IEnumerable<Token> Tokenize(string source)
+    private static IEnumerable<Token> Tokenize(string source, CancellationToken token)
     {
         var line = 0;
         var index = 0;
         while (index < source.Length)
         {
+            token.ThrowIfCancellationRequested();
             var c = source[index];
             if (char.IsWhiteSpace(c) || c == '\uFEFF')
             {

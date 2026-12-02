@@ -28,6 +28,16 @@ public sealed record AutomationFileDialogRequest(string Title, string DefaultDir
 public sealed record AutomationFilterBinding(IAutomationScript Script, AutomationExportFilter Filter, string Name);
 public sealed record AutomationFilterSettings(AutomationFilterBinding Binding, IReadOnlyDictionary<string, object?> Values);
 
+public sealed record AutomationLoadSource(string Path, string Source, AutomationPathResolver Paths, AutomationSourceInspection Inspection)
+{
+    public AutomationLoadSource ForDependencyControl() => Inspection.ExplicitCompatibility ? this :
+        this with { Paths = Paths.WithCompatibility(Path, Inspection.Compatibility == AutomationCompatibility.Aegisub322
+            ? AutomationCompatibility.Aegisub35 : Inspection.Compatibility) };
+}
+
+public sealed class AutomationDependencyDeferredException() :
+    Exception("DependencyControl initialization deferred to the sequential loading stage.");
+
 // Host services are document/session values, never raw Lua state or UI objects.
 // Implementations marshal platform/UI operations; the provider calls on workers.
 public interface IAutomationHostServices
@@ -75,4 +85,7 @@ public interface IAutomationRuntimeProvider
     // clipboard remain available to require() and master-script top-level code.
     ValueTask<IAutomationScript> LoadAsync(string path, AutomationPathResolver paths, IAutomationHostServices? platformServices, CancellationToken cancellationToken)
         => LoadAsync(path, paths, cancellationToken);
+    ValueTask<IAutomationScript> LoadPreparedAsync(AutomationLoadSource source, IAutomationHostServices? platformServices,
+        bool allowDependencyControl, AutomationDiagnostics? diagnostics, CancellationToken cancellationToken)
+        => LoadAsync(source.Path, source.Paths, platformServices, cancellationToken);
 }

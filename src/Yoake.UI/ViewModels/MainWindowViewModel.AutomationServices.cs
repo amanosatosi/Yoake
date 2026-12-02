@@ -9,8 +9,13 @@ namespace Yoake.UI.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private IAutomationHostServices CreateAutomationPlatformServices(AutomationPathResolver paths)
-        => new EditorAutomationServices(null, new Dictionary<string, object?>(), null, null, [], paths, Dialogs, null, _automationLog, interactive: true);
+    private Func<AutomationPathResolver, CancellationToken, IAutomationHostServices> CaptureAutomationPlatformServices()
+    {
+        var dialogs = Dialogs;
+        var log = _automationLog;
+        return (paths, token) => new EditorAutomationServices(null, new Dictionary<string, object?>(), null, null, [],
+            paths, dialogs, null, log, interactive: true, token);
+    }
     private IAutomationHostServices CreateAutomationServices(Guid id, IAutomationProgressSession? progress, bool interactive)
     {
         var state = _documents[id]; var document = state.Editor.Document;
@@ -43,7 +48,8 @@ public sealed partial class MainWindowViewModel
 
     private sealed class EditorAutomationServices(string? fileName, IReadOnlyDictionary<string, object?> properties,
         AutomationTimecodeView? timecodes, AutomationVideoSize? size, IReadOnlyList<int> keyframes, AutomationPathResolver paths,
-        IEditorDialogs? dialogs, IAutomationProgressSession? progress, IAppLog log, bool interactive) : IAutomationHostServices
+        IEditorDialogs? dialogs, IAutomationProgressSession? progress, IAppLog log, bool interactive,
+        CancellationToken operationToken = default) : IAutomationHostServices
     {
         public string? FileName => fileName;
         public IReadOnlyDictionary<string, object?> ProjectProperties => properties;
@@ -57,7 +63,12 @@ public sealed partial class MainWindowViewModel
         public string? ClipboardGet()
         {
             if (dialogs is null) return null;
-            var value = Dispatcher.UIThread.InvokeAsync(dialogs.ReadClipboardAsync).GetAwaiter().GetResult();
+            operationToken.ThrowIfCancellationRequested();
+            var value = Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                operationToken.ThrowIfCancellationRequested();
+                return dialogs.ReadClipboardAsync();
+            }).WaitAsync(operationToken).GetAwaiter().GetResult();
             return string.IsNullOrEmpty(value) ? null : value;
         }
         public bool ClipboardSet(string text)
@@ -65,7 +76,13 @@ public sealed partial class MainWindowViewModel
             // v3.2.2 clipboard_set has no document/progress-context restriction.
             // DisplayDialog and PickFiles retain their separate context guards.
             if (dialogs is null) return false;
-            Dispatcher.UIThread.InvokeAsync(() => dialogs.WriteClipboardAsync(text)).GetAwaiter().GetResult(); return true;
+            operationToken.ThrowIfCancellationRequested();
+            Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                operationToken.ThrowIfCancellationRequested();
+                return dialogs.WriteClipboardAsync(text);
+            }).WaitAsync(operationToken).GetAwaiter().GetResult();
+            return true;
         }
         public AutomationDialogResult DisplayDialog(AutomationDialogRequest request, CancellationToken token)
         {

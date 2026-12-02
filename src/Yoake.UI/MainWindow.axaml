@@ -864,6 +864,25 @@
 </Button><TextBlock Grid.Column="1" Text="{Binding DisplayLayer}" FontSize="{DynamicResource YoakeUiGridFontSizeSmall}" Margin="4,0" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="2" Text="{Binding DisplayStart}" FontSize="{DynamicResource YoakeUiGridFontSizeSmall}" Margin="4,0" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="3" Text="{Binding DisplayEnd}" FontSize="{DynamicResource YoakeUiGridFontSizeSmall}" Margin="4,0" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="4" Text="{Binding DisplayStyle}" FontSize="{DynamicResource YoakeUiGridFontSizeSmall}" Margin="4,0" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="5" Text="{Binding DisplayActor}" FontSize="{DynamicResource YoakeUiGridFontSizeSmall}" Margin="4,0" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="6" Text="{Binding DisplayEffect}" FontSize="{DynamicResource YoakeUiGridFontSizeSmall}" Margin="4,0" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="7" Text="{Binding DisplayMarginL}" FontSize="{DynamicResource YoakeUiGridFontSizeSmall}" Margin="4,0" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="8" Text="{Binding DisplayMarginR}" FontSize="{DynamicResource YoakeUiGridFontSizeSmall}" Margin="4,0" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="9" Text="{Binding DisplayMarginV}" FontSize="{DynamicResource YoakeUiGridFontSizeSmall}" Margin="4,0" TextTrimming="CharacterEllipsis" /><controls:SubtitleGridText Grid.Column="10" SourceText="{Binding DisplayText}" Margin="4,0" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource YoakeUiGridFontSize}" FontFamily="{DynamicResource YoakeUiGridFontFamily}" Foreground="{DynamicResource IconForegroundBrush}" />
 <controls:SubtitleRowOutline Grid.ColumnSpan="11" Stroke="{DynamicResource TabAccentBrush}" IsVisible="{Binding IsCurrent}" />
 </Grid></DataTemplate></ListBox.ItemTemplate></ListBox></Grid></Border>
+    <Button Name="AutomationLoadIndicator" Grid.Row="4" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,12"
+            Padding="7,3" IsVisible="{Binding AutomationLoadingVisible}" Command="{Binding Actions[automation/manager]}"
+            ToolTip.Tip="{Binding AutomationLoadingTooltip}" AutomationProperties.Name="{Binding AutomationLoadingText}"
+            Background="{DynamicResource CommandBarBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1">
+      <StackPanel Orientation="Horizontal" Spacing="5">
+        <Panel Width="14" Height="14" VerticalAlignment="Center">
+          <PathIcon Data="{x:Static icons:IconGeometries.AutomationManager}" Foreground="{DynamicResource VisualToolPrimaryBrush}"
+                    IsVisible="{Binding !AutomationLoadingFailed}" />
+          <PathIcon Data="{x:Static icons:IconGeometries.AutomationManager}" Foreground="{DynamicResource VisualToolWarningBrush}"
+                    IsVisible="{Binding AutomationLoadingFailed}" />
+        </Panel>
+        <StackPanel Spacing="2">
+          <TextBlock Text="{Binding AutomationLoadingText}" FontSize="{DynamicResource YoakeUiFontSizeTiny}" />
+          <ProgressBar Height="2" MinHeight="0" Maximum="100" Value="{Binding AutomationLoadingPercent}"
+                       IsVisible="{Binding AutomationLoadingBarVisible}" IsIndeterminate="{Binding AutomationLoadingIndeterminate}"
+                       Foreground="{DynamicResource VisualToolPrimaryBrush}" />
+        </StackPanel>
+      </StackPanel>
+    </Button>
     <Border Name="SubtitleLoadingOverlay" Grid.RowSpan="5" Background="#99000000" IsVisible="{Binding OpeningSubtitle}">
       <Border Background="{DynamicResource AppBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="20" Width="380" HorizontalAlignment="Center" VerticalAlignment="Center">
         <StackPanel Spacing="10">

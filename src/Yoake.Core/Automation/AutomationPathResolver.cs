@@ -38,6 +38,15 @@ public sealed class AutomationPathResolver
         return compatibility == Compatibility ? this : new(masterScript, _configuredIncludes, _tokens, compatibility);
     }
 
+    public AutomationLoadSource InspectSource(string masterScript, string source, CancellationToken cancellationToken = default)
+    {
+        var inspection = AutomationCompatibilityClassifier.Inspect(source, _modernDirectory, CompatibilityOverride, cancellationToken);
+        return new(masterScript, source, WithCompatibility(masterScript, inspection.Compatibility), inspection);
+    }
+
+    internal AutomationPathResolver WithCompatibility(string script, AutomationCompatibility compatibility) =>
+        compatibility == Compatibility ? this : new(script, _configuredIncludes, _tokens, compatibility);
+
     private static bool IsWithin(string path,string root)
     {
         if(!Path.IsPathFullyQualified(root))return false;
@@ -99,21 +108,41 @@ public sealed class AutomationPathResolver
         return null;
     }
 
-    public static IReadOnlyList<string> Discover(IEnumerable<string> directories, CancellationToken cancellationToken)
+    public static IReadOnlyList<string> Discover(IEnumerable<string> directories, CancellationToken cancellationToken,
+        Action<string, Exception>? report = null)
     {
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        HashSet<string> paths = new(comparer);
+        HashSet<string> visited = new(comparer);
+        List<string> paths = [];
         foreach (var directory in directories)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!Path.IsPathFullyQualified(directory)) throw new ArgumentException("Autoload directories must be absolute.");
-            if (!Directory.Exists(directory)) continue;
-            foreach (var path in Directory.EnumerateFiles(directory).Order(comparer))
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (Path.GetExtension(path).ToLowerInvariant() is ".lua" or ".moon") paths.Add(Path.GetFullPath(path));
+                if (!Path.IsPathFullyQualified(directory)) throw new ArgumentException("Autoload directories must be absolute.");
+                if (!Directory.Exists(directory)) continue;
+                var original = Path.GetFullPath(directory);
+                var canonical = CanonicalDirectory(new DirectoryInfo(original));
+                if (!visited.Add(canonical)) continue;
+                var files = new List<string>();
+                foreach (var path in Directory.EnumerateFiles(original))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (Path.GetExtension(path).ToLowerInvariant() is ".lua" or ".moon") files.Add(path);
+                }
+                paths.AddRange(files.Order(comparer).ThenBy(path => path, StringComparer.Ordinal));
             }
+            catch (Exception error) when (report is not null && error is IOException or UnauthorizedAccessException or ArgumentException)
+            { report(directory, error); }
         }
-        return paths.Order(comparer).ToArray();
+        return paths;
+    }
+
+    private static string CanonicalDirectory(DirectoryInfo directory)
+    {
+        if (directory.Parent is not { } parent) return directory.FullName;
+        var candidate = new DirectoryInfo(Path.Combine(CanonicalDirectory(parent), directory.Name));
+        return Path.TrimEndingDirectorySeparator(candidate.Attributes.HasFlag(FileAttributes.ReparsePoint)
+            ? candidate.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? candidate.FullName : candidate.FullName);
     }
 }

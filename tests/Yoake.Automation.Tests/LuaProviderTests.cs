@@ -27,6 +27,33 @@ public sealed partial class LuaProviderTests : IDisposable
     private static AutomationInvocation Context(AutomationSubtitleDocument subs) => new(subs, [2], 2, new Services());
 
     [Fact]
+    public async Task DynamicDependencyImportIsDeferredBeforePreloadSideEffectsEvenThroughPcall()
+    {
+        var evidence = Path.Combine(_root, "dependency-ran.txt");
+        var quoted = evidence.Replace("\\", "/", StringComparison.Ordinal);
+        var source = $$"""
+            local name = 'l0.' .. 'Dependency' .. 'Control'
+            package.preload[name] = function()
+              local file = assert(io.open([=[{{quoted}}]=], 'w'))
+              file:write('initialized')
+              file:close()
+              return true
+            end
+            local ok = pcall(require, name)
+            if ok then aegisub.register_macro('Deferred script', '', function() end) end
+            """;
+        var path = Path.Combine(_root, "dynamic.lua");
+        var prepared = new AutomationPathResolver(path, []).InspectSource(path, source);
+        Assert.False(prepared.Inspection.UsesDependencyControl);
+        await Assert.ThrowsAsync<AutomationDependencyDeferredException>(async () =>
+            await _provider.LoadPreparedAsync(prepared, null, false, null, CancellationToken.None));
+        Assert.False(File.Exists(evidence));
+        using var loaded = await _provider.LoadPreparedAsync(prepared.ForDependencyControl(), null, true, null, CancellationToken.None);
+        Assert.Equal("Deferred script", Assert.Single(loaded.Macros).Name);
+        Assert.Equal("initialized", File.ReadAllText(evidence));
+    }
+
+    [Fact]
     public async Task ModernAndLegacyRuntimesStayIndependentInOneProcess()
     {
         var modernRoot=Path.Combine(_root,"automation-3.5-above");var legacyRoot=Path.Combine(_root,"automation");

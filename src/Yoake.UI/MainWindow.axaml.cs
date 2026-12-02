@@ -58,7 +58,7 @@ public partial class MainWindow : Window, IEditorDialogs
         RegisterFileDropHost(this);
         Opened+=(_,_)=>{UpdateChrome();UpdateEmbeddedVideoHost();};
         Loaded+=(_,_)=>SyncSelection();
-        Opened+=StartAutomation;
+        Loaded+=StartAutomation;
         LayoutUpdated+=(_,_)=>{UpdateUiFontLayout();UpdateEditorMinimumHeight();UpdateChrome();};
         ScalingChanged+=(_,_)=>Dispatcher.UIThread.Post(()=>{UpdateChrome();RefreshVideoScaling();});
         PropertyChanged+=(_,e)=>{if(e.Property==WindowStateProperty)Dispatcher.UIThread.Post(UpdateChrome);};

@@ -19,10 +19,13 @@ public sealed class AutomationScriptItem(string path, Guid? documentId)
     public string Description => Error ?? Script?.Metadata.Description ?? "Loading…";
     public string Author => Script?.Metadata.Author ?? "";
     public string Version => Script?.Metadata.Version ?? "";
-    public string Status => Error is not null ? "Failed" : Script is null ? "Loading" : $"{Script.Macros.Count} macros, {Script.Filters.Count} filters";
+    public string Status => Error is not null ? Script is null ? "Failed" : "Reload failed · previous version active"
+        : Loading ? Script is null ? "Loading" : "Reloading · current version active"
+        : Script is null ? "Not loaded" : $"{Script.Macros.Count} macros, {Script.Filters.Count} filters";
     public string? Error { get; internal set; }
-    internal IAutomationScript? Script;
-    internal CancellationTokenSource Lifetime = new();
+    internal IAutomationScript? Script => Interpreter?.Script;
+    internal AutomationInterpreter? Interpreter;
+    internal CancellationTokenSource Lifetime { get; } = new();
     internal bool Loading;
     internal string? StoredReference;
     public override string ToString() => $"{Name} — {Scope} — {Status}";
@@ -141,7 +144,7 @@ public sealed partial class MainWindowViewModel
             await SynchronizeDocumentAutomationAsync(id, token);
         });
         Register(CommandIds.AutomationReload, "Reload script", async (invocation, token) => { if (invocation.Parameter is AutomationScriptItem item) await ReloadAutomationScriptAsync(item, token); });
-        Register(CommandIds.AutomationRescan, "Rescan autoload", async (_, token) => await RescanAutomationAsync(token), _ => !_automationScanning);
+        Register(CommandIds.AutomationRescan, "Rescan autoload", async (_, token) => await RescanAutomationAsync(token));
         Register(CommandIds.AutomationExport, "Export subtitles…", ExportAutomationAsync, context => context.DocumentId is { } id && !_automationRuns.ContainsKey(id));
         Register(CommandIds.AutomationPaths, "Search paths…", async (invocation, token) =>
         {
@@ -166,55 +169,16 @@ public sealed partial class MainWindowViewModel
         return item;
     }
 
-    private async Task ReloadAutomationScriptAsync(AutomationScriptItem item, CancellationToken token)
+    private Task RemoveAutomationScriptAsync(AutomationScriptItem item)
     {
-        if (item.Loading || !_automationEntries.Contains(item) || _disposed) return;
-        item.Loading = true;
-        item.Lifetime.Cancel(); item.Lifetime.Dispose(); item.Lifetime = new();
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, item.Lifetime.Token, _automationLifetime.Token);
-        var old = item.Script; item.Script = null; item.Error = null;
-        _automationCatalog.SetScript(item.DocumentId, item.Path, null);
-        OnPropertyChanged(nameof(AutomationScripts));
-        try
-        {
-            if (old is not null) await Task.Run(old.Dispose);
-            var resolver = new AutomationPathResolver(item.Path, AutomationIncludeDirectories, AutomationTokens(item.DocumentId), CompatibilityOverride(item));
-            var loaded = await AutomationRuntimeProvider.LoadAsync(item.Path, resolver, CreateAutomationPlatformServices(resolver), cancellation.Token);
-            if (_disposed || cancellation.IsCancellationRequested || !_automationEntries.Contains(item)) { await Task.Run(loaded.Dispose); return; }
-            item.Script = loaded;
-            _automationCatalog.SetScript(item.DocumentId, item.Path, loaded);
-        }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-        catch (Exception e) { item.Error = e.ToString(); _registry.ReportFailure(CommandIds.AutomationLoad, e); }
-        finally { item.Loading = false; OnPropertyChanged(nameof(AutomationScripts)); ScheduleAutomationValidation(); }
-    }
-
-    private async Task RemoveAutomationScriptAsync(AutomationScriptItem item)
-    {
-        if (!_automationEntries.Remove(item)) return;
+        if (!_automationEntries.Remove(item)) return Task.CompletedTask;
         item.Lifetime.Cancel();
-        var script = item.Script; item.Script = null;
+        item.Interpreter?.Retire();
+        item.Interpreter = null;
         if (!_disposed) _automationCatalog.SetScript(item.DocumentId, item.Path, null);
         OnPropertyChanged(nameof(AutomationScripts));
-        if (script is not null) await Task.Run(script.Dispose);
         item.Lifetime.Dispose();
-    }
-
-    private async Task RescanAutomationAsync(CancellationToken token)
-    {
-        if (_automationScanning) return;
-        _automationScanning = true; _registry.NotifyStateChanged();
-        try
-        {
-            foreach (var item in _automationEntries.Where(e => e.DocumentId is null).ToArray()) await RemoveAutomationScriptAsync(item);
-            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, _automationLifetime.Token);
-            var paths = new AutomationPathResolver(Path.Combine(AppContext.BaseDirectory, "context.lua"), [], AutomationTokens(null));
-            var directories = AutomationAutoloadDirectories.Select(paths.DecodePath).ToArray();
-            var files = await Task.Run(() => AutomationPathResolver.Discover(directories, cancellation.Token), cancellation.Token);
-            await ReloadAutomationSkinsAsync(cancellation.Token);
-            foreach (var path in files) { cancellation.Token.ThrowIfCancellationRequested(); await LoadAutomationScriptAsync(path, null, cancellation.Token); }
-        }
-        finally { _automationScanning = false; _registry.NotifyStateChanged(); }
+        return Task.CompletedTask;
     }
 
     private IReadOnlyDictionary<string, string> AutomationTokens(Guid? documentId)
@@ -237,7 +201,9 @@ public sealed partial class MainWindowViewModel
         if (_automationLayoutEditing || command.Context.DocumentId is not { } id || !_documents.TryGetValue(id, out var state) || id != _activeId || _automationRuns.ContainsKey(id) || !CommitDraft()) return;
         CancelGesture(); StopPlayback();
         CancelAutomationValidation();
-        var item = _automationEntries.First(e => ReferenceEquals(e.Script, binding.Script));
+        var item = _automationEntries.FirstOrDefault(e => ReferenceEquals(e.Script, binding.Script));
+        if (item?.Interpreter is not { } interpreter) return;
+        using var lease = interpreter.Acquire();
         var progress = Dialogs?.BeginAutomationProgress(binding.Macro.Name);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, _automationLifetime.Token, item.Lifetime.Token, progress?.CancellationToken ?? CancellationToken.None);
         _automationRuns[id] = cancellation;
@@ -332,6 +298,9 @@ public sealed partial class MainWindowViewModel
                 // The catalog already supplies true/null/false when neither
                 // callback exists. Cloning a large document cannot add a result.
                 if (!binding.Macro.HasValidation && !binding.Macro.HasToggle) continue;
+                var interpreter = _automationEntries.FirstOrDefault(item => ReferenceEquals(item.Script, binding.Script))?.Interpreter;
+                if (interpreter is null) continue;
+                using var lease = interpreter.Acquire();
                 var diagnostics = _automationDiagnosticsEnabled ? new AutomationDiagnostics() : null;
                 var validationStarted = diagnostics?.Start() ?? 0;
                 using var subs = new AutomationSubtitleDocument(state.Editor.Document, writable: false, diagnostics: diagnostics);
@@ -368,8 +337,10 @@ public sealed partial class MainWindowViewModel
         _automationLifetime.Cancel(); DisposeAutomationSkinWatchers(); CancelAutomationValidation(); _automationCatalog.Dispose();
         foreach (var item in _automationEntries.ToArray())
         {
-            item.Lifetime.Cancel(); var script = item.Script; item.Script = null;
-            if (script is not null) _ = Task.Run(script.Dispose);
+            item.Lifetime.Cancel();
+            item.Interpreter?.Retire();
+            item.Interpreter = null;
+            item.Lifetime.Dispose();
         }
         _automationEntries.Clear();
     }

@@ -3,6 +3,8 @@ using Avalonia.Platform.Storage;
 using Avalonia.Platform;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using Avalonia.Threading;
+using System.Diagnostics;
 using Yoake.UI.Commands;
 using Yoake.Core.Automation;
 using Yoake.Core.Commands;
@@ -69,6 +71,7 @@ public partial class MainWindow
             !ReferenceEquals(_automationMenuPreferences, preferences) || _automationMenuSkinRevision != revision || _automationHighContrast != highContrast;
         if (rebuild)
         {
+            var started = Stopwatch.GetTimestamp();
             while (AutomationMacroMenu.Items.Count > 4) AutomationMacroMenu.Items.RemoveAt(4);
             _automationMenuItems.Clear(); _automationMenuInitialized = true;
             _automationMenuStructure = structure;
@@ -103,6 +106,7 @@ public partial class MainWindow
                 }
             }
             if (entries.Count == 0) AutomationMacroMenu.Items.Add(new MenuItem { Header = "No Automation macros loaded", IsEnabled = false });
+            _model?.LogAutomationMenuLoad(started);
         }
         foreach (var entry in entries)
         {
@@ -118,6 +122,8 @@ public partial class MainWindow
     {
         if (_automationStarted || _model is null) return;
         _automationStarted = true;
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        if (!IsVisible || _model is null) return;
         if (this.GetPlatformSettings() is { } settings)
         {
             settings.ColorValuesChanged += AutomationPlatformColorsChanged;

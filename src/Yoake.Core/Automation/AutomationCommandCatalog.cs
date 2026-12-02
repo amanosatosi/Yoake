@@ -35,26 +35,37 @@ public sealed class AutomationCommandCatalog : IDisposable
     private static string Normalize(string path) => OperatingSystem.IsWindows()
         ? System.IO.Path.GetFullPath(path).ToUpperInvariant() : System.IO.Path.GetFullPath(path);
 
-    // The caller owns script disposal and must cancel an active run before
-    // disposing/replacing its interpreter. This catalog owns only commands.
-    public void SetScript(Guid? documentId, string path, IAutomationScript? script)
+    // The caller owns interpreter leases. Registry publication happens once
+    // after all registrations for this batch have been validated.
+    public void SetScript(Guid? documentId, string path, IAutomationScript? script) =>
+        SetScripts(documentId, [(path, script)], replaceScope: false);
+
+    public void SetScripts(Guid? documentId, IReadOnlyList<(string Path, IAutomationScript? Script)> scripts,
+        bool replaceScope, Action? commitOwners = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var normalized = Normalize(path);
-        if (script is not null)
+        var updates = scripts.Select(item => (Path: Normalize(item.Path), Registration: Prepare(item.Path, item.Script))).ToArray();
+        if (replaceScope)
+            foreach (var key in _scripts.Keys.Where(key => key.Scope == documentId).ToArray()) _scripts.Remove(key);
+        foreach (var (path, registration) in updates)
         {
-            var macros = script.Macros.ToDictionary(m => CommandId(path, m.Name), StringComparer.Ordinal);
-            foreach (var id in macros.Keys)
-            {
-                if (_registry.TryGet(id, out var existing) && !_commands.ContainsKey(id))
-                    throw new InvalidOperationException($"Automation command ID '{id}' is owned by another controller.");
-            }
-            _scripts[(documentId, normalized)] = new(documentId, normalized, script, macros);
+            if (registration is not null) _scripts[(documentId, path)] = registration;
+            else _scripts.Remove((documentId, path));
         }
-        else _scripts.Remove((documentId, normalized));
         foreach (var key in _validation.Keys.Where(k => k.Document == documentId || documentId is null).ToArray())
-            _validation.Remove(key);
+            if (!ReferenceEquals(Resolve(key.Document, key.Command)?.Script, _validation[key].Script)) _validation.Remove(key);
+        commitOwners?.Invoke();
         Rebuild();
+
+        Registration? Prepare(string path, IAutomationScript? script)
+        {
+            if (script is null) return null;
+            var macros = script.Macros.ToDictionary(macro => CommandId(path, macro.Name), StringComparer.Ordinal);
+            foreach (var id in macros.Keys)
+                if (_registry.TryGet(id, out _) && !_commands.ContainsKey(id))
+                    throw new InvalidOperationException($"Automation command ID '{id}' is owned by another controller.");
+            return new(documentId, Normalize(path), script, macros);
+        }
     }
 
     public void RemoveDocument(Guid documentId)

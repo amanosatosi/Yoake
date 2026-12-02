@@ -31,6 +31,8 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
     private bool _disposed;
     private int _nextRead;
     private string? _initialSource;
+    private bool _guardDependencyControl, _deferred;
+    private AutomationDiagnostics? _loadDiagnostics;
     public string Path { get; }
     public AutomationScriptMetadata Metadata { get; private set; }
     public AutomationCompatibility Compatibility => _paths.Compatibility;
@@ -53,16 +55,25 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
         catch { _owner.Free(); throw; }
     }
 
-    public void Initialize(string adapter, string source, CancellationToken cancellationToken)
+    public void Initialize(string adapter, string source, CancellationToken cancellationToken,
+        bool allowDependencyControl = true, AutomationDiagnostics? diagnostics = null)
     {
         _cancellation = cancellationToken;
-        Run(adapter, "@Yoake/automation/host.lua", cancellationToken);
+        _guardDependencyControl = !allowDependencyControl;
+        _loadDiagnostics = diagnostics;
+        using (diagnostics?.Measure("interpreter.bootstrap"))
+            Run(adapter, "@Yoake/automation/host.lua", cancellationToken);
         // The adapter's loader handles Unicode paths and .moon without relying
         // on process CWD or Lua's ANSI filesystem functions.
         _initialSource = source;
         _collectAppearance = true;
-        try { Run($"include({Literal(Path)})", "@" + Path, cancellationToken); }
-        finally { _initialSource = null; _collectAppearance = false; }
+        try
+        {
+            using (diagnostics?.Measure("interpreter.master_inclusive"))
+                Run($"include({Literal(Path)})", "@" + Path, cancellationToken);
+            Run("if __yoake_finish_initialization then __yoake_finish_initialization() end", "=finish initialization", cancellationToken);
+        }
+        finally { _initialSource = null; _collectAppearance = false; _guardDependencyControl = false; _loadDiagnostics = null; }
         if (_scriptStyle is not null || _macroStyles.Count != 0 || _submenuStyles.Count != 0)
             Appearance = new(_scriptStyle, _macroStyles, _submenuStyles);
         using var result = JsonDocument.Parse(Run("return __yoake_metadata()", "=metadata", cancellationToken) ?? "{}");
@@ -187,6 +198,7 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
         var result = pointer == IntPtr.Zero ? null : Marshal.PtrToStringUTF8(pointer);
         diagnostics?.Finish("provider.execute", started);
         cancellationToken.ThrowIfCancellationRequested();
+        if (_deferred) throw new AutomationDependencyDeferredException();
         if (status != 0) throw new InvalidOperationException($"Automation script '{Path}' failed:\n{result}");
         return result;
     }
@@ -248,6 +260,14 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
         if ((op == "dialog" || op.StartsWith("file_dialog_", StringComparison.Ordinal)) && _mode != "run") throw new InvalidOperationException("This Automation invocation cannot open a dialog.");
         switch (op)
         {
+            case "load_options": return [_guardDependencyControl, _loadDiagnostics is not null];
+            case "guard_dependency":
+                GuardDependencyControl(Text(1));
+                return [];
+            case "load_profile":
+                if (_loadDiagnostics is { } timings)
+                    foreach (var sample in Arg(1).EnumerateObject()) timings.Record("lua." + sample.Name, sample.Value.GetDouble());
+                return [];
             case "appearance_set":
                 if (!_collectAppearance || ++_appearanceCalls > 128) return [false];
                 try
@@ -286,10 +306,18 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
                     _initialSource = null;
                     return [source];
                 }
+                GuardDependencyControl(file);
                 return [File.ReadAllText(file, new UTF8Encoding(false, true)).TrimStart('\uFEFF')];
-            case "include_path": return [_paths.ResolveInclude(Text(1))];
+            case "include_path":
+                var include = Text(1);
+                if (_initialSource is null || !string.Equals(include, Path, StringComparison.OrdinalIgnoreCase))
+                    GuardDependencyControl(include);
+                return [_paths.ResolveInclude(include)];
             case "package_path": return [_paths.PackagePath];
-            case "module_path": return [_paths.ResolveModule(Text(1), Text(2))];
+            case "module_path":
+                var module = Text(1);
+                GuardDependencyControl(module);
+                return [_paths.ResolveModule(module, Text(2))];
             case "decode_path": return [services?.DecodePath(_paths.RewriteProfilePath(Text(1))) ?? _paths.DecodePath(Text(1))];
             case "register_macro":
                 var name = Text(2);
@@ -364,6 +392,17 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
                 return [dialog.Button, dialog.Values];
             default: throw new NotSupportedException($"Automation API '{op}' is not implemented yet.");
         }
+    }
+
+    private void GuardDependencyControl(string name)
+    {
+        if (!_guardDependencyControl || !AutomationCompatibilityClassifier.IsDependencyControl(name)) return;
+        _deferred = true;
+        // A Lua pcall may consume the transport error. Keep the native count hook
+        // armed and reject this result even if the master returns successfully.
+        if (_paths.IsModern) CancelModern(_runtime);
+        else Cancel(_runtime);
+        throw new AutomationDependencyDeferredException();
     }
 
     private AutomationLine Line(JsonElement table, JsonElement token, bool writing = false)

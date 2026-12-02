@@ -36,6 +36,7 @@ public partial class App : Application
                 AppContext.BaseDirectory,
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
             StartupDiagnostics.Checkpoint($"Settings path resolved: {settingsPath}");
+            if (_startup.AutomationLoadingAcceptance) AutomationLoadingAcceptance.Prepare(_startup.ProfileDirectory!);
             var settingsStore = new SettingsStore(settingsPath);
             var settingsWarnings = new List<string>();
             var settings = settingsStore.Load(message => { settingsWarnings.Add(message); StartupDiagnostics.Checkpoint(message); });
@@ -118,6 +119,7 @@ public partial class App : Application
                 else if(_startup.FontCollectorAcceptance)new FontCollectorUiAcceptanceVerification(desktop,window,viewModel,_startup).Start();
                 else if(_startup.AudioTimingAcceptance)new AudioTimingUiAcceptanceVerification(desktop,window,viewModel,_startup).Start();
                 else if (_startup.AutomationAppearanceAcceptance) new AutomationAppearanceAcceptance(desktop, window, viewModel, _startup).Start();
+                else if (_startup.AutomationLoadingAcceptance) new AutomationLoadingAcceptance(desktop, window, viewModel, _startup).Start();
                 else if (_startup.StyleImportAndFoldingAcceptance) new StyleImportAndFoldingAcceptance(desktop, window, viewModel, _startup).Start();
                 else new UiStartupVerification(desktop, window, viewModel, _startup).Start();
             }

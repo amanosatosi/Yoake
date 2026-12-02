@@ -5,9 +5,15 @@ on:
     branches: [main, csharp-ban, automation-4-layer, "codex/**", "sol/**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      automation_loading_baseline_run:
+        description: Windows package run ID for the optional Automation loading comparison
+        required: false
+        type: string
 
 permissions:
   contents: read
+  actions: read
 
 # A newer commit supersedes the same branch/PR's expensive native packaging.
 # Every check still runs on the replacement commit.
@@ -331,6 +337,34 @@ jobs:
         run: python ci/create_myanmar_font_fixtures.py artifacts/editor-fixtures
       - name: Configure desktop for default workspace verification
         run: .\ci\set_ui_verification_display.ps1
+      - name: Verify packaged two-stage Automation loading
+        if: ${{ !cancelled() && steps.portable_native.conclusion == 'success' }}
+        shell: pwsh
+        run: |
+          $output = New-Item -ItemType Directory -Force -Path artifacts/automation-loading-verification
+          $report = Join-Path $output.FullName 'verification.txt'
+          $profile = Join-Path $output.FullName 'profile'
+          $env:YOAKE_AUTOMATION_LOAD_WORKERS = '2'
+          $env:YOAKE_AUTOMATION_LOAD_PROFILE = '1'
+          $arguments = '--verify-ui-automation-loading "{0}" --profile-directory "{1}" --diagnostics-directory "{2}"' -f $report, $profile, $output.FullName
+          $process = Start-Process -FilePath (Resolve-Path artifacts/Yoake/Yoake.exe).Path -ArgumentList $arguments -WindowStyle Hidden -PassThru
+          try {
+            if (-not $process.WaitForExit(90000)) { throw 'Packaged Automation loading verification timed out.' }
+            if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
+            if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report) -or
+                (Get-Content -LiteralPath $report -Raw) -notmatch '(?m)^PASS:') {
+              throw "Packaged Automation loading verification failed: $($process.ExitCode)"
+            }
+          } finally {
+            if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
+            $process.Dispose()
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Yoake-Automation-loading-verification
+          path: artifacts/automation-loading-verification
+          if-no-files-found: warn
       - name: Verify packaged Automation appearances and capture visual states
         shell: pwsh
         run: |
@@ -399,6 +433,29 @@ jobs:
               (Get-Content -LiteralPath $report -Raw) -notmatch '(?m)^PASS:') {
             throw "Style import and folding verification failed: $($process.ExitCode)"
           }
+      - name: Download pre-change Automation loading benchmark package
+        id: automation_benchmark_baseline
+        if: ${{ !cancelled() && steps.portable_native.conclusion == 'success' && (inputs.automation_loading_baseline_run != '' || contains(github.event.head_commit.message, '[automation-loading-benchmark]')) }}
+        uses: actions/download-artifact@v8
+        with:
+          name: Yoake-Windows-x64-NativeAOT-portable
+          run-id: ${{ inputs.automation_loading_baseline_run || '46758088187' }}
+          github-token: ${{ github.token }}
+          path: artifacts/automation-loading-baseline
+      - name: Compare Automation loading on the same Windows runner
+        if: ${{ !cancelled() && steps.automation_benchmark_baseline.conclusion == 'success' }}
+        shell: pwsh
+        run: |
+          $baseline = 'artifacts/automation-loading-baseline'
+          Expand-Archive -LiteralPath "$baseline/Yoake-Windows-x64-portable.zip" -DestinationPath "$baseline/package"
+          $old = Get-ChildItem -LiteralPath "$baseline/package" -Filter Yoake.exe -Recurse | Select-Object -First 1
+          .\ci\benchmark_automation_loading.ps1 -Baseline $old.FullName -Candidate artifacts/Yoake/Yoake.exe -Output artifacts/automation-loading-measurements
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && steps.automation_benchmark_baseline.conclusion == 'success' }}
+        with:
+          name: Yoake-Automation-loading-measurements
+          path: artifacts/automation-loading-measurements
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v7
         if: always()
         with:

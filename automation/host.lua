@@ -60,14 +60,46 @@ if jit then jit.on = function() end end -- retain cancellable interpreter hooks
 -- Maintained LuaJIT 2.1 omits these deprecated 5.1 aliases by default.
 math.mod = math.mod or math.fmod
 string.gfind = string.gfind or string.gmatch
+local block_dependency, measure_loading = host('load_options')
+local load_profile = measure_loading and {parse=0, modules=0} or nil
+local original_require, loading_require = require
+if block_dependency or load_profile then
+  local protected = pcall
+  loading_require = function(name)
+    if block_dependency and type(name) == 'string'
+      and ('.'..name:lower():gsub('[/\\]', '.')..'.'):find('.dependencycontrol.', 1, true) then
+      host('guard_dependency', name)
+    end
+    if not load_profile then return original_require(name) end
+    local started = diagnostic_clock()
+    local ok, value = protected(original_require, name)
+    load_profile.modules = load_profile.modules + diagnostic_clock() - started
+    if not ok then error(value, 2) end
+    return value
+  end
+  require = loading_require
+end
+function __yoake_finish_initialization()
+  block_dependency = false
+  if load_profile then host('load_profile', load_profile) end
+  load_profile = nil
+  if require == loading_require then require = original_require end
+  __yoake_finish_initialization = nil
+end
+
 local function load_source(path)
   local text = host('read_file', path)
+  local started = load_profile and diagnostic_clock()
+  local fn, err
   if path:lower():sub(-5) == '.moon' then
     moon_sources['@'..path] = text
     moon_location(true)
-    return require('moonscript').loadstring(text, '@'..path)
+    fn, err = require('moonscript').loadstring(text, '@'..path)
+  else
+    fn, err = compile(text, '@'..path)
   end
-  return compile(text, '@'..path)
+  if load_profile then load_profile.parse = load_profile.parse + diagnostic_clock() - started end
+  return fn, err
 end
 function include(name)
   local path = host('include_path', name)
