@@ -310,8 +310,9 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
                 return [File.ReadAllText(file, new UTF8Encoding(false, true)).TrimStart('\uFEFF')];
             case "include_path":
                 var include = Text(1);
-                if (_initialSource is null || !string.Equals(include, Path, StringComparison.OrdinalIgnoreCase))
-                    GuardDependencyControl(include);
+                var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+                if (_initialSource is { } && string.Equals(include, Path, pathComparison)) return [Path];
+                GuardDependencyControl(include);
                 return [_paths.ResolveInclude(include)];
             case "package_path": return [_paths.PackagePath];
             case "module_path":
