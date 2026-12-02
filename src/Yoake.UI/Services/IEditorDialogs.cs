@@ -33,11 +33,6 @@ public interface IEditorDialogs
     void PreviewAlignmentDirection(AlignmentDirections direction, Yoake.Core.Hotkeys.KeyModifiers modifiers) { }
     Task<FontChoice?> ChooseFontAsync(string family,string size,CancellationToken token=default)=>Task.FromResult<FontChoice?>(null);
     Task<AssColor?> ChooseColorAsync(AssColor color,CancellationToken token=default)=>Task.FromResult<AssColor?>(null);
-    async Task<ColorPaintChoice?> ChooseColorPaintAsync(AssColor color,AssGradientValue? rgb,AssGradientValue? alpha,CancellationToken token=default)
-    {
-        var chosen=await ChooseColorAsync(color,token);
-        return chosen is {} solid?new ColorPaintChoice(solid,null,null,null):null;
-    }
     Task ShowGradientEditorAsync(GradientEditorRequest request, CancellationToken token) => Task.CompletedTask;
     Task ShowChatStyleEditorAsync(ChatStyleEditorRequest request, CancellationToken token) => Task.CompletedTask;
     Task<ulong?> ChooseSubtitleTrackAsync(IReadOnlyList<Yoake.Core.Media.MatroskaSubtitleTrack> tracks,CancellationToken token=default)=>Task.FromResult<ulong?>(null);

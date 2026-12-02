@@ -304,24 +304,6 @@ public partial class MainWindow : Window, IEditorDialogs
         using var registration=token.Register(()=>Dispatcher.UIThread.Post(()=>dialog.Close((AssColor?)null)));
         return await dialog.ShowDialog<AssColor?>(this);
     }
-    public async Task<ColorPaintChoice?> ChooseColorPaintAsync(AssColor color,AssGradientValue? rgb,AssGradientValue? alpha,CancellationToken token=default)
-    {
-        token.ThrowIfCancellationRequested();
-        var recent=_model?.RecentColorsPath??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Yoake","recent-colors.txt");
-        StyleGradientSelection? gradient=null;
-        var dialog=new AssColorDialog(color,recent,async (owner,initial,corners)=>
-        {
-            var format=corners?AssGradientFormat.VSFilterMod:AssGradientFormat.Mangetsu;
-            var picker=new StyleGradientPicker(initial,rgb?.Format==format?rgb.Arguments:null,alpha?.Format==format?alpha.Arguments:null,corners,recent);
-            using var cancelGradient=token.Register(()=>Dispatcher.UIThread.Post(()=>{if(picker.IsVisible)picker.Close(null);}));
-            gradient=await picker.ShowDialog<StyleGradientSelection?>(owner);
-            return gradient is not null;
-        });
-        using var registration=token.Register(()=>Dispatcher.UIThread.Post(()=>{if(dialog.IsVisible)dialog.Close((AssColor?)null);}));
-        var solid=await dialog.ShowDialog<AssColor?>(this);
-        if(gradient is {} paint)return new(null,paint.Corners?AssGradientFormat.VSFilterMod:AssGradientFormat.Mangetsu,paint.Color,paint.Alpha);
-        return solid is {} selected?new(selected,null,null,null):null;
-    }
     public async Task<FontChoice?> ChooseFontAsync(string family,string size,CancellationToken token=default)
     {
         token.ThrowIfCancellationRequested();

@@ -149,18 +149,7 @@ internal sealed class StyleGradientPicker : Window
         root.Children.Add(rows);root.Children.Add(ops);if(corners)add.IsVisible=remove.IsVisible=reverse.IsVisible=flat.IsVisible=false;
         root.Children.Add(new TextBlock{Text="Color arguments"});root.Children.Add(exact);root.Children.Add(new TextBlock{Text="Alpha arguments"});root.Children.Add(exactAlpha);root.Children.Add(status);
         var ok=new Button{Content="OK",IsDefault=true,Width=76,Height=28,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center};var cancel=new Button{Content="Cancel",IsCancel=true,Width=76,Height=28,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center};
-        var footer=new Grid{ColumnDefinitions=new("*,Auto")};
-        var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Spacing=5,Children={ok,cancel}};
-        Grid.SetColumn(buttons,1);footer.Children.Add(buttons);
-        Opened+=(_,_)=>
-        {
-            if(Owner is not AssColorDialog)return;
-            var colorMode=new Button{Content="Color",Height=28,Padding=new Thickness(7,2)};
-            var gradientMode=new Button{Content="Gradient",Height=28,Padding=new Thickness(7,2),IsEnabled=false};
-            colorMode.Click+=(_,_)=>Close(null);
-            footer.Children.Add(new StackPanel{Orientation=Orientation.Horizontal,Spacing=5,Children={colorMode,gradientMode}});
-        };
-        root.Children.Add(footer);
+        root.Children.Add(new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Spacing=5,Children={ok,cancel}});
         handles.SizeChanged+=(_,_)=>Refresh();
         exact.PropertyChanged+=(_,e)=>{if(e.Property==TextBox.TextProperty)Read();};exactAlpha.PropertyChanged+=(_,e)=>{if(e.Property==TextBox.TextProperty)Read();};
         angle.ValueChanged+=(_,_)=>{if(!syncing&&editable)Write();};

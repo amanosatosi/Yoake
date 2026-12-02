@@ -96,8 +96,6 @@ public sealed class AssColorDialog : Window
         if(editGradient is not null)
         {
             var gradientBar=new StackPanel{Name="ColorGradientActions",Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Left,Spacing=5};footerRow.Children.Add(gradientBar);
-            // The solid color page remains selected until a gradient is opened.
-            gradientBar.Children.Add(new Button{Content="Color",IsEnabled=false,Height=28,MinHeight=28,MinWidth=0,Padding=new Thickness(7,2),FontWeight=FontWeight.Normal});
             ActionButton(gradientBar,"color/gradient","Gradient",async()=>{if(_valid&&await editGradient(this,_color,false))Close((AssColor?)null);});
             ActionButton(gradientBar,"color/vsfilter-gradient","VSFilterMod Gradient",async()=>{if(_valid&&await editGradient(this,_color,true))Close((AssColor?)null);});
         }
