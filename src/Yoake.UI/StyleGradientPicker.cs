@@ -44,11 +44,16 @@ internal sealed class StyleGradientPicker : Window
         bool syncing=false,editable=true;
         IPointer? dragging=null;double dragOffset=0;
         List<Stop>? dragBefore=null;int dragSelected=0;
+        var markers=new List<Border>();
         string F(double n)=>n.ToString("0.##",CultureInfo.InvariantCulture);
         void Refresh()
         {
             if(!corners)strip.Background=BrushFor(exact.Text,exactAlpha.Text,null,null);
-            handles.Children.Clear();rows.Children.Clear();
+            if(corners)rows.Children.Clear();
+            else if(!editable||markers.Count!=stops.Count)
+            {
+                handles.Children.Clear();markers.Clear();
+            }
             edit.IsEnabled=editable&&stops.Count>0;add.IsEnabled=reverse.IsEnabled=flat.IsEnabled=editable&&!corners;
             remove.IsEnabled=editable&&!corners&&selected>0&&selected<stops.Count-1;
             position.IsEnabled=remove.IsEnabled;
@@ -100,23 +105,36 @@ internal sealed class StyleGradientPicker : Window
             }
             else
             {
-                for(var i=0;i<stops.Count;i++)
+                if(markers.Count==0)
                 {
-                    var k=i;var color=stops[k].Color;var marker=new Border{Width=14,Height=20,CornerRadius=new CornerRadius(2),BorderThickness=new Thickness(k==selected?2:1),BorderBrush=k==selected?Brushes.Orange:Brushes.Gray,Background=new SolidColorBrush(Color.FromRgb(color.Red,color.Green,color.Blue))};
-                    Canvas.SetLeft(marker,Math.Max(0,(handles.Bounds.Width-14)*stops[k].Position/100));handles.Children.Add(marker);
-                    marker.PointerPressed+=(_,ev)=>
+                    for(var i=0;i<stops.Count;i++)
                     {
-                        if(!ev.GetCurrentPoint(marker).Properties.IsLeftButtonPressed||dragging is not null)return;
-                        selected=k;ev.Handled=true;
-                        if(k>0&&k<stops.Count-1&&handles.Bounds.Width>14)
+                        var k=i;
+                        var marker=new Border{Width=14,Height=20,CornerRadius=new CornerRadius(2),RenderTransform=new TranslateTransform()};
+                        markers.Add(marker);handles.Children.Add(marker);
+                        marker.PointerPressed+=(_,ev)=>
                         {
-                            dragBefore=stops.ToList();dragSelected=k;
-                            dragOffset=ev.GetPosition(handles).X-Canvas.GetLeft(marker);
-                            dragging=ev.Pointer;dragging.Capture(handles);
-                            if(!ReferenceEquals(dragging.Captured,handles)){dragging=null;dragBefore=null;}
-                        }
-                        Refresh();
-                    };
+                            if(!ev.GetCurrentPoint(marker).Properties.IsLeftButtonPressed||dragging is not null)return;
+                            selected=k;ev.Handled=true;
+                            if(k>0&&k<stops.Count-1&&handles.Bounds.Width>14)
+                            {
+                                dragBefore=stops.ToList();dragSelected=k;
+                                dragOffset=ev.GetPosition(handles).X-((TranslateTransform)marker.RenderTransform!).X;
+                                dragging=ev.Pointer;dragging.Capture(handles);
+                                if(!ReferenceEquals(dragging.Captured,handles)){dragging=null;dragBefore=null;}
+                            }
+                            Refresh();
+                        };
+                    }
+                }
+                for(var k=0;k<stops.Count;k++)
+                {
+                    var marker=markers[k];var color=stops[k].Color;
+                    var fill=Color.FromRgb(color.Red,color.Green,color.Blue);
+                    if(marker.Background is not ISolidColorBrush previous||previous.Color!=fill)marker.Background=new SolidColorBrush(fill);
+                    marker.BorderThickness=new Thickness(k==selected?2:1);
+                    marker.BorderBrush=k==selected?Brushes.Orange:Brushes.Gray;
+                    ((TranslateTransform)marker.RenderTransform!).X=Math.Max(0,(handles.Bounds.Width-14)*stops[k].Position/100);
                     ToolTip.SetTip(marker,F(stops[k].Position)+"% · "+color.RgbOverride);
                 }
             }

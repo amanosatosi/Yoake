@@ -157,6 +157,7 @@ public sealed partial class MainWindowViewModel
         AudioClipInterval range;
         if(update.Part==2){var start=Math.Max(0,checked(old.StartMilliseconds+delta));range=new(start,checked(start+old.EndMilliseconds-old.StartMilliseconds));}
         else range=PendingAudioTiming.Adjust(old,update.Part==1?0:delta,update.Part==0?0:delta);
+        if(PrimaryAudioRange is {} current&&current.Equals(range))return;
         StageAudioTiming(range,false);
     }
     private void FinishAudioTimingGesture(bool commit)

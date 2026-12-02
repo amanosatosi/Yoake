@@ -27,6 +27,13 @@ public sealed class AudioWaveformControl : Control
     public double VisibleSeconds{get=>GetValue(VisibleSecondsProperty);set=>SetCurrentValue(VisibleSecondsProperty,value);}
     public double MaximumPan{get=>GetValue(MaximumPanProperty);private set=>SetValue(MaximumPanProperty,value);}
     private WaveformData? _detail;
+    private (WaveformData Samples,double Start,double Span,double Width,double Height,double Gain)? _waveKey;
+    private StreamGeometry? _waveGeometry;
+    private (double Start,double Span,double Width)? _rulerKey;
+    private StreamGeometry? _rulerGeometry;
+    private readonly List<(FormattedText Text,Point Position)> _rulerLabels=[];
+    private static readonly IBrush RulerBrush=new SolidColorBrush(Color.FromRgb(89,145,220));
+    private static readonly Pen RulerPen=new(RulerBrush,1);
     private readonly HashSet<int> _boundaryPixels=[];
     private double _pointerTime;
     private AudioClipInterval? _dragRange;
@@ -57,6 +64,7 @@ public sealed class AudioWaveformControl : Control
         base.OnPropertyChanged(change);
         if(change.Property==ModelProperty)
         {
+            _waveKey=null;_waveGeometry=null;
             if(change.OldValue is MainWindowViewModel old){old.PropertyChanged-=ModelChanged;old.AudioZoomChanged-=ZoomChanged;old.GestureEnded-=TimingGestureEnded;}
             if(Model is {} model){model.PropertyChanged+=ModelChanged;model.AudioZoomChanged+=ZoomChanged;model.GestureEnded+=TimingGestureEnded;_lastDocument=model.ActiveDocumentId;_lastLine=model.SelectedEvent;}
             else
@@ -142,12 +150,22 @@ public sealed class AudioWaveformControl : Control
         }
         else if((_detail??Samples) is {Count:>0} samples && model.MediaDurationSeconds>0)
         {
-            var pen=new Pen(ColorResource("AudioWaveformBrush",Colors.LimeGreen),1);var mid=RulerHeight+area.Height/2;
-            for(var x=0;x<(int)Bounds.Width;x++)
+            var gain=model.AudioIntensity;
+            var key=(samples,ViewportStart,VisibleSeconds,Bounds.Width,area.Height,(double)gain);
+            if(_waveKey!=key||_waveGeometry is null)
             {
-                var envelope=samples.Range(Time(x),Time(x+1));var gain=model.AudioIntensity;
-                context.DrawLine(pen,new(x+0.5,mid-Math.Clamp(envelope.Maximum*gain,-1,1)*(area.Height/2-3)),new(x+0.5,mid-Math.Clamp(envelope.Minimum*gain,-1,1)*(area.Height/2-3)));
+                var geometry=new StreamGeometry();var mid=RulerHeight+area.Height/2;
+                using(var path=geometry.Open())
+                    for(var x=0;x<(int)Bounds.Width;x++)
+                    {
+                        var envelope=samples.Range(Time(x),Time(x+1));
+                        path.BeginFigure(new(x+0.5,mid-Math.Clamp(envelope.Maximum*gain,-1,1)*(area.Height/2-3)),false);
+                        path.LineTo(new(x+0.5,mid-Math.Clamp(envelope.Minimum*gain,-1,1)*(area.Height/2-3)));
+                        path.EndFigure(false);
+                    }
+                _waveGeometry=geometry;_waveKey=key;
             }
+            context.DrawGeometry(null,new Pen(ColorResource("AudioWaveformBrush",Colors.LimeGreen),1),_waveGeometry);
         }
         if (model.FrameTimes.Count > 0 && model.CurrentVideoDetails is not null)
         {
@@ -242,8 +260,15 @@ public sealed class AudioWaveformControl : Control
         }
         }
         context.FillRectangle(new SolidColorBrush(Color.FromRgb(8,4,13)),new Rect(0,0,Bounds.Width,RulerHeight));
-        var rulerBrush=new SolidColorBrush(Color.FromRgb(89,145,220));var rulerPen=new Pen(rulerBrush,1);
-        context.DrawLine(rulerPen,new Point(0,RulerHeight-1),new Point(Bounds.Width,RulerHeight-1));
+        var key=(ViewportStart,VisibleSeconds,Bounds.Width);
+        if(_rulerKey!=key||_rulerGeometry is null)
+        {
+        _rulerLabels.Clear();
+        var geometry=new StreamGeometry();
+        using(var path=geometry.Open())
+        {
+        void Line(Point from,Point to){path.BeginFigure(from,false);path.LineTo(to);path.EndFigure(false);}
+        Line(new Point(0,RulerHeight-1),new Point(Bounds.Width,RulerHeight-1));
         // Keep complete time labels readable as the audio pane is resized.
         // Prefer familiar 1/2/5 intervals and avoid drawing overlapping labels.
         var target=Math.Max(0.01,VisibleSeconds*35/Bounds.Width);
@@ -254,14 +279,19 @@ public sealed class AudioWaveformControl : Control
         for(var t=Math.Ceiling(ViewportStart/minor)*minor;t<ViewportStart+VisibleSeconds;t+=minor)
         {
             var x=X(t);var major=Math.Abs(t/step-Math.Round(t/step))<.001;
-            context.DrawLine(rulerPen,new(x,RulerHeight-(major?7:3)),new(x,RulerHeight));
+            Line(new(x,RulerHeight-(major?7:3)),new(x,RulerHeight));
             if(!major)continue;
             var ms=(long)Math.Round(t*1000);var ts=TimeSpan.FromMilliseconds(ms);
             var full=lastLabelRight<0||Math.Abs(t-Math.Round(t))<.001;
             var text=full?ts.ToString(step>=1?@"h\:mm\:ss":@"h\:mm\:ss\.f",System.Globalization.CultureInfo.InvariantCulture):ts.ToString(step<.1?@"ss\.ff":@"ss\.f",System.Globalization.CultureInfo.InvariantCulture);
-            var label=new FormattedText(text,System.Globalization.CultureInfo.InvariantCulture,FlowDirection.LeftToRight,Typeface.Default,10,rulerBrush);
-            if(x+2>=lastLabelRight&&x+2+label.Width<=Bounds.Width){context.DrawText(label,new Point(x+2,0));lastLabelRight=x+label.Width+5;}
+            var label=new FormattedText(text,System.Globalization.CultureInfo.InvariantCulture,FlowDirection.LeftToRight,Typeface.Default,10,RulerBrush);
+            if(x+2>=lastLabelRight&&x+2+label.Width<=Bounds.Width){_rulerLabels.Add((label,new Point(x+2,0)));lastLabelRight=x+label.Width+5;}
         }
+        }
+        _rulerGeometry=geometry;_rulerKey=key;
+        }
+        context.DrawGeometry(null,RulerPen,_rulerGeometry);
+        foreach(var (text,position) in _rulerLabels)context.DrawText(text,position);
     }
     private static IEnumerable<AssEvent> InactiveLines(MainWindowViewModel model)
     {
@@ -426,6 +456,7 @@ public sealed class AudioWaveformControl : Control
     private async void RequestSpectrum()
     {
         _analysis?.Cancel();_analysis?.Dispose();_analysis=null;
+        _waveKey=null;_waveGeometry=null;
         _detail=null;if(Model is not { HasAudio:true } model)return;
         // Supply a visible-range tile while the long-file overview is still
         // building. Once available, use the overview unless finer detail is needed.

@@ -103,6 +103,12 @@ public sealed class VisualOverlayControl : Control
         base.Render(context);RenderedHandles=0;RenderedTool=null;
         if(Model?.VideoVisualAutohide==true&&!_pointerOver&&!HasTransientInput)return;
         if(Model?.IsPlaying==true||_context is not {} state||_tool is null||state.Video.Width<=0||state.Video.Height<=0)return;
+        if(_tool is CrosshairTool)
+        {
+            using(context.PushClip(state.Video))_tool.Render(new VisualCanvas(context,state,_pointer,_inside));
+            RenderedTool=Model?.ActiveVisualTool;
+            return;
+        }
         IBrush ColorResource(string key,IBrush fallback)=>this.TryFindResource(key,ActualThemeVariant,out var value)&&value is IBrush brush?brush:fallback;
         var canvas=new VisualCanvas(context,state,_pointer,_inside)
         {
@@ -113,7 +119,11 @@ public sealed class VisualOverlayControl : Control
         };using(context.PushClip(state.Video))_tool.Render(canvas);
         RenderedHandles=canvas.HandleCount;RenderedTool=Model?.ActiveVisualTool;
     }
-    private VisualPointer Pointer(PointerEventArgs e)=>new(e.GetPosition(this),_context?.Script(e.GetPosition(this))??default,e.KeyModifiers,e is PointerPressedEventArgs press?press.ClickCount:0);
+    private VisualPointer Pointer(PointerEventArgs e)
+    {
+        var position=e.GetPosition(this);
+        return new(position,_context?.Script(position)??default,e.KeyModifiers,e is PointerPressedEventArgs press?press.ClickCount:0);
+    }
     private static readonly IBrush DefaultShade = new SolidColorBrush(Color.FromArgb(105,0,0,0));
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {

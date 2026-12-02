@@ -43,6 +43,12 @@ public static partial class WindowsScreenColor
             }
             catch{Dispose();throw;}
         }
+        private readonly int[] _pixels=new int[49];
+        public Sample SampleAtCursor(byte transparency)
+        {
+            if(!GetCursorPos(out var point))throw new InvalidOperationException("Cannot locate screen cursor.");
+            return SampleAt(point.X,point.Y,transparency);
+        }
         public Sample SampleAt(int x,int y,byte transparency)
         {
             ObjectDisposedException.ThrowIf(_bits==0,this);
@@ -55,10 +61,11 @@ public static partial class WindowsScreenColor
             var sx=Math.Max(x-3,left);var sy=Math.Max(y-3,top);
             var ex=Math.Min(x+4,right);var ey=Math.Min(y+4,bottom);
             if(ex<=sx||ey<=sy)throw new InvalidOperationException("Screen pixel unavailable.");
-            for(var i=0;i<49;i++)Marshal.WriteInt32(_bits,i*4,0);
+            if(ex-sx!=7||ey-sy!=7){Array.Clear(_pixels);Marshal.Copy(_pixels,0,_bits,49);}
             if(!BitBlt(_memory,sx-(x-3),sy-(y-3),ex-sx,ey-sy,_screen,sx,sy,0x00CC0020))
                 throw new InvalidOperationException("Cannot capture screen neighborhood.");
             if(!GdiFlush())throw new InvalidOperationException("Cannot finish screen capture.");
+            Marshal.Copy(_bits,_pixels,0,49);
             var pixels=new AssColor[49];
             for(var dy=-3;dy<=3;dy++)for(var dx=-3;dx<=3;dx++)
             {
@@ -66,7 +73,7 @@ public static partial class WindowsScreenColor
                 var px=x+dx;var py=y+dy;
                 var inCenter=px>=info.Monitor.Left&&px<info.Monitor.Right&&py>=info.Monitor.Top&&py<info.Monitor.Bottom;
                 var available=inCenter||MonitorFromPoint(new Point{X=px,Y=py},0)!=0;
-                var rgb=available?Marshal.ReadInt32(_bits,index*4):0;
+                var rgb=available?_pixels[index]:0;
                 pixels[index]=new((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,transparency);
             }
             return new(x,y,pixels);

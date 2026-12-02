@@ -18,9 +18,10 @@ public sealed class VisualToolContext(MainWindowViewModel model,Rect video,IRead
     public Rect Video {get;}=video;
     public IReadOnlyList<VisualLine> Lines {get;}=lines;
     public VisualLine? Active=>Lines.FirstOrDefault(l=>l.Active);
-    private Yoake.Core.Media.VideoPresentation Transform=>new(Video.X,Video.Y,Video.Width,Video.Height);
-    public Point Screen(AssPoint point){var mapped=Transform.FromScript(point,Model.ScriptSize.Width,Model.ScriptSize.Height);return new(mapped.X,mapped.Y);}
-    public AssPoint Script(Point point)=>Transform.ToScript(point.X,point.Y,Model.ScriptSize.Width,Model.ScriptSize.Height);
+    private readonly Yoake.Core.Media.VideoPresentation _transform=new(video.X,video.Y,video.Width,video.Height);
+    private readonly (double Width,double Height) _scriptSize=model.ScriptSize;
+    public Point Screen(AssPoint point){var mapped=_transform.FromScript(point,_scriptSize.Width,_scriptSize.Height);return new(mapped.X,mapped.Y);}
+    public AssPoint Script(Point point)=>_transform.ToScript(point.X,point.Y,_scriptSize.Width,_scriptSize.Height);
     public bool Near(AssPoint point,Point pointer,double? radius=null)=>Distance(Screen(point),pointer)<=(radius??(Model.VisualHandleSize/2d+5));
     public static double Distance(Point a,Point b)=>Math.Sqrt((a.X-b.X)*(a.X-b.X)+(a.Y-b.Y)*(a.Y-b.Y));
     public double ScriptDistance(double dip)=>dip*Model.ScriptSize.Width/Math.Max(1,Video.Width);

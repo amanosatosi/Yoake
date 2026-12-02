@@ -23,6 +23,10 @@ public sealed class StylePreviewControl : UserControl, IDisposable
     private double _time = .5;
     private Window? _owner;
     private BackgroundJobHandle? _job;
+    private readonly DispatcherTimer _refreshTimer=new(){Interval=TimeSpan.FromMilliseconds(16)};
+    private bool _pending;
+    private long _session;
+    public bool LiveUpdates {get;set;}
     private MangetsuSubtitleRenderer? _renderer;
     private WriteableBitmap? _bitmap;
     private long _revision;
@@ -38,19 +42,20 @@ public sealed class StylePreviewControl : UserControl, IDisposable
         // Stretch.None can arrange to zero and never request its first frame.
         _viewport.Children.Add(new CheckerboardControl());_viewport.Children.Add(_image);
         var grid=new Grid{RowDefinitions=new("*,Auto"),MinHeight=150,ClipToBounds=true};grid.Children.Add(_viewport);Grid.SetRow(_status,1);grid.Children.Add(_status);Content=grid;
+        _refreshTimer.Tick+=(_,_)=>StartLatestPreview();
         _viewport.SizeChanged+=(_,_)=>RenderPreview();
         Loaded+=(_,_)=>{if(_owner is null&&TopLevel.GetTopLevel(this) is Window owner){_owner=owner;owner.ScalingChanged+=OwnerScalingChanged;}RenderPreview();};
     }
     public void Clear()
     {
         if(_disposed)return;
-        _source=null;_job?.Cancel();Interlocked.Increment(ref _revision);
+        _source=null;_pending=false;_refreshTimer.Stop();_job?.Cancel();++_session;Interlocked.Increment(ref _revision);
         _image.Source=null;HasFrame=false;DisplayedRevision=0;LastError=null;_status.IsVisible=false;
     }
     internal void ReportPreparationError(Exception exception)
     {
         if(_disposed)return;
-        _source=null;_job?.Cancel();Interlocked.Increment(ref _revision);
+        _source=null;_pending=false;_refreshTimer.Stop();_job?.Cancel();++_session;Interlocked.Increment(ref _revision);
         LastError=exception.Message;_status.Text="Preview: "+exception.Message;_status.IsVisible=true;
     }
     private void OwnerScalingChanged(object? sender,EventArgs e)=>RenderPreview();
@@ -61,13 +66,22 @@ public sealed class StylePreviewControl : UserControl, IDisposable
     }
     private void RenderPreview()
     {
-        if(_disposed||_source is not {} source)return;
+        if(_disposed||_source is null)return;
+        Interlocked.Increment(ref _revision);
+        _pending=true;LastError=null;
+        if(!_refreshTimer.IsEnabled)_refreshTimer.Start();
+    }
+    private void StartLatestPreview()
+    {
+        if(_disposed||!_pending||_source is not {} source){_refreshTimer.Stop();return;}
+        if(_job is {Completion.IsCompleted:false})return;
+        _pending=false;_refreshTimer.Stop();
         var scale=TopLevel.GetTopLevel(this)?.RenderScaling??1;
         var time = _time;
         var width=(int)Math.Round(_viewport.Bounds.Width*scale);
         var height=(int)Math.Round(_viewport.Bounds.Height*scale);
         if(width<=0||height<=0)return;
-        _job?.Cancel();var revision=Interlocked.Increment(ref _revision);LastError=null;
+        var revision=Interlocked.Read(ref _revision);var session=_session;LastError=null;
         string assSource;
         try{assSource=source(width,height);}
         catch(Exception exception){ReportPreparationError(exception);return;}
@@ -75,7 +89,7 @@ public sealed class StylePreviewControl : UserControl, IDisposable
         {
             try
             {
-                await Task.Delay(100,token);await _gate.WaitAsync(token);
+                await _gate.WaitAsync(token);
                 try
                 {
                     token.ThrowIfCancellationRequested();if(_disposed)return;
@@ -90,7 +104,7 @@ public sealed class StylePreviewControl : UserControl, IDisposable
                     token.ThrowIfCancellationRequested();
                     await Dispatcher.UIThread.InvokeAsync(()=>
                     {
-                        if(_disposed||revision!=_revision)return;
+                        if(_disposed||session!=_session||revision<DisplayedRevision||(!LiveUpdates&&revision!=_revision))return;
                         var size=new PixelSize(width,height);var dpi=new Vector(96*scale,96*scale);
                         if(_bitmap is null||_bitmap.PixelSize!=size||_bitmap.Dpi!=dpi)
                         {
@@ -112,7 +126,7 @@ public sealed class StylePreviewControl : UserControl, IDisposable
     }
     public void Dispose()
     {
-        if(_disposed)return;_disposed=true;_source=null;if(_owner is not null)_owner.ScalingChanged-=OwnerScalingChanged;_owner=null;
+        if(_disposed)return;_disposed=true;_source=null;_pending=false;_refreshTimer.Stop();++_session;if(_owner is not null)_owner.ScalingChanged-=OwnerScalingChanged;_owner=null;
         Interlocked.Increment(ref _revision);_jobs.CancelAll();_image.Source=null;_bitmap?.Dispose();
         _=Task.Run(async()=>{await _gate.WaitAsync();try{_renderer?.Dispose();_renderer=null;}finally{_gate.Release();}});
     }

@@ -17,7 +17,7 @@ public sealed class ScreenColorDropper : Control
     private IPointer? _pointer;
     private WindowsScreenColor.CaptureSession? _capture;
     private WriteableBitmap? _bitmap;
-    private readonly int[] _row=new int[56];
+    private readonly int[] _expanded=new int[56*56];
     private bool _latched,_rearming;
     private int _generation;
     private PixelPoint _anchor;
@@ -47,7 +47,7 @@ public sealed class ScreenColorDropper : Control
         {
             _capture=new WindowsScreenColor.CaptureSession();
             if(anchor is {} screen)_sample=_capture.SampleAt(screen.X,screen.Y,Transparency);
-            else _sample=WindowsScreenColor.SampleAtCursor(Transparency);
+            else _sample=_capture.SampleAtCursor(Transparency);
             UpdateBitmap();
         }
         catch(Exception error){Fail(error);}
@@ -72,10 +72,12 @@ public sealed class ScreenColorDropper : Control
                 for(var x=0;x<7;x++)
                 {
                     var c=sample.Pixels[y*7+x];
-                    Array.Fill(_row,unchecked((int)0xFF000000)|(c.Red<<16)|(c.Green<<8)|c.Blue,x*8,8);
+                    Array.Fill(_expanded,unchecked((int)0xFF000000)|(c.Red<<16)|(c.Green<<8)|c.Blue,y*8*56+x*8,8);
                 }
-                for(var dy=0;dy<8;dy++)Marshal.Copy(_row,0,buffer.Address+(y*8+dy)*buffer.RowBytes,56);
+                for(var dy=1;dy<8;dy++)Array.Copy(_expanded,y*8*56,_expanded,(y*8+dy)*56,56);
             }
+            if(buffer.RowBytes==56*4)Marshal.Copy(_expanded,0,buffer.Address,_expanded.Length);
+            else for(var y=0;y<56;y++)Marshal.Copy(_expanded,y*56,buffer.Address+y*buffer.RowBytes,56);
         }
         InvalidateVisual();
     }
