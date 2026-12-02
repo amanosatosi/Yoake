@@ -20,25 +20,28 @@ namespace Yoake.App;
 internal sealed class LivePaintAcceptance(IClassicDesktopStyleApplicationLifetime desktop, MainWindow window,
     MainWindowViewModel model, StartupOptions options)
 {
+    private string _stage = "starting";
+
     public void Start() => window.Opened += async (_, _) =>
     {
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
         options.MarkStartupVerified();
         try
         {
-            await VerifyAsync();
+            await VerifyAsync().WaitAsync(TimeSpan.FromSeconds(75));
             options.FinishVerification("PASS: packaged live color in edit box, grid and video pixels, all channels and alpha, Escape and one-step undo/redo, raw Apply checkpoint, and nested Mangetsu and VSFilterMod gradient previews and cancellation.");
             desktop.Shutdown(0);
         }
         catch (Exception error)
         {
-            options.FinishVerification("FAIL: " + error);
+            options.FinishVerification($"FAIL: {_stage}: {error}");
             desktop.Shutdown(1);
         }
     };
 
     private async Task VerifyAsync()
     {
+        _stage = "open fixture and render original subtitle";
         var output = Path.GetDirectoryName(options.VerificationReport!)!;
         var path = Path.Combine(output, "live-paint.ass");
         const string original = @"{\an5\pos(192,144)\fs38\bord0\shad0\1c&HFFFFFF&}LIVE 日本語\Nမြန်မာ";
@@ -61,6 +64,7 @@ internal sealed class LivePaintAcceptance(IClassicDesktopStyleApplicationLifetim
             editor.CaretIndex = editor.SelectionStart = editor.SelectionEnd = editor.DisplayIndex(offset);
         }
         SelectCaret(caret);
+        _stage = "primary color live preview";
         var edit = Invoke(CommandIds.FormatPrimary);
         var dialog = await Picker(window);
         var exact = Find<TextBox>(dialog, "AssHex");
@@ -82,8 +86,9 @@ internal sealed class LivePaintAcceptance(IClassicDesktopStyleApplicationLifetim
             Require(editor.SourceText.Split(@"\1c", StringSplitOptions.None).Length == 2, "The picker replaces the same primary override.");
         }
         Require(editor.SourceText.Contains(@"\1a&H40&", StringComparison.Ordinal), "The subtitle previews ASS alpha.");
+        _stage = "accept primary color and verify undo/redo";
         PressColor(dialog, "color/accept");
-        Require(await edit, "Accept the live color.");
+        Require(await edit.WaitAsync(TimeSpan.FromSeconds(15)), "Accept the live color.");
         var accepted = line.Text;
         Require(await Invoke(CommandIds.EditUndo) && line.Text == original, "Undo rolls back the full picker session.");
         Require(await Invoke(CommandIds.EditRedo) && line.Text == accepted, "Redo restores the final color and alpha.");
@@ -91,6 +96,7 @@ internal sealed class LivePaintAcceptance(IClassicDesktopStyleApplicationLifetim
         await Layout();
         foreach (var (command, channel) in new[] { (CommandIds.FormatSecondary, 2), (CommandIds.FormatOutline, 3), (CommandIds.FormatShadow, 4) })
         {
+            _stage = $"channel {channel} live preview and Escape cancellation";
             SelectCaret(caret);
             edit = Invoke(command);
             dialog = await Picker(window);
@@ -100,8 +106,9 @@ internal sealed class LivePaintAcceptance(IClassicDesktopStyleApplicationLifetim
             Require(editor.SourceText.Contains($"\\{channel}c&H775533&", StringComparison.Ordinal) &&
                 line.DisplayText.Contains($"\\{channel}a&H22&", StringComparison.Ordinal), $"Channel {channel} previews RGB and alpha.");
             hex.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape, Source = hex });
-            Require(await edit && editor.SourceText == original && model.ActiveEditor.Undo.CanRedo, "Escape restores text and preserves redo.");
+            Require(await edit.WaitAsync(TimeSpan.FromSeconds(15)) && editor.SourceText == original && model.ActiveEditor.Undo.CanRedo, "Escape restores text and preserves redo.");
         }
+        _stage = "raw Color Control Center Apply checkpoint";
         SelectCaret(original.Length);
         edit = Invoke("edit/color/control_center");
         dialog = await Picker(window);
@@ -115,12 +122,13 @@ internal sealed class LivePaintAcceptance(IClassicDesktopStyleApplicationLifetim
         await Layout();
         Require(editor.SourceText == original + "&H00FF00&", "Raw preview replaces the value accepted by Apply.");
         dialog.Close();
-        Require(await edit && editor.SourceText == original + "&H0000FF&", "Closing restores the Apply checkpoint.");
+        Require(await edit.WaitAsync(TimeSpan.FromSeconds(15)) && editor.SourceText == original + "&H0000FF&", "Closing restores the Apply checkpoint.");
         Require(await Invoke(CommandIds.EditUndo) && line.Text == original, "Undo raw insertion.");
         await Layout();
 
         foreach (var (shortcut, formatTag) in new[] { ("color/gradient", @"\1grd("), ("color/vsfilter-gradient", @"\1vc(") })
         {
+            _stage = formatTag == @"\1grd(" ? "Mangetsu gradient nested color preview and cancel" : "VSFilterMod corner gradient nested preview and cancel";
             SelectCaret(caret);
             edit = Invoke(CommandIds.FormatPrimary);
             dialog = await Picker(window);
@@ -140,11 +148,12 @@ internal sealed class LivePaintAcceptance(IClassicDesktopStyleApplicationLifetim
             Require(!editor.SourceText.Contains("&H0000FF&", StringComparison.Ordinal), "Nested Cancel rolls back its color.");
             stops.Close();
             dialog.Close();
-            Require(await edit && line.Text == original && editor.SourceText == original, "Gradient Cancel restores exact accepted text.");
+            Require(await edit.WaitAsync(TimeSpan.FromSeconds(15)) && line.Text == original && editor.SourceText == original, "Gradient Cancel restores exact accepted text.");
         }
     }
 
-    private Task<bool> Invoke(string command) => model.Registry.InvokeAsync(command, new(model.ActiveDocumentId)).AsTask();
+    private async Task<bool> Invoke(string command) => await model.Registry.InvokeAsync(command, new(model.ActiveDocumentId))
+        .AsTask().WaitAsync(TimeSpan.FromSeconds(15));
     private static async Task<AssColorDialog> Picker(Window owner)
     {
         await Wait(() => owner.OwnedWindows.OfType<AssColorDialog>().Any(picker => picker.IsVisible), "Open the native color picker.");
@@ -153,8 +162,13 @@ internal sealed class LivePaintAcceptance(IClassicDesktopStyleApplicationLifetim
     }
     private static T Find<T>(Window owner, string name) where T : Control =>
         owner.GetVisualDescendants().OfType<T>().Single(control => control.Name == name);
-    private static void PressColor(Window owner, string command) =>
-        Press(owner.GetVisualDescendants().OfType<Button>().Single(button => button.Command is RegistryCommand registry && registry.CommandId == command));
+    private static void PressColor(Window owner, string command)
+    {
+        var button = owner.GetVisualDescendants().OfType<Button>()
+            .Single(candidate => candidate.Command is RegistryCommand registry && registry.CommandId == command);
+        Require(button.Focus(), $"Command button {command} accepts keyboard focus.");
+        button.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter, Source = button });
+    }
     private static void Press(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     private static async Task Layout() => await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
     private static async Task Wait(Func<bool> condition, string failure)

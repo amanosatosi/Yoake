@@ -361,7 +361,9 @@ jobs:
         if: always()
         with:
           name: Yoake-Windows-live-paint-verification
-          path: artifacts/live-paint-verification/*.png
+          path: |
+            artifacts/live-paint-verification/*.png
+            artifacts/live-paint-verification/verification.txt
           if-no-files-found: warn
       - name: Verify packaged two-stage Automation loading
         if: ${{ !cancelled() && steps.portable_native.conclusion == 'success' }}
