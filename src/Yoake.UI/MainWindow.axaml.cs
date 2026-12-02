@@ -39,6 +39,11 @@ public partial class MainWindow : Window, IEditorDialogs
     public MainWindow()
     {
         InitializeComponent();
+        if(OperatingSystem.IsWindows()&&Environment.GetEnvironmentVariable("YOAKE_NATIVE_VIDEO")=="1"&&VideoCanvasHost.Child is Grid canvas)
+        {
+            _nativeVideoProbe=new NativeVideoProbe();
+            canvas.Children.Add(_nativeVideoProbe);
+        }
         StartupDiagnostics.Checkpoint("MainWindow XAML initialized");
         if(OperatingSystem.IsWindows()){WindowDecorations=Avalonia.Controls.WindowDecorations.Full;ExtendClientAreaToDecorationsHint=true;ExtendClientAreaTitleBarHeightHint=36;}
         StartupDiagnostics.Checkpoint("MainWindow native decorations configured");
@@ -105,7 +110,7 @@ public partial class MainWindow : Window, IEditorDialogs
         Closing+=HandleClosing;
         Deactivated+=VideoHostDeactivated;
         Deactivated+=(_,_)=>{ClearFastActorModifier();CancelAlignmentPicker();_alignmentRightAlt=false;};
-        Closed+=(_,_)=>{MoveVideoHost(false);AudioDisplay.Model=null;_model?.Dispose();};
+        Closed+=(_,_)=>{MoveVideoHost(false);if(_nativeVideoProbe is {} probe)probe.Model=null;AudioDisplay.Model=null;_model?.Dispose();};
     }
     // Avalonia's DragEnter, DragOver and Drop events are Bubble-only.
     // Register on each top-level host, including the detached video window.
@@ -198,10 +203,12 @@ public partial class MainWindow : Window, IEditorDialogs
     private async Task ShowDropErrorAsync(string message)
         => await AskAsync("File drop",message,["OK"]);
 
+    private NativeVideoProbe? _nativeVideoProbe;
     private void AttachModel()
     {
         if(_model is not null){MoveVideoHost(false);_model.MotionBlockToggleRequested-=SubtitleText.ToggleMotionBlock;_model.VideoWindowZoomRequested-=ResizeDetachedVideo;_model.VideoSeekFocusRequested-=SeekFocusRequested;_model.FrameReady-=FrameReady;_model.TextFormattingApplied-=FormattingApplied;_model.SearchSelectionApplied-=SearchSelectionApplied;_model.PropertyChanged-=ModelChanged;_model.GridColumnContentChanged-=QueueGridColumnLayout;_model.WindowCloseRequested-=CloseRequested;if(_model.SelectedEvents is INotifyCollectionChanged old)old.CollectionChanged-=SelectionChanged;}
         _model=DataContext as MainWindowViewModel;
+        if(_nativeVideoProbe is {} probe)probe.Model=_model;
         UpdateOriginalTextLayout();
         RefreshJapaneseBrackets();
         _automationMenuInitialized=false;
