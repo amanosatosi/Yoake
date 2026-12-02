@@ -109,7 +109,10 @@ internal sealed class LivePaintAcceptance(IClassicDesktopStyleApplicationLifetim
             Require(await edit.WaitAsync(TimeSpan.FromSeconds(15)) && editor.SourceText == original && model.ActiveEditor.Undo.CanRedo, "Escape restores text and preserves redo.");
         }
         _stage = "raw Color Control Center Apply checkpoint";
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        model.TextCursor = model.TextSelectionStart = model.TextSelectionEnd = original.Length;
         SelectCaret(original.Length);
+        await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.ApplicationIdle);
         await Wait(() => model.TextCursor == original.Length && model.TextSelectionStart == original.Length &&
             model.TextSelectionEnd == original.Length && editor.SourceIndex(editor.CaretIndex) == original.Length,
             () => $"Raw insertion selection must settle at the fixture end before opening Color Control Center; actual caret/start/end={model.TextCursor}/{model.TextSelectionStart}/{model.TextSelectionEnd}, editor source index={editor.SourceIndex(editor.CaretIndex)}, editor source='{editor.SourceText}', draft='{model.Draft?.Text}'.");
