@@ -2,6 +2,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using System.Runtime.InteropServices;
 using Avalonia.Threading;
 using Yoake.Core.Subtitles;
 using Yoake.Native;
@@ -12,7 +15,9 @@ public sealed class ScreenColorDropper : Control
 {
     private WindowsScreenColor.Sample? _sample,_before;
     private IPointer? _pointer;
-    private readonly DispatcherTimer _timer=new(){Interval=TimeSpan.FromMilliseconds(32)};
+    private WindowsScreenColor.CaptureSession? _capture;
+    private WriteableBitmap? _bitmap;
+    private readonly int[] _row=new int[56];
     private bool _latched,_rearming;
     private int _generation;
     private PixelPoint _anchor;
@@ -28,7 +33,7 @@ public sealed class ScreenColorDropper : Control
         Name="ScreenMagnifier";Width=58;Height=58;Focusable=true;ClipToBounds=true;
         ToolTip.SetTip(this,"Click any pixel in the frozen magnifier to choose its exact RGB.");
         Cursor=new Cursor(StandardCursorType.Cross);
-        _timer.Tick+=(_,_)=>Sample();
+
     }
     public void Begin(IPointer pointer,PixelPoint? anchor=null)
     {
@@ -37,31 +42,61 @@ public sealed class ScreenColorDropper : Control
         if(anchor is {} p)_anchor=p;
         pointer.Capture(this);
         if(!ReferenceEquals(pointer.Captured,this)){Fail(new InvalidOperationException("Could not capture mouse for screen sampling."));return;}
-        Focus();SamplingChanged?.Invoke(true);Sample();if(IsSampling)_timer.Start();
+        Focus();SamplingChanged?.Invoke(true);
+        try
+        {
+            _capture=new WindowsScreenColor.CaptureSession();
+            if(anchor is {} screen)_sample=_capture.SampleAt(screen.X,screen.Y,Transparency);
+            else _sample=WindowsScreenColor.SampleAtCursor(Transparency);
+            UpdateBitmap();
+        }
+        catch(Exception error){Fail(error);}
     }
-    private void Sample()
+    private void Sample(PixelPoint position)
     {
-        if(!IsSampling)return;
-        try{_sample=WindowsScreenColor.SampleAtCursor(Transparency);InvalidateVisual();}
+        if(!IsSampling||_capture is null)return;
+        if(_sample is {} old&&old.X==position.X&&old.Y==position.Y)return;
+        try{_sample=_capture.SampleAt(position.X,position.Y,Transparency);UpdateBitmap();}
         catch(Exception e){Fail(e);}
+    }
+    private void UpdateBitmap()
+    {
+        if(_sample is {} sample)
+        {
+            _bitmap??=new WriteableBitmap(new PixelSize(56,56),new Vector(96,96),PixelFormat.Bgra8888,AlphaFormat.Opaque);
+            using var buffer=_bitmap.Lock();
+            // Expand each source pixel into an 8x8 square without filtering.
+            // Paint the reusable bitmap once, rather than 49 separate brushes.
+            for(var y=0;y<7;y++)
+            {
+                for(var x=0;x<7;x++)
+                {
+                    var c=sample.Pixels[y*7+x];
+                    Array.Fill(_row,unchecked((int)0xFF000000)|(c.Red<<16)|(c.Green<<8)|c.Blue,x*8,8);
+                }
+                for(var dy=0;dy<8;dy++)Marshal.Copy(_row,0,buffer.Address+(y*8+dy)*buffer.RowBytes,56);
+            }
+        }
+        InvalidateVisual();
     }
     private void Fail(Exception error){Cancel();SamplingFailed?.Invoke(error);}
     private void End(bool retain)
     {
         var pointer=_pointer;if(pointer is null)return;
-        _pointer=null;_latched=false;_rearming=false;++_generation;_timer.Stop();
+        _pointer=null;_latched=false;_rearming=false;++_generation;
+        _capture?.Dispose();_capture=null;
         if(!retain)_sample=_before;
         _before=null;
         if(ReferenceEquals(pointer.Captured,this))pointer.Capture(null);
-        SamplingChanged?.Invoke(false);InvalidateVisual();
+        SamplingChanged?.Invoke(false);UpdateBitmap();
     }
     public void Cancel()=>End(false);
     public override void Render(DrawingContext context)
     {
         context.FillRectangle(Brushes.Black,new Rect(Bounds.Size));
-        if(_sample is {} sample)
+        if(_sample is not null)
         {
-            for(var y=0;y<7;y++)for(var x=0;x<7;x++){var c=sample.Pixels[y*7+x];context.FillRectangle(new SolidColorBrush(Color.FromRgb(c.Red,c.Green,c.Blue)),new Rect(1+x*8,1+y*8,8,8));}
+            if(_bitmap is not null)context.DrawImage(_bitmap,new Rect(1,1,56,56));
             context.DrawRectangle(null,new Pen(Brushes.Black,3),new Rect(25,25,8,8));context.DrawRectangle(null,new Pen(Brushes.White,1),new Rect(25,25,8,8));
         }
         else{var hint=new FormattedText("7 × 7",System.Globalization.CultureInfo.InvariantCulture,FlowDirection.LeftToRight,Typeface.Default,11,Brushes.White);context.DrawText(hint,new Point(12,20));}
@@ -75,14 +110,14 @@ public sealed class ScreenColorDropper : Control
         if(IsSampling){e.Handled=true;return;}
         var p=e.GetPosition(this);if(_sample is {} sample&&p.X>=1&&p.Y>=1&&p.X<57&&p.Y<57)ColorPicked?.Invoke(sample.Pixels[Math.Clamp((int)((p.Y-1)/8),0,6)*7+Math.Clamp((int)((p.X-1)/8),0,6)] with{Transparency=Transparency});e.Handled=true;
     }
-    protected override void OnPointerMoved(PointerEventArgs e){base.OnPointerMoved(e);if(IsSampling)Sample();}
+    protected override void OnPointerMoved(PointerEventArgs e){base.OnPointerMoved(e);if(IsSampling&&ReferenceEquals(e.Pointer,_pointer))Sample(this.PointToScreen(e.GetPosition(this)));}
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
         if(!IsSampling||!ReferenceEquals(e.Pointer,_pointer)||e.InitialPressMouseButton!=MouseButton.Left)return;
         e.Handled=true;
         var p=this.PointToScreen(e.GetPosition(this));
-        try{_sample=WindowsScreenColor.SampleAt(p.X,p.Y,Transparency);InvalidateVisual();}
+        try{_sample=_capture!.SampleAt(p.X,p.Y,Transparency);UpdateBitmap();}
         catch(Exception error){Fail(error);return;}
         // Releasing freezes the magnified neighborhood. Only a subsequent
         // click inside the grid changes the color, just as in Aegisub.
@@ -101,5 +136,5 @@ public sealed class ScreenColorDropper : Control
     }
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e){base.OnPointerCaptureLost(e);if(IsSampling&&ReferenceEquals(e.Pointer,_pointer)&&!_rearming)Cancel();}
     protected override void OnKeyDown(KeyEventArgs e){base.OnKeyDown(e);if(e.Key==Key.Escape&&IsSampling){Cancel();e.Handled=true;}}
-    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e){Cancel();base.OnDetachedFromVisualTree(e);}
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e){Cancel();_bitmap?.Dispose();_bitmap=null;base.OnDetachedFromVisualTree(e);}
 }

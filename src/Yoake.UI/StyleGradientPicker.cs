@@ -27,11 +27,13 @@ internal sealed class StyleGradientPicker : Window
         var exactAlpha=new TextBox{Name="StyleGradientAlpha",Text=alpha??"",PlaceholderText="Alpha arguments (optional)"};
         var status=new TextBlock{TextWrapping=TextWrapping.Wrap};
         var strip=new Border{Name="StyleGradientStrip",Height=58,BorderThickness=new Thickness(1),BorderBrush=Brushes.Gray};
-        var handles=new Canvas{Height=24,ClipToBounds=true};
+        var handles=new Canvas{Name="GradientStopHandles",Height=24,ClipToBounds=true};
         var rows=new StackPanel{Spacing=3};var position=new NumericUpDown{Minimum=0,Maximum=100,Increment=1,Width=80,FormatString="0.##"};
         var edit=new Button{Content="Color / alpha…"};var add=new Button{Content="+ Stop"};var remove=new Button{Content="Remove"};var reverse=new Button{Content="Reverse"};var flat=new Button{Content="Flat Zone"};var clear=new Button{Content="Clear"};
         var ops=new StackPanel{Orientation=Orientation.Horizontal,Spacing=4,Children={add,remove,reverse,flat,clear}};
         bool syncing=false,editable=true;
+        IPointer? dragging=null;double dragOffset=0;
+        List<Stop>? dragBefore=null;int dragSelected=0;
         string F(double n)=>n.ToString("0.##",CultureInfo.InvariantCulture);
         void Refresh()
         {
@@ -61,7 +63,19 @@ internal sealed class StyleGradientPicker : Window
                 {
                     var k=i;var color=stops[k].Color;var marker=new Border{Width=14,Height=20,CornerRadius=new CornerRadius(2),BorderThickness=new Thickness(k==selected?2:1),BorderBrush=k==selected?Brushes.Orange:Brushes.Gray,Background=new SolidColorBrush(Color.FromRgb(color.Red,color.Green,color.Blue))};
                     Canvas.SetLeft(marker,Math.Max(0,(handles.Bounds.Width-14)*stops[k].Position/100));handles.Children.Add(marker);
-                    marker.PointerPressed+=(_,ev)=>{if(!ev.GetCurrentPoint(marker).Properties.IsLeftButtonPressed)return;selected=k;ev.Handled=true;Refresh();};
+                    marker.PointerPressed+=(_,ev)=>
+                    {
+                        if(!ev.GetCurrentPoint(marker).Properties.IsLeftButtonPressed||dragging is not null)return;
+                        selected=k;ev.Handled=true;
+                        if(k>0&&k<stops.Count-1&&handles.Bounds.Width>14)
+                        {
+                            dragBefore=stops.ToList();dragSelected=k;
+                            dragOffset=ev.GetPosition(handles).X-Canvas.GetLeft(marker);
+                            dragging=ev.Pointer;dragging.Capture(handles);
+                            if(!ReferenceEquals(dragging.Captured,handles)){dragging=null;dragBefore=null;}
+                        }
+                        Refresh();
+                    };
                     ToolTip.SetTip(marker,F(stops[k].Position)+"% · "+color.RgbOverride);
                 }
             }
@@ -78,6 +92,37 @@ internal sealed class StyleGradientPicker : Window
             exact.Text=Build(false);exactAlpha.Text=stops.All(s=>s.Color.Transparency==initial.Transparency)?"":Build(true);
             syncing=false;status.Text="";Refresh();
         }
+        // As in Toshi-ban, allow crossing other interior stops without
+        // changing which color the pointer owns. Keep both endpoints fixed.
+        void MoveStop(double value)
+        {
+            if(!editable||selected<=0||selected>=stops.Count-1)return;
+            var moved=stops[selected] with{Position=Math.Round(Math.Clamp(value,0,100),2)};
+            if(moved.Position==stops[selected].Position)return;
+            stops[selected]=moved;
+            var middle=stops.Skip(1).Take(stops.Count-2).OrderBy(s=>s.Position).ToArray();
+            selected=1+Array.FindIndex(middle,s=>ReferenceEquals(s,moved));
+            for(var i=0;i<middle.Length;i++)stops[i+1]=middle[i];
+            Write();
+        }
+        void MovePointer(PointerEventArgs e)
+        {
+            if(!ReferenceEquals(e.Pointer,dragging)||handles.Bounds.Width<=14)return;
+            MoveStop((e.GetPosition(handles).X-dragOffset)*100/(handles.Bounds.Width-14));
+            e.Handled=true;
+        }
+        void EndDrag(bool commit)
+        {
+            var pointer=dragging;if(pointer is null)return;
+            dragging=null;
+            if(!commit&&dragBefore is {} before){stops=before;selected=dragSelected;Write();}
+            dragBefore=null;
+            if(ReferenceEquals(pointer.Captured,handles))pointer.Capture(null);
+        }
+        handles.PointerMoved+=(_,e)=>MovePointer(e);
+        handles.PointerReleased+=(_,e)=>{if(!ReferenceEquals(e.Pointer,dragging)||e.InitialPressMouseButton!=MouseButton.Left)return;MovePointer(e);EndDrag(true);};
+        handles.PointerCaptureLost+=(_,e)=>{if(ReferenceEquals(e.Pointer,dragging))EndDrag(false);};
+        Closed+=(_,_)=>EndDrag(true);
         async Task Choose(int k)
         {
             if(await new AssColorDialog(stops[k].Color,recentPath).ShowDialog<AssColor?>(this) is not {} color)return;
@@ -104,11 +149,22 @@ internal sealed class StyleGradientPicker : Window
         root.Children.Add(rows);root.Children.Add(ops);if(corners)add.IsVisible=remove.IsVisible=reverse.IsVisible=flat.IsVisible=false;
         root.Children.Add(new TextBlock{Text="Color arguments"});root.Children.Add(exact);root.Children.Add(new TextBlock{Text="Alpha arguments"});root.Children.Add(exactAlpha);root.Children.Add(status);
         var ok=new Button{Content="OK",IsDefault=true,Width=76,Height=28,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center};var cancel=new Button{Content="Cancel",IsCancel=true,Width=76,Height=28,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center};
-        root.Children.Add(new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Spacing=5,Children={ok,cancel}});
+        var footer=new Grid{ColumnDefinitions=new("*,Auto")};
+        var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Spacing=5,Children={ok,cancel}};
+        Grid.SetColumn(buttons,1);footer.Children.Add(buttons);
+        Opened+=(_,_)=>
+        {
+            if(Owner is not AssColorDialog)return;
+            var colorMode=new Button{Content="Color",Height=28,Padding=new Thickness(7,2)};
+            var gradientMode=new Button{Content="Gradient",Height=28,Padding=new Thickness(7,2),IsEnabled=false};
+            colorMode.Click+=(_,_)=>Close(null);
+            footer.Children.Add(new StackPanel{Orientation=Orientation.Horizontal,Spacing=5,Children={colorMode,gradientMode}});
+        };
+        root.Children.Add(footer);
         handles.SizeChanged+=(_,_)=>Refresh();
         exact.PropertyChanged+=(_,e)=>{if(e.Property==TextBox.TextProperty)Read();};exactAlpha.PropertyChanged+=(_,e)=>{if(e.Property==TextBox.TextProperty)Read();};
         angle.ValueChanged+=(_,_)=>{if(!syncing&&editable)Write();};
-        position.ValueChanged+=(_,_)=>{if(syncing||!editable||selected<=0||selected>=stops.Count-1||position.Value is not {} value)return;stops[selected]=stops[selected] with{Position=Math.Clamp((double)value,stops[selected-1].Position,stops[selected+1].Position)};Write();};
+        position.ValueChanged+=(_,_)=>{if(syncing||!editable||selected<=0||selected>=stops.Count-1||position.Value is not {} value)return;MoveStop((double)value);};
         edit.Click+=async(_,_)=>{if(editable&&stops.Count>0)await Choose(selected);};
         add.Click+=(_,_)=>{int k=Math.Clamp(selected,0,stops.Count-2);stops.Insert(k+1,new((stops[k].Position+stops[k+1].Position)/2,stops[k].Color));selected=k+1;Write();};
         remove.Click+=(_,_)=>{if(selected>0&&selected<stops.Count-1){stops.RemoveAt(selected);selected--;Write();}};

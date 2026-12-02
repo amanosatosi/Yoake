@@ -232,10 +232,12 @@ internal sealed class GradientEditorWindow : Window
                 var fields = args.Trim('(', ')').Split(',');
                 return "(" + fields[0] + "," + string.Join(',', fields.Skip(1).Select(field => field.TrimEnd().EndsWith('%') ? field : stop)) + ")";
             }
-            var dialog = new StylePaintWindow(new(255, 200, 0, 0), isAlpha ? OpaqueStops(value, "&HFFFFFF&") : value,
-                isAlpha ? value : null, _request.RecentColorsPath);
-            if (await dialog.ShowDialog<StylePaintResult?>(this) is { Gradient: { } gradient } result)
-                _arguments.Text = isAlpha ? result.AlphaGradient ?? OpaqueStops(gradient, "&H00&") : gradient;
+            var dialog = new StyleGradientPicker(new(255, 200, 0, 0), isAlpha ? OpaqueStops(value, "&HFFFFFF&") : value,
+                isAlpha ? value : null, false, _request.RecentColorsPath);
+            if (await dialog.ShowDialog<StyleGradientSelection?>(this) is { } result)
+                _arguments.Text = isAlpha
+                    ? result.Alpha ?? (result.Color is {} gradient ? OpaqueStops(gradient, "&H00&") : "()")
+                    : result.Color ?? "()";
             return;
         }
         var parts = value.Trim('(', ')').Split(',');

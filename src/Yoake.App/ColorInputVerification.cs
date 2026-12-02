@@ -56,7 +56,12 @@ internal static class ColorInputVerification
                 Dispatcher.UIThread.RunJobs();
                 Require(dropper.IsSampling&&ReferenceEquals(pointer.Captured,dropper),"Click mode must re-arm capture after button release.");
             }
-            Latch();capture(dialog,"color-picker-live-magnifier",1);
+            Latch();
+            Move(dropper,hue.TranslatePoint(new Point(8,32),dropper)!.Value);
+            var first=dropper.SampledPixels!.ToArray();
+            Move(dropper,hue.TranslatePoint(new Point(8,192),dropper)!.Value);
+            Require(dropper.IsSampling&&!first.SequenceEqual(dropper.SampledPixels!), "Magnifier must update during captured movement, not only at release.");
+            capture(dialog,"color-picker-live-magnifier",1);
             pointer.Capture(null);Require(!dropper.IsSampling&&dialog.SelectedColor==color,"Unexpected capture loss must cancel without changing color.");
             Latch();
             var destination=Root(hue,new(12,64));
