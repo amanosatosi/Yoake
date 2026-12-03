@@ -306,7 +306,8 @@ public sealed class FontManagerWindow : Window
         var all = _snapshot.Families.Select(f => f.Name).ToArray();
         var selected = SelectedNames();
         var group = CurrentGroup?.Id;
-        return ChangeOrganizationAsync(state => state.MoveFonts(all, selected, group, direction));
+        var visible = _list.Items.OfType<CatalogFamily>().Select(f => f.Name).ToArray();
+        return ChangeOrganizationAsync(state => state.MoveFonts(all, selected, group, direction, visible));
     }
 
     private string[] SelectedNames() => _list.SelectedItems?.OfType<CatalogFamily>().Select(f => f.Name).ToArray() ?? [];

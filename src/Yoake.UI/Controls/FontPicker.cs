@@ -36,6 +36,7 @@ public sealed class FontPicker : UserControl
     private readonly AutoCompleteBox _entry=new(){MinimumPrefixLength=0,MinimumPopulateDelay=TimeSpan.FromMilliseconds(100),MaxDropDownHeight=260,FilterMode=AutoCompleteFilterMode.Contains,Padding=new Thickness(4,1),MinWidth=120,MinHeight=26};
     private readonly TextBlock _status=new(){FontSize=10,Opacity=0.8,IsVisible=false};
     private string[] _fonts=[];
+    private string[] _aliases=[];
     private string[] _eligible=[];
     private bool _sync;
     private bool _browserFocusPending;
@@ -136,10 +137,17 @@ public sealed class FontPicker : UserControl
 
     private void ApplyFilter()
     {
-        _fonts = _families.SelectMany(family => family.Aliases.Prepend(family.Name)).Distinct(FontQuery.NameComparer).ToArray();
-        _eligible = FontQuery.Apply(_families, _organization, _filter).Select(family => family.Name).ToArray();
-        _entry.ItemsSource = _eligible;
-        if (_popup.IsOpen) PopulateBrowser();
+        _fonts = _families.Select(family => family.Name).ToArray();
+        _aliases = _families.SelectMany(family => family.Aliases).Distinct(FontQuery.NameComparer).ToArray();
+        if (_filter.Group is { } group && !_organization.Groups.Any(g => g.Id == group))
+            _filter = _filter with { Group = null };
+        var eligible = FontQuery.Apply(_families, _organization, _filter).Select(family => family.Name).ToArray();
+        if (!_eligible.SequenceEqual(eligible, StringComparer.Ordinal))
+        {
+            _eligible = eligible;
+            _entry.ItemsSource = _eligible;
+            if (_popup.IsOpen) PopulateBrowser();
+        }
         Refresh();
     }
 
@@ -276,7 +284,7 @@ public sealed class FontPicker : UserControl
     }
     private void Refresh()
     {
-        _status.Text=_fonts.Length==0||string.IsNullOrWhiteSpace(FontName)?"":FontAvailability.IsInstalled(FontName,_fonts)?"":"Unavailable family; exact name retained";
+        _status.Text=_fonts.Length==0||string.IsNullOrWhiteSpace(FontName)?"":(FontAvailability.IsInstalled(FontName,_fonts)||FontAvailability.IsInstalled(FontName,_aliases))?"":"Unavailable family; exact name retained";
         _status.IsVisible=!string.IsNullOrEmpty(_status.Text);
     }
 }

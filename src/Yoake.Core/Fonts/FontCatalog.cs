@@ -63,13 +63,23 @@ public sealed record FontOrganization(FontGroup[] Groups, string[] Favorites, st
         };
     }
 
-    public FontOrganization MoveFonts(string[] all, string[] selected, Guid? group, int direction)
+    public FontOrganization MoveFonts(string[] all, string[] selected, Guid? group, int direction,
+        string[]? visible = null)
     {
         var selection = selected.ToHashSet(FontQuery.NameComparer);
+        var displayed = visible?.ToHashSet(FontQuery.NameComparer);
+        string[] Reorder(string[] names)
+        {
+            if (displayed is null) return Move(names, selection.Contains, direction);
+            var reordered = Move(names.Where(displayed.Contains).ToArray(), selection.Contains, direction);
+            var i = 0;
+            return names.Select(name => displayed.Contains(name) ? reordered[i++] : name).ToArray();
+        }
+
         if (group is { } id)
             return this with { Groups = Groups.Select(g => g.Id == id
-                ? g with { Families = Move(g.Families, selection.Contains, direction) } : g).ToArray() };
-        return this with { Order = Move(Order.Union(all, FontQuery.NameComparer).ToArray(), selection.Contains, direction) };
+                ? g with { Families = Reorder(g.Families) } : g).ToArray() };
+        return this with { Order = Reorder(Order.Union(all, FontQuery.NameComparer).ToArray()) };
     }
 
     public FontOrganization RecordUse(string name, DateTimeOffset at)
@@ -184,8 +194,17 @@ public static class FontCatalogStorage
 
     public static FontCatalogCache ReadCache(string path) =>
         Read(path, FontCatalogJson.Default.FontCatalogCache) is { Version: FontCatalogCache.CurrentVersion } cache &&
-        cache.Files is not null && cache.FirstSeen is not null && cache.Files.Values.All(file => file?.Faces is not null)
-            ? cache : FontCatalogCache.Empty;
+        cache.Files is not null && cache.FirstSeen is not null
+            ? cache with { Files = cache.Files.Where(pair => ValidCacheFile(pair.Value)).ToDictionary() }
+            : FontCatalogCache.Empty;
+
+    private static bool ValidCacheFile(FontCacheFile? file) => file is { Stamp: not null, Faces: not null } &&
+        file.Faces.All(face => face?.Metadata is { Families: not null, FullNames: not null, Faces: not null, License: not null } &&
+            face.Coverage is { Scripts: not null, Languages: not null } &&
+            face.Metadata.Families.All(name => !string.IsNullOrWhiteSpace(name)) &&
+            face.Metadata.FullNames.All(name => !string.IsNullOrWhiteSpace(name)) &&
+            face.Coverage.Scripts.All(tag => !string.IsNullOrWhiteSpace(tag)) &&
+            face.Coverage.Languages.All(tag => !string.IsNullOrWhiteSpace(tag)));
 
     public static void WriteOrganization(string path, FontOrganization value) =>
         Write(path, value, FontCatalogJson.Default.FontOrganization);

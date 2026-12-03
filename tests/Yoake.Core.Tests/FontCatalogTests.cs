@@ -110,6 +110,8 @@ public sealed class FontCatalogTests
             Assert.False(restored.PickerFilters.ContainsKey("UiFontFamily"));
             var catalog = new CatalogFamily[] { new("A", [], []), new("B", [], []), new("C", [], []) };
             Assert.Equal(new[] { "B", "C", "A" }, FontQuery.Apply(catalog, restored, new(Group: dialogue), FontSort.Custom).Select(f => f.Name));
+            var filteredMove = restored.MoveFonts(["A", "B", "C"], ["A"], dialogue, -1, ["B", "A"]);
+            Assert.Equal(new[] { "A", "C", "B" }, filteredMove.Groups[1].Families);
             Assert.Equal("C", FontQuery.Apply(catalog, restored, new(), FontSort.RecentUse).First().Name);
             Assert.Equal("A", FontQuery.Apply(catalog, restored, new(), FontSort.Frequency).First().Name);
             Assert.Equal("C", FontQuery.Apply(catalog, restored, new(), FontSort.NameDescending).First().Name);
