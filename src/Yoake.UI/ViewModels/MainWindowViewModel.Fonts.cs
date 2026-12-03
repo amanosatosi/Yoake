@@ -2,6 +2,7 @@ using Avalonia.Threading;
 using Yoake.Core.Commands;
 using Yoake.Core.Fonts;
 using Yoake.UI.Commands;
+using Yoake.UI.Fonts;
 
 namespace Yoake.UI.ViewModels;
 
@@ -10,6 +11,22 @@ public sealed class FontCollectorCloseEventArgs(Guid document):EventArgs{public 
 public sealed partial class MainWindowViewModel
 {
     private bool _fontDialogOpen;
+    public FontCatalogService FontCatalog { get; }
+    internal async Task RecordFontUseAsync(params string?[] names)
+    {
+        var families = names.OfType<string>().Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(FontQuery.NameComparer).ToArray();
+        if (families.Length == 0) return;
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            await FontCatalog.ChangeOrganizationAsync(state => families.Aggregate(state, (value, name) => value.RecordUse(name, now)));
+        }
+        catch (Exception error) when (FontCatalogService.IsFontFailure(error))
+        {
+            _registry.ReportFailure("font_manager/record_use", error);
+        }
+    }
     public IFontResolverFactory FontResolvers {get;set;}=new Yoake.Native.WindowsFontResolverFactory();
     public bool FontCollectorBusy=>_activeId is {} id&&_documents.TryGetValue(id,out var state)&&state.FontWork is not null;
     public FontCollectionReport? FontReport=>_activeId is {} id&&_documents.TryGetValue(id,out var state)?state.FontReport:null;
@@ -20,6 +37,13 @@ public sealed partial class MainWindowViewModel
     public event EventHandler<FontCollectorCloseEventArgs>? FontCollectorCloseRequested;
     private void RegisterFontCollectorCommands()
     {
+        const string managerId = "tool/font_manager";
+        _registry.Register(new(new(managerId, "Font Manager…", "Browse and organize fonts", "Tools"),
+            async (_, token) =>
+            {
+                if (Dialogs is not null) await Dialogs.ShowFontManagerAsync(FontCatalog, ActiveEditor?.Document, token);
+            }, _ => !_disposed && Dialogs is not null));
+        Actions[managerId] = new RegistryCommand(_registry, managerId, CurrentContext, hotkeys: () => HotkeyProfile);
         bool Owner(CommandContext context)=>!_disposed&&_activeId is {} id&&_documents.ContainsKey(id)&&(context.DocumentId is null||context.DocumentId==id)&&!HasGesture;
         void Register(string id,string label,Func<CommandInvocation,CancellationToken,ValueTask> action,Func<bool>? available=null)
         {

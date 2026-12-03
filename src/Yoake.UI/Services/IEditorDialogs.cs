@@ -7,6 +7,8 @@ public interface IEditorDialogs
 {
     Task ShowMotionTrackingAsync(Yoake.UI.ViewModels.MainWindowViewModel model, CancellationToken token) => throw new NotSupportedException("Motion tracking is unavailable.");
     Task ShowResampleAsync(Yoake.UI.ViewModels.MainWindowViewModel model,Guid id,CancellationToken token)=>throw new NotSupportedException("Resolution resampling is unavailable.");
+    Task ShowFontManagerAsync(Yoake.UI.Fonts.FontCatalogService catalog, Yoake.Core.Subtitles.AssDocument? document,
+        CancellationToken token) => Task.CompletedTask;
     Task ShowFontCollectorAsync(Yoake.UI.ViewModels.MainWindowViewModel model,Guid id,CancellationToken token)=>throw new NotSupportedException("Fonts Collector is unavailable.");
     Task ShowAttachmentsAsync(Yoake.UI.ViewModels.MainWindowViewModel model,Guid id,CancellationToken token)=>throw new NotSupportedException("Attachment manager is unavailable.");
     Task<bool> ConfirmAttachmentOverwriteAsync(string path,CancellationToken token)=>Task.FromResult(false);

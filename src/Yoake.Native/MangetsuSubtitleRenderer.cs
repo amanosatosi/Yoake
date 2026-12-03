@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using Yoake.Core.Media;
+using Yoake.Core.Subtitles;
 
 namespace Yoake.Native;
 
@@ -16,9 +17,13 @@ public sealed unsafe partial class MangetsuSubtitleRenderer : IDisposable
     private int _height;
     private byte[] _alphaScratch = [];
     private bool _disposed;
+    private readonly byte[]? _referenceFont;
+    private string _fontSource;
 
-    public MangetsuSubtitleRenderer(string assText, int width, int height, byte[]? referenceFont = null)
+    public MangetsuSubtitleRenderer(string assText, int width, int height, byte[]? referenceFont = null, string? fontSource = null)
     {
+        _referenceFont = referenceFont;
+        _fontSource = fontSource ?? AssDocument.ExtractFontSections(assText);
         if (width <= 0 || height <= 0)
             throw new ArgumentOutOfRangeException(nameof(width));
 
@@ -35,6 +40,17 @@ public sealed unsafe partial class MangetsuSubtitleRenderer : IDisposable
                 fixed(byte* font=referenceFont)
                     Native.ass_add_font(_library,"diagnostic.ttf",font,referenceFont.Length);
             }
+            if (_fontSource.Length > 0)
+            {
+                foreach (var attachment in AssDocument.Parse(_fontSource).GetAttachments())
+                {
+                    if (attachment.Kind != AssAttachmentKind.Font || attachment.Error is not null) continue;
+                    var data = attachment.Decode();
+                    if (data.Length == 0) continue;
+                    fixed (byte* font = data)
+                        Native.ass_add_font(_library, attachment.Name, font, data.Length);
+                }
+            }
             _renderer = Native.ass_renderer_init(_library);
             if (_renderer == 0)
                 throw new InvalidOperationException("Mangetsu ass_renderer_init failed.");
@@ -50,13 +66,27 @@ public sealed unsafe partial class MangetsuSubtitleRenderer : IDisposable
         }
     }
 
-    public void UpdateTrack(string assText)
+    public void UpdateTrack(string assText, string? fontSource = null)
     {
         ArgumentNullException.ThrowIfNull(assText);
         lock (_gate)
         {
             ThrowIfDisposed();
-            ReplaceTrackLocked(assText);
+            var fonts = fontSource ?? AssDocument.ExtractFontSections(assText);
+            if (fonts.Equals(_fontSource, StringComparison.Ordinal))
+            {
+                ReplaceTrackLocked(assText);
+                return;
+            }
+
+            // Mangetsu caches embedded fonts in its selector for the lifetime
+            // of the renderer. Stage a fresh library before retiring the old one
+            // so attachment removal/undo never leaks a stale private face.
+            using var replacement = new MangetsuSubtitleRenderer(assText, _width, _height, _referenceFont, fonts);
+            (_library, replacement._library) = (replacement._library, _library);
+            (_renderer, replacement._renderer) = (replacement._renderer, _renderer);
+            (_track, replacement._track) = (replacement._track, _track);
+            _fontSource = fonts;
         }
     }
 

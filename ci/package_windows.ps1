@@ -179,6 +179,7 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'third_party\licenses\Avalonia-MIT.t
 Copy-Item -LiteralPath (Join-Path $repoRoot 'third_party\licenses\Aegisub-BSD-3-Clause.txt') -Destination $licenseTarget -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot 'third_party\licenses\Aegisub-Karaoke-Matcher-ISC.txt') -Destination $licenseTarget -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot 'third_party\licenses\DependencyControl-MIT.txt') -Destination $licenseTarget -Force
+Copy-Item -LiteralPath (Join-Path $repoRoot 'src\Yoake.Core\Fonts\Data\Fontconfig-LICENSE.txt') -Destination $licenseTarget -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination (Join-Path $portable 'LICENSE') -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $portable 'THIRD_PARTY_NOTICES.md') -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot 'automation') -Destination $portable -Recurse -Force

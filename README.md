@@ -12,6 +12,14 @@ The edit panel buffers text and metadata. **Ctrl+Enter** commits; **Enter** in s
 
 Undo/redo includes text, metadata, timings, multi-row operations, styles, Script Info and visual edits. Continuous drags coalesce to one operation; Esc or capture loss rolls them back. The dirty indicator tracks drafts and the saved undo state. Save As updates the tab path/title; closing dirty documents offers Save, Discard and Cancel.
 
+## Font Manager
+
+Open **Tools → Font Manager** to find fonts by writing system or language,
+preview individual faces, and organize favorites and collections. The font
+pickers in Style Manager, subtitle formatting, and Settings provide the same
+filters under **Filters** and open the full browser with **Preview…**.
+See [Font Manager architecture](docs/architecture/font-manager.md).
+
 ## Timing and visual tools
 
 - Click the audio display to seek. Drag green/red markers to change start/end. **Shift+drag inside the selected region** moves the whole timing range.

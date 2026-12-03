@@ -2,4 +2,8 @@
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Fonts/Data/Orthographies.tsv" LogicalName="Yoake.FontOrthographies" />
+    <EmbeddedResource Include="Fonts/Data/Fontconfig-LICENSE.txt" LogicalName="Yoake.FontconfigLicense" />
+  </ItemGroup>
 </Project>

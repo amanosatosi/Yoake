@@ -290,6 +290,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     public MainWindowViewModel(CommandRegistry registry, WorkspaceManager workspace, UndoManager undo, IThemeService theme, SettingsStore settingsStore, AppSettings settings)
     {
         _registry=registry; _workspace=workspace; _theme=theme; _settingsStore=settingsStore; _settings=settings.Normalize();
+        FontCatalog = new(Path.GetDirectoryName(Path.GetFullPath(settingsStore.Path))!);
         InitializeHotkeyCommands();
         RegisterApplicationCommands();
         RegisterUiFontCommands();

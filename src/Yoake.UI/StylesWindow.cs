@@ -13,6 +13,7 @@ using Yoake.Core.Subtitles;
 using Yoake.UI.Commands;
 using Yoake.UI.Controls;
 using Yoake.UI.Icons;
+using Yoake.UI.Fonts;
 
 namespace Yoake.UI;
 
@@ -21,6 +22,8 @@ namespace Yoake.UI;
 public sealed class StylesWindow : Window
 {
     private readonly SubtitleEditor _script;
+    private readonly FontCatalogService _fontCatalog;
+    private readonly Action<string>? _recordFontUse;
     private readonly AssEvent? _currentLine;
     private readonly StyleLibraryStore _library;
     private readonly string _recentColorsPath;
@@ -48,9 +51,11 @@ public sealed class StylesWindow : Window
     public CommandRegistry Registry=>_commands;
     private bool _refreshing,_applying,_applyOk=true;
     public StylePreviewControl Preview {get;}=new();
-    public StylesWindow(SubtitleEditor editor,string? libraryPath=null,AssEvent? currentLine=null,double[]? splitWeights=null,Action<double[]>? saveLayout=null)
+    public StylesWindow(SubtitleEditor editor,string? libraryPath=null,AssEvent? currentLine=null,double[]? splitWeights=null,Action<double[]>? saveLayout=null, FontCatalogService? fontCatalog=null, Action<string>? recordFontUse=null)
     {
-        _script=editor;_currentLine=currentLine;
+        _script=editor;_currentLine=currentLine;_fontCatalog=fontCatalog??FontCatalogService.Default;_recordFontUse=recordFontUse;
+        var fontSections = editor.Document.CaptureFontSectionLines();
+        Preview.FontSource = new(() => string.Join("\n", fontSections));
         var libraryFile=libraryPath??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Yoake","style-library.json");
         _library=new(libraryFile);_recentColorsPath=Path.Combine(Path.GetDirectoryName(libraryFile)!,"recent-colors.txt");
         if(_library.Collections.Count==0)_library.Create("Personal");
@@ -358,9 +363,13 @@ public sealed class StylesWindow : Window
         try
         {
             foreach(var (tag,value) in _defaultChanges)if(value is not null)StyleDefaultProperties.Validate(tag,value);
+            var appliedFonts = _selected!.FieldNames.Where(IsFontField)
+                .Where(field => !_draft.Get(field).Equals(_selected.Get(field), StringComparison.Ordinal))
+                .Select(field => _draft.Get(field)).ToArray();
             if(_draft.IsChanged)_session.Commit();
             if(_defaultChanges.Count>0){_target.EditStyleDefaults(_selected!,_defaultChanges);_defaultChanges.Clear();}
             SaveLibrary();_applyOk=true;_status.Text="Style applied. Rename updates script references.";
+            foreach(var family in appliedFonts)_recordFontUse?.Invoke(family);
         }
         finally{_applying=false;}
     }
@@ -481,8 +490,7 @@ public sealed class StylesWindow : Window
             var fontRow=new Grid{ColumnDefinitions=new("*,72"),ColumnSpacing=4};font.Children.Add(fontRow);
             if(_draft.Has("Fontname"))
             {
-                var picker=new FontPicker{Name="StyleFont",FontName=_draft.Get("Fontname")};
-                picker.ValueChanged+=(_,_)=>Changed("Fontname",picker.FontName);FinishOnBlur(picker);fontRow.Children.Add(picker);
+                fontRow.Children.Add(BuildFontPicker("Fontname", "StyleFont"));
             }
             var sizeGroup=new StackPanel();Grid.SetColumn(sizeGroup,1);fontRow.Children.Add(sizeGroup);
             Number("Fontsize","",0.1m,10000,1,sizeGroup);
@@ -580,7 +588,11 @@ public sealed class StylesWindow : Window
             if(unknown.Length>0)
             {
                 _fieldTarget=Section(_rightFields,"Source fields");
-                foreach(var field in unknown)Text(field,field);
+                foreach(var field in unknown)
+                {
+                    if(IsFontField(field)) _fieldTarget.Children.Add(Row(field, BuildFontPicker(field, "Style" + field)));
+                    else Text(field,field);
+                }
             }
             RequestPreview();
         }
@@ -631,6 +643,23 @@ public sealed class StylesWindow : Window
             clear.Click+=(_,_)=>{reset();SetDefault(field.Tag,null);};Grid.SetColumn(clear,1);row.Children.Add(clear);fields.Children.Add(row);
         }
     }
+    private static bool IsFontField(string field) => field.Equals("Fontname", StringComparison.OrdinalIgnoreCase) ||
+        field.Equals("FontFamily", StringComparison.OrdinalIgnoreCase) ||
+        field.Equals("FuriganaFont", StringComparison.OrdinalIgnoreCase) ||
+        field.Equals("FuriganaFontName", StringComparison.OrdinalIgnoreCase) ||
+        field.Equals("FuriFont", StringComparison.OrdinalIgnoreCase) ||
+        field.Equals("FuriFontName", StringComparison.OrdinalIgnoreCase);
+
+    private FontPicker BuildFontPicker(string field, string name)
+    {
+        var picker = new FontPicker { Name = name, FontName = _draft!.Get(field), Catalog = _fontCatalog,
+            Document = ReferenceEquals(_target, _script) ? _script.Document : null,
+            ReportCatalogFailure = error => _commands.ReportFailure("font_manager/picker", error) };
+        picker.ValueChanged += (_, _) => Changed(field, picker.FontName);
+        FinishOnBlur(picker);
+        return picker;
+    }
+
     private static Grid Row(string label,Control input,int labelWidth=90)
     {
         var row=new Grid{ColumnDefinitions=new(string.IsNullOrEmpty(label)?"*":$"{labelWidth},*"),ColumnSpacing=4};

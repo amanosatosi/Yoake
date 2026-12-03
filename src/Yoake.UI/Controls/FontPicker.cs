@@ -6,6 +6,10 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.VisualTree;
 using Avalonia.Styling;
+using Avalonia.Layout;
+using Avalonia.Automation;
+using Yoake.Core.Fonts;
+using Yoake.UI.Fonts;
 using Yoake.UI.Icons;
 using Yoake.Core.Subtitles;
 
@@ -14,10 +18,25 @@ namespace Yoake.UI.Controls;
 public sealed class FontPicker : UserControl
 {
     public static readonly StyledProperty<string> FontNameProperty=AvaloniaProperty.Register<FontPicker,string>(nameof(FontName),"",defaultBindingMode:BindingMode.TwoWay);
-    private static readonly Lazy<Task<string[]>> Installed = new(()=>Task.Run(()=>FontManager.Current.SystemFonts.Select(f=>f.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).ToArray()));
+    public FontCatalogService Catalog { get; init; } = FontCatalogService.Default;
+    public AssDocument? Document { get; init; }
+    public Action<Exception>? ReportCatalogFailure { get; init; }
+    private readonly ComboBox _scripts = new() { HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 0 };
+    private readonly ComboBox _languages = new() { HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 0 };
+    private readonly ComboBox _groups = new() { HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 0 };
+    private readonly TextBlock _browserStatus = new() { FontSize = 11, TextWrapping = TextWrapping.Wrap };
+    private readonly StackPanel _filters = new() { Spacing = 3, Margin = new(4), IsVisible = false };
+    private FontOrganization _organization = FontOrganization.Empty;
+    private FontFilter _filter = new();
+    private CatalogFamily[] _families = [];
+    private bool _updatingFilters;
+    private bool _loaded;
+    private CancellationTokenSource? _lifetime;
+    private CancellationTokenSource? _browseLoad;
     private readonly AutoCompleteBox _entry=new(){MinimumPrefixLength=0,MinimumPopulateDelay=TimeSpan.FromMilliseconds(100),MaxDropDownHeight=260,FilterMode=AutoCompleteFilterMode.Contains,Padding=new Thickness(4,1),MinWidth=120,MinHeight=26};
     private readonly TextBlock _status=new(){FontSize=10,Opacity=0.8,IsVisible=false};
     private string[] _fonts=[];
+    private string[] _eligible=[];
     private bool _sync;
     private bool _browserFocusPending;
     private readonly Button _browse=new(){Name="BrowseFonts",Width=26,Padding=new Thickness(2),MinHeight=26};
@@ -32,11 +51,37 @@ public sealed class FontPicker : UserControl
         _list.Styles.Add(new Style(s=>s.OfType<ListBoxItem>()){Setters={new Setter(ListBoxItem.MinHeightProperty,new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("YoakeUiRowHeight")),new Setter(ListBoxItem.PaddingProperty,new Thickness(6,0)),new Setter(ListBoxItem.VerticalContentAlignmentProperty,Avalonia.Layout.VerticalAlignment.Center)}});
         var panel=new StackPanel();var row=new Grid{ColumnDefinitions=new("*,Auto")};row.Children.Add(_entry);Grid.SetColumn(_browse,1);row.Children.Add(_browse);panel.Children.Add(row);panel.Children.Add(_status);Content=panel;
         var arrow=new PathIcon{Width=12,Height=12,Data=IconGeometries.StepDown};arrow.Bind(PathIcon.ForegroundProperty,this.GetResourceObservable("IconForegroundBrush"));_browse.Content=arrow;
-        _popup.PlacementTarget=row;var browser=new Border{Child=_list,BorderThickness=new Thickness(1),BorderBrush=Brushes.Gray};_popup.Child=browser;panel.Children.Add(_popup);
+        var filterToggle = new Button { Content = "Filters", Padding = new(5, 1) };
+        var manager = new Button { Content = "Preview…", Padding = new(5, 1) };
+        var commands = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new(4, 3) };
+        commands.Children.Add(filterToggle);
+        commands.Children.Add(manager);
+        AutomationProperties.SetName(_scripts, "Writing system");
+        AutomationProperties.SetName(_languages, "Language");
+        AutomationProperties.SetName(_groups, "Font collection");
+        _filters.Children.Add(_scripts);
+        _filters.Children.Add(_languages);
+        _filters.Children.Add(_groups);
+        _filters.Children.Add(_browserStatus);
+        var body = new StackPanel();
+        body.Children.Add(commands);
+        body.Children.Add(_filters);
+        body.Children.Add(_list);
+        _popup.PlacementTarget=row;var browser=new Border{Child=body,BorderThickness=new Thickness(1),BorderBrush=Brushes.Gray};_popup.Child=browser;panel.Children.Add(_popup);
+        filterToggle.Click += async (_, _) =>
+        {
+            _filters.IsVisible = !_filters.IsVisible;
+            if (_filters.IsVisible) await LoadBrowserAsync();
+        };
+        manager.Click += async (_, _) => await ShowManagerAsync();
+        _scripts.SelectionChanged += FilterChanged;
+        _languages.SelectionChanged += FilterChanged;
+        _groups.SelectionChanged += FilterChanged;
+        _popup.Closed += (_, _) => _browseLoad?.Cancel();
         browser.Bind(Border.BackgroundProperty,this.GetResourceObservable("AppBackgroundBrush"));
         browser.Bind(Border.BorderBrushProperty,this.GetResourceObservable("DividerBrush"));
-        row.SizeChanged+=(_,_)=>{if(row.Bounds.Width>0)browser.Width=row.Bounds.Width;};
-        _browse.Click+=(_,_)=>{if(_popup.IsOpen)CloseBrowser();else OpenBrowser();};ToolTip.SetTip(_browse,"Browse all installed font families (Alt+Down)");
+        row.SizeChanged+=(_,_)=>{if(row.Bounds.Width>0)browser.Width=Math.Max(238,row.Bounds.Width);};
+        _browse.Click+=(_,_)=>{if(_popup.IsOpen)CloseBrowser();else OpenBrowser();};ToolTip.SetTip(_browse,"Browse and filter font families (Alt+Down)");
         _entry.KeyDown+=(_,e)=>{if(e.Key==Key.Down&&(e.KeyModifiers is KeyModifiers.None or KeyModifiers.Alt)){OpenBrowser();_list.Focus();e.Handled=true;}else if(e.Key==Key.Escape)_popup.IsOpen=false;};
         // Avalonia's ListBoxItem consumes Enter for selection during bubbling.
         // Accept the family first; leave directional navigation with ListBox.
@@ -55,19 +100,136 @@ public sealed class FontPicker : UserControl
             if(source is ListBoxItem||source.GetVisualAncestors().OfType<ListBoxItem>().Any())Choose();
         },Avalonia.Interactivity.RoutingStrategies.Bubble,handledEventsToo:true);
         ToolTip.SetTip(_entry,"Search installed families or type an exact font name. Missing families are preserved. ↓ opens suggestions.");
-        _entry.PropertyChanged+=(_,e)=>{if(e.Property==AutoCompleteBox.TextProperty&&!_sync){SetCurrentValue(FontNameProperty,_entry.Text??"");if(_popup.IsOpen){if(_fonts.Length==0)PopulateBrowser();else _list.ItemsSource=_fonts.Where(f=>f.Contains(FontName,StringComparison.CurrentCultureIgnoreCase)).ToArray();}Refresh();ValueChanged?.Invoke(this,EventArgs.Empty);}};
-        AttachedToVisualTree+=async (_,_)=>
+        _entry.PropertyChanged += (_, e) =>
         {
-            try{_fonts=await Installed.Value;_entry.ItemsSource=_fonts;if(_popup.IsOpen){_browserFocusPending=true;PopulateBrowser();}Refresh();}
-            catch(Exception exception){_status.Text="Font list unavailable: "+exception.Message;_status.IsVisible=true;}
+            if (e.Property != AutoCompleteBox.TextProperty || _sync) return;
+            SetCurrentValue(FontNameProperty, _entry.Text ?? "");
+            if (_popup.IsOpen) PopulateBrowser(search: true);
+            ValueChanged?.Invoke(this, EventArgs.Empty);
         };
-        DetachedFromVisualTree+=(_,_)=>_popup.IsOpen=false;
+        AttachedToVisualTree += async (_, _) =>
+        {
+            var lifetime = new CancellationTokenSource();
+            _lifetime = lifetime;
+            try
+            {
+                _organization = await Catalog.GetOrganizationAsync();
+                var remembered = Name is { } key ? _organization.PickerFilters.GetValueOrDefault(key) : null;
+                _filter = remembered ?? new();
+                _families = await Catalog.GetFamiliesAsync(Document, lifetime.Token);
+                lifetime.Token.ThrowIfCancellationRequested();
+                _loaded = true;
+                ApplyFilter();
+                if (_popup.IsOpen) await LoadBrowserAsync();
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception error) when (FontCatalogService.IsFontFailure(error)) { ShowFailure(error); }
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            CloseBrowser();
+            _lifetime?.Cancel();
+            _lifetime?.Dispose();
+            _lifetime = null;
+        };
     }
-    private void PopulateBrowser()
+
+    private void ApplyFilter()
     {
-        _list.ItemsSource=_fonts.Length>0?_fonts:new[]{string.IsNullOrWhiteSpace(FontName)?"Loading installed fonts…":FontName};
-        _list.SelectedItem=_fonts.FirstOrDefault(f=>f.Equals(FontName,StringComparison.OrdinalIgnoreCase))??(_fonts.Length==0?_list.ItemsSource.Cast<string>().First():null);
-        if(_list.SelectedItem is {} selected)_list.ScrollIntoView(selected);
+        _fonts = _families.SelectMany(family => family.Aliases.Prepend(family.Name)).Distinct(FontQuery.NameComparer).ToArray();
+        _eligible = FontQuery.Apply(_families, _organization, _filter).Select(family => family.Name).ToArray();
+        _entry.ItemsSource = _eligible;
+        if (_popup.IsOpen) PopulateBrowser();
+        Refresh();
+    }
+
+    private bool NeedsCoverage => _filter.Script is not null || _filter.Language is not null;
+
+    private async Task LoadBrowserAsync()
+    {
+        if (_lifetime is null || !_loaded) return;
+        _browseLoad?.Cancel();
+        var load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _browseLoad = load;
+        try
+        {
+            _organization = await Catalog.GetOrganizationAsync();
+            load.Token.ThrowIfCancellationRequested();
+            _updatingFilters = true;
+            if (_filters.IsVisible)
+            {
+                FontFilterOptions.SetOrthographies(_scripts, _languages, _filter);
+                FontFilterOptions.Set(_groups, FontFilterOptions.Groups(_organization),
+                    _filter.Favorites ? "favorites" : _filter.Group?.ToString());
+            }
+            _updatingFilters = false;
+            if (NeedsCoverage)
+            {
+                _browserStatus.Text = "Checking writing systems…";
+                _families = (await Catalog.GetCatalogAsync(Document, false, load.Token)).Families;
+            }
+            else _families = await Catalog.GetFamiliesAsync(Document, load.Token);
+            load.Token.ThrowIfCancellationRequested();
+            _browserStatus.Text = "";
+            ApplyFilter();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) when (FontCatalogService.IsFontFailure(error)) { ShowFailure(error); }
+        finally
+        {
+            if (_browseLoad == load) _browseLoad = null;
+            load.Dispose();
+        }
+    }
+
+    private async void FilterChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingFilters || !_filters.IsVisible) return;
+        var group = FontFilterOptions.Selected(_groups);
+        _filter = new(FontFilterOptions.Selected(_scripts), FontFilterOptions.Selected(_languages),
+            Guid.TryParse(group, out var id) ? id : null, group == "favorites");
+        var filter = _filter;
+        ApplyFilter();
+        var analysis = LoadBrowserAsync();
+        try
+        {
+            if (Name is { } key) await Catalog.ChangeOrganizationAsync(state => state.SetPickerFilter(key, filter));
+        }
+        catch (Exception error) when (FontCatalogService.IsFontFailure(error)) { ShowFailure(error); }
+        await analysis;
+    }
+
+    private async Task ShowManagerAsync()
+    {
+        CloseBrowser();
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        try
+        {
+            var family = await new FontManagerWindow(Catalog, Document, _filter, selectFont: true).ShowDialog<string?>(owner);
+            if (family is not null && _lifetime is not null) SelectFamily(family);
+        }
+        catch (Exception error) when (FontCatalogService.IsFontFailure(error)) { ShowFailure(error); }
+    }
+
+    private void ShowFailure(Exception error)
+    {
+        _browserStatus.Text = "Font catalog unavailable.";
+        ReportCatalogFailure?.Invoke(error);
+        if (!_loaded)
+        {
+            _status.Text = _browserStatus.Text;
+            _status.IsVisible = true;
+        }
+    }
+
+    private void PopulateBrowser(bool search = false)
+    {
+        var rows = search ? _eligible.Where(family => family.Contains(FontName, StringComparison.CurrentCultureIgnoreCase)).ToArray() : _eligible;
+        _list.ItemsSource = rows;
+        _list.SelectedItem = rows.FirstOrDefault(name => name.Equals(FontName, StringComparison.OrdinalIgnoreCase));
+        if (_list.SelectedItem is { } selected) _list.ScrollIntoView(selected);
+        if (rows.Length == 0 && _browserStatus.Text != "Checking writing systems…")
+            _browserStatus.Text = _loaded ? "No matching fonts." : "Loading font families…";
     }
     public ListBox BrowserList=>_list;
     private void FocusBrowserRow()
@@ -75,9 +237,38 @@ public sealed class FontPicker : UserControl
         if(!_browserFocusPending||!_popup.IsOpen)return;
         if(_list.ContainerFromIndex(Math.Max(0,_list.SelectedIndex)) is ListBoxItem row&&row.Focus())_browserFocusPending=false;
     }
-    public void OpenBrowser(){_entry.IsDropDownOpen=false;if(_popup.PlacementTarget is Control target&&_popup.Child is Control child&&target.Bounds.Width>0)child.Width=target.Bounds.Width;PopulateBrowser();_browserFocusPending=true;_popup.IsOpen=true;Avalonia.Threading.Dispatcher.UIThread.Post(()=>{if(_popup.IsOpen){_browserFocusPending=true;_list.Focus();if(_list.SelectedItem is {} selected)_list.ScrollIntoView(selected);FocusBrowserRow();}});}
+    public void OpenBrowser()
+    {
+        _entry.IsDropDownOpen = false;
+        if (_popup.PlacementTarget is Control target && _popup.Child is Control child && target.Bounds.Width > 0)
+            child.Width = Math.Max(238, target.Bounds.Width);
+        if (_filter != new FontFilter()) _filters.IsVisible = true;
+        PopulateBrowser();
+        _browserFocusPending = true;
+        _popup.IsOpen = true;
+        _ = LoadBrowserAsync();
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (!_popup.IsOpen) return;
+            _list.Focus();
+            if (_list.SelectedItem is { } selected) _list.ScrollIntoView(selected);
+            FocusBrowserRow();
+        });
+    }
     public void CloseBrowser(){_browserFocusPending=false;_popup.IsOpen=false;}
-    private void Choose(){if(_fonts.Length==0||_list.SelectedItem is not string family)return;CloseBrowser();SetCurrentValue(FontNameProperty,family);_entry.IsDropDownOpen=false;ValueChanged?.Invoke(this,EventArgs.Empty);_entry.Focus();}
+    private void Choose()
+    {
+        if (_list.SelectedItem is not string family) return;
+        CloseBrowser();
+        SelectFamily(family);
+    }
+    private void SelectFamily(string family)
+    {
+        SetCurrentValue(FontNameProperty, family);
+        _entry.IsDropDownOpen = false;
+        ValueChanged?.Invoke(this, EventArgs.Empty);
+        _entry.Focus();
+    }
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);

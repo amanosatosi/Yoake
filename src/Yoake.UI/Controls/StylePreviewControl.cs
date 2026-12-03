@@ -27,6 +27,7 @@ public sealed class StylePreviewControl : UserControl, IDisposable
     private bool _pending;
     private long _session;
     public bool LiveUpdates {get;set;}
+    internal Lazy<string>? FontSource { get; set; }
     private MangetsuSubtitleRenderer? _renderer;
     private WriteableBitmap? _bitmap;
     private long _revision;
@@ -93,7 +94,9 @@ public sealed class StylePreviewControl : UserControl, IDisposable
                 try
                 {
                     token.ThrowIfCancellationRequested();if(_disposed)return;
-                    if(_renderer is null)_renderer=new MangetsuSubtitleRenderer(assSource,width,height);else _renderer.UpdateTrack(assSource);
+                    var fonts = FontSource?.Value;
+                    if(_renderer is null)_renderer=new MangetsuSubtitleRenderer(assSource,width,height,fontSource:fonts);
+                    else _renderer.UpdateTrack(assSource,fonts);
                     var bytes=checked(width*height*4);if(_pixels.Length!=bytes)_pixels=new byte[bytes];
                     for(var y=0;y<height;y++)for(var x=0;x<width;x++)
                     {

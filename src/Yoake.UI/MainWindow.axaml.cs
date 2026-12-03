@@ -344,7 +344,9 @@ public partial class MainWindow : Window, IEditorDialogs
         token.ThrowIfCancellationRequested();
         var dialog=new Window{Name="SubtitleFontDialog",Title="Subtitle font",Width=380,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner};
         var names=new NameScope();NameScope.SetNameScope(dialog,names);
-        var panel=new StackPanel{Margin=new Thickness(12),Spacing=6};var picker=new FontPicker{Name="SubtitleFontPicker",FontName=family};panel.Children.Add(picker);
+        var panel=new StackPanel{Margin=new Thickness(12),Spacing=6};var picker=new FontPicker{Name="SubtitleFontPicker",FontName=family,
+            Catalog=_model?.FontCatalog??Fonts.FontCatalogService.Default,Document=_model?.ActiveEditor?.Document,
+            ReportCatalogFailure=error=>_model?.Registry.ReportFailure("font_manager/picker",error)};panel.Children.Add(picker);
         var number=new NumericUpDown{Name="SubtitleFontSize",Minimum=0.1m,Maximum=10000,Increment=1,Value=decimal.TryParse(size,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out var value)?value:60};
         panel.Children.Add(new TextBlock{Text="Size"});panel.Children.Add(number);var apply=new Button{Name="ApplySubtitleFont",Content="Apply font",IsDefault=true};apply.Click+=(_,_)=>dialog.Close(new FontChoice(picker.FontName,(number.Value??60).ToString(System.Globalization.CultureInfo.InvariantCulture)));panel.Children.Add(apply);var cancel=new Button{Content="Cancel",IsCancel=true};cancel.Click+=(_,_)=>dialog.Close();panel.Children.Add(cancel);dialog.Content=panel;
         names.Register(picker.Name!,picker);names.Register(number.Name!,number);names.Register(apply.Name!,apply);names.Complete();
@@ -873,6 +875,14 @@ public partial class MainWindow : Window, IEditorDialogs
         using var registration=token.Register(()=>Dispatcher.UIThread.Post(()=>{if(dialog.IsVisible)dialog.Close();}));
         await dialog.ShowDialog(this);
     }
+    public async Task ShowFontManagerAsync(Fonts.FontCatalogService catalog, AssDocument? document, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var manager = new Fonts.FontManagerWindow(catalog, document);
+        using var registration = token.Register(() => Dispatcher.UIThread.Post(() => { if (manager.IsVisible) manager.Close(); }));
+        await manager.ShowDialog(this);
+    }
+
     public async Task ShowFontCollectorAsync(MainWindowViewModel model,Guid id,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();var dialog=new FontCollectorWindow(model,id);
@@ -942,7 +952,8 @@ public partial class MainWindow : Window, IEditorDialogs
         using var cancel=token.Register(()=>Dispatcher.UIThread.Post(()=>{if(dialog.IsVisible)dialog.Close(null);}));
         return await dialog.ShowDialog<PasteOverFields?>(this);
     }
-    public Task ShowStylesAsync(SubtitleEditor editor)=>new StylesWindow(editor,_model?.StyleLibraryPath, _model?.SelectedEvent,_model?.StyleSplitWeights,weights=>{if(_model is {} model)_=model.Registry.InvokeAsync("styles/layout",new(),weights);}).ShowDialog(this);
+    public Task ShowStylesAsync(SubtitleEditor editor)=>new StylesWindow(editor,_model?.StyleLibraryPath, _model?.SelectedEvent,_model?.StyleSplitWeights,weights=>{if(_model is {} model)_=model.Registry.InvokeAsync("styles/layout",new(),weights);}, _model?.FontCatalog,
+        family=>{if(_model is {} model)_=model.RecordFontUseAsync(family);}).ShowDialog(this);
     public Task ShowScriptInfoAsync(SubtitleEditor editor)=>new ScriptInfoWindow(editor).ShowDialog(this);
     public Task ShowFindAsync(MainWindowViewModel model)=>ShowFindAsync(model,false);
     public Task ShowFindAsync(MainWindowViewModel model,bool focusReplacement)
