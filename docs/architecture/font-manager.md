@@ -43,7 +43,8 @@ means at least one matching orthography for that system. Coverage and shaping
 checks must pass on one face even when both filters are set. For complex scripts
 with OpenType layout requirements, the classifier looks for active script
 features. Burmese supplements Fontconfig with Unicode virama, asat, medials,
-and dependent vowel signs, and requires active Myanmar-context GSUB features.
+and dependent vowel signs. It also requires Myanmar syllable substitutions or
+the composition and mark-positioning features used by older Unicode fonts.
 This is a conservative capability check, not a proof of correct rendering of
 all sequences or regional CJK variants.
 

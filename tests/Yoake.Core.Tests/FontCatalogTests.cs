@@ -19,6 +19,9 @@ public sealed class FontCatalogTests
 
         Assert.DoesNotContain("Mymr", new OpenTypeCoverage(Cmap(repertoire), Layout("DFLT"), []).Classify().Scripts);
         Assert.DoesNotContain("Mymr", new OpenTypeCoverage(Cmap(repertoire), Layout("mymr", "locl"), []).Classify().Scripts);
+        Assert.DoesNotContain("Mymr", new OpenTypeCoverage(Cmap(repertoire), Layout("mymr", "ccmp"), []).Classify().Scripts);
+        Assert.Contains("my", new OpenTypeCoverage(Cmap(repertoire), Layout("mymr", "ccmp"),
+            Layout("mymr", "mkmk")).Classify().Languages);
         repertoire.Remove(0x1039);
         var legacyOrIncomplete = new OpenTypeCoverage(Cmap(repertoire), Layout("mymr"), []).Classify();
         Assert.DoesNotContain("my", legacyOrIncomplete.Languages);

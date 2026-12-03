@@ -169,7 +169,7 @@ public sealed record FontCacheFile(FontFileStamp Stamp, OpenTypeCatalogFace[] Fa
 public sealed record FontCatalogCache(int Version, Dictionary<string, FontCacheFile> Files,
     Dictionary<string, DateTimeOffset?> FirstSeen)
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
     public static FontCatalogCache Empty => new(CurrentVersion, new(), new(FontQuery.NameComparer));
 
     public bool TryGet(string path, FontFileStamp stamp, out FontCacheFile? cached)

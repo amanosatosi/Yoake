@@ -90,6 +90,7 @@ public sealed class OpenTypeCoverage
     private readonly HashSet<string> _positioning;
     private readonly int _glyphCount;
     private readonly bool _myanmarShaping;
+    private enum LayoutFeature { Any, MyanmarSyllables, Composition, Marks }
 
     public OpenTypeCoverage(ReadOnlySpan<byte> cmap, ReadOnlySpan<byte> gsub, ReadOnlySpan<byte> gpos,
         int glyphCount = 65536)
@@ -123,8 +124,19 @@ public sealed class OpenTypeCoverage
         _glyphCount = glyphCount;
         _substitution = LayoutScripts(gsub);
         _positioning = LayoutScripts(gpos);
-        var myanmar = LayoutScripts(gsub, contextualOnly: true);
-        _myanmarShaping = myanmar.Contains("mym2") || myanmar.Contains("mymr");
+        if (_substitution.Contains("mymr") || _substitution.Contains("mym2"))
+        {
+            var syllables = LayoutScripts(gsub, LayoutFeature.MyanmarSyllables);
+            _myanmarShaping = syllables.Contains("mym2") || syllables.Contains("mymr");
+            if (!_myanmarShaping)
+            {
+                // Some Unicode Myanmar families use ccmp and mark positioning
+                // under the original mymr shaper rather than Indic feature tags.
+                var composition = LayoutScripts(gsub, LayoutFeature.Composition);
+                var marks = LayoutScripts(gpos, LayoutFeature.Marks);
+                _myanmarShaping = composition.Any(tag => tag is "mymr" or "mym2" && marks.Contains(tag));
+            }
+        }
     }
 
     public FontCoverage Classify(CancellationToken token = default) => FontCoverage.Classify(HasGlyph, CanShape, token);
@@ -216,7 +228,7 @@ public sealed class OpenTypeCoverage
         return 0;
     }
 
-    private static HashSet<string> LayoutScripts(ReadOnlySpan<byte> table, bool contextualOnly = false)
+    private static HashSet<string> LayoutScripts(ReadOnlySpan<byte> table, LayoutFeature scope = LayoutFeature.Any)
     {
         var scripts = new HashSet<string>(StringComparer.Ordinal);
         if (table.Length < 10 || U16(table, 0) != 1) return scripts;
@@ -234,19 +246,19 @@ public sealed class OpenTypeCoverage
             if (definition > table.Length - 4) continue;
             var standard = U16(table, definition);
             var languages = U16(table, definition + 2);
-            var found = standard != 0 && HasFeatures(table, definition + standard, features, lookups, contextualOnly);
+            var found = standard != 0 && HasFeatures(table, definition + standard, features, lookups, scope);
             for (var j = 0; j < languages && !found; j++)
             {
                 var language = definition + 4 + j * 6;
                 if (language > table.Length - 6) break;
-                found = HasFeatures(table, definition + U16(table, language + 4), features, lookups, contextualOnly);
+                found = HasFeatures(table, definition + U16(table, language + 4), features, lookups, scope);
             }
             if (found) scripts.Add(Encoding.ASCII.GetString(table.Slice(record, 4)));
         }
         return scripts;
     }
 
-    private static bool HasFeatures(ReadOnlySpan<byte> table, int language, int features, int lookups, bool contextualOnly)
+    private static bool HasFeatures(ReadOnlySpan<byte> table, int language, int features, int lookups, LayoutFeature scope)
     {
         if (language > table.Length - 6) return false;
         var required = U16(table, language + 2);
@@ -259,8 +271,16 @@ public sealed class OpenTypeCoverage
             if (index >= U16(table, features) || record > table.Length - 6) continue;
             // A script tag attached only to generic alternates or local forms
             // does not establish that legacy-encoded glyphs can form syllables.
-            if (contextualOnly && U32(table, record) is not (0x61627673 or 0x626C7766 or 0x626C7773 or
-                0x70726566 or 0x70726573 or 0x70737466 or 0x70737473 or 0x72706866)) continue; // abvs/blwf/blws/pref/pres/pstf/psts/rphf
+            var tag = U32(table, record);
+            var relevant = scope switch
+            {
+                LayoutFeature.MyanmarSyllables => tag is 0x61627673 or 0x626C7766 or 0x626C7773 or 0x70726566
+                    or 0x70726573 or 0x70737466 or 0x70737473 or 0x72706866, // abvs/blwf/blws/pref/pres/pstf/psts/rphf
+                LayoutFeature.Composition => tag == 0x63636D70, // ccmp
+                LayoutFeature.Marks => tag is 0x6D61726B or 0x6D6B6D6B, // mark/mkmk
+                _ => true
+            };
+            if (!relevant) continue;
             var definition = features + U16(table, record + 4);
             if (definition > table.Length - 6 || U16(table, definition + 2) == 0) continue;
             if (U16(table, definition + 4) < U16(table, lookups)) return true;

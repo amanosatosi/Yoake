@@ -97,6 +97,15 @@ internal sealed class FontCollectorUiAcceptanceVerification(IClassicDesktopStyle
     }
     private async Task VerifyAttachedFaceAsync(string fonts)
     {
+        await Task.Run(() =>
+        {
+            using var unicodeFont = File.OpenRead(Path.Combine(fonts, "MUA Office.ttf"));
+            using var cmapOnly = File.OpenRead(Path.Combine(fonts, "UI Legacy Trap.ttf"));
+            Require(OpenTypeMetadata.ReadCatalog(unicodeFont).Any(face => face.Coverage.Languages.Contains("my")),
+                "The real Unicode MUA Office face, using legacy mymr composition and marks, supports Burmese.");
+            Require(OpenTypeMetadata.ReadCatalog(cmapOnly).All(face => !face.Coverage.Scripts.Contains("Mymr")),
+                "The cmap-only fixture cannot qualify as Myanmar-compatible without shaping tables.");
+        });
         var bytes = await File.ReadAllBytesAsync(Path.Combine(fonts, "UI Latin.ttf"));
         var editor = new SubtitleEditor(AssDocument.Parse(
             "[Script Info]\nPlayResX: 640\nPlayResY: 480\n[V4+ Styles]\nFormat: " +
