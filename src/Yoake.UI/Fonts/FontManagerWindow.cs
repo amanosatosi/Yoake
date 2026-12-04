@@ -21,8 +21,8 @@ public sealed class FontManagerWindow : Window
     private readonly AssDocument? _document;
     private readonly bool _selectFont;
     private readonly CommandRegistry _commands = new();
-    private readonly ComboBox _scripts = FilterBox("FontScripts", "Writing system");
-    private readonly ComboBox _languages = FilterBox("FontLanguages", "Language");
+    private readonly OrthographyPicker _scripts = new("FontScripts", "Writing system", "All writing systems");
+    private readonly OrthographyPicker _languages = new("FontLanguages", "Language", "All languages");
     private readonly ComboBox _sort = FilterBox("FontSort", "Sort fonts");
     private readonly ComboBox _faces = FilterBox("FontFaces", "Preview face");
     private readonly ComboBox _addTo = FilterBox("AddFontsTo", "Destination collection");
@@ -41,7 +41,8 @@ public sealed class FontManagerWindow : Window
     private CancellationTokenSource? _faceLoad;
     private FontOrganization _organization = FontOrganization.Empty;
     private FontCatalogSnapshot _snapshot = new([], new());
-    private readonly FontFilter _initial;
+    private readonly FontFilter? _initial;
+    private readonly string _filterContext;
     private bool _updating;
     private bool _scanning;
     private bool _faceAvailable;
@@ -49,12 +50,13 @@ public sealed class FontManagerWindow : Window
     private string _scanStatus = "";
 
     public FontManagerWindow(FontCatalogService catalog, AssDocument? document = null,
-        FontFilter? initial = null, bool selectFont = false)
+        FontFilter? initial = null, bool selectFont = false, string? filterContext = null)
     {
         _catalog = catalog;
         _document = document;
         _selectFont = selectFont;
-        _initial = initial ?? new();
+        _initial = initial;
+        _filterContext = filterContext ?? "FontManager";
         Name = "FontManagerDialog";
         Title = selectFont ? "Choose a font" : "Font Manager";
         Width = 1090;
@@ -184,8 +186,10 @@ public sealed class FontManagerWindow : Window
 
         _search.TextChanged += (_, _) => { _searchDelay.Stop(); _searchDelay.Start(); };
         _searchDelay.Tick += (_, _) => { _searchDelay.Stop(); RefreshResults(); };
-        _scripts.SelectionChanged += (_, _) => RefreshResults();
-        _languages.SelectionChanged += (_, _) => RefreshResults();
+        _scripts.SelectionChanged += (_, _) => _ = SaveOrthographySelectionAsync();
+        _languages.SelectionChanged += (_, _) => _ = SaveOrthographySelectionAsync();
+        _scripts.FavoriteChanged += (tag, favorite) => _ = SaveOrthographyFavoriteAsync(false, tag, favorite);
+        _languages.FavoriteChanged += (tag, favorite) => _ = SaveOrthographyFavoriteAsync(true, tag, favorite);
         _groups.SelectionChanged += (_, _) => RefreshResults();
         _sort.SelectionChanged += (_, _) => RefreshResults();
         _groups.SelectionChanged += (_, _) =>
@@ -206,8 +210,9 @@ public sealed class FontManagerWindow : Window
                 _organization = await _catalog.GetOrganizationAsync();
                 if (_lifetime.IsCancellationRequested) return;
                 _updating = true;
-                FontFilterOptions.SetOrthographies(_scripts, _languages, _initial);
-                SetGroups(_initial.Favorites ? "favorites" : _initial.Group?.ToString());
+                var initialFilter = _initial ?? _organization.PickerFilters.GetValueOrDefault(_filterContext) ?? new();
+                FontFilterOptions.SetOrthographies(_scripts, _languages, initialFilter, _organization, RefreshOrthographyFavoritesAsync);
+                SetGroups(initialFilter.Favorites ? "favorites" : initialFilter.Group?.ToString());
                 _updating = false;
                 await LoadAsync(false);
             }
@@ -224,8 +229,44 @@ public sealed class FontManagerWindow : Window
 
     private string? GroupKey => (_groups.SelectedItem as FontFilterOption)?.Id;
     private FontGroup? CurrentGroup => Guid.TryParse(GroupKey, out var id) ? _organization.Groups.FirstOrDefault(g => g.Id == id) : null;
-    private FontFilter Filter => new(FontFilterOptions.Selected(_scripts), FontFilterOptions.Selected(_languages),
+    private FontFilter Filter => new(_scripts.SelectedId, _languages.SelectedId,
         CurrentGroup?.Id, GroupKey == "favorites", _search.Text);
+
+    private async Task SaveOrthographySelectionAsync()
+    {
+        RefreshResults();
+        var script = _scripts.SelectedId;
+        var language = _languages.SelectedId;
+        try
+        {
+            await _catalog.ChangeOrganizationAsync(state => state.SetPickerFilter(_filterContext,
+                (state.PickerFilters.GetValueOrDefault(_filterContext) ?? new()) with { Script = script, Language = language }));
+        }
+        catch (Exception error) when (FontCatalogService.IsFontFailure(error))
+        { _commands.ReportFailure("font_manager/remember_filter", error); }
+    }
+
+    private async Task SaveOrthographyFavoriteAsync(bool language, string tag, bool favorite)
+    {
+        try { await _catalog.ChangeOrganizationAsync(state => state.SetOrthographyFavorite(language, tag, favorite)); }
+        catch (Exception error) when (FontCatalogService.IsFontFailure(error))
+        {
+            _commands.ReportFailure("font_manager/favorite_orthography", error);
+            await RefreshOrthographyFavoritesAsync();
+        }
+    }
+
+    private async Task RefreshOrthographyFavoritesAsync()
+    {
+        try
+        {
+            _organization = await _catalog.GetOrganizationAsync();
+            _scripts.SetFavorites(_organization.FavoriteScripts);
+            _languages.SetFavorites(_organization.FavoriteLanguages);
+        }
+        catch (Exception error) when (FontCatalogService.IsFontFailure(error))
+        { _commands.ReportFailure("font_manager/read_favorites", error); }
+    }
 
     private Button Action(string id, string label, Func<CancellationToken, Task> callback, Func<bool>? available = null, string? tooltip = null)
     {
@@ -368,7 +409,8 @@ public sealed class FontManagerWindow : Window
         var scripts = face.Coverage.Scripts.Select(tag => FontOrthographies.ScriptNames.GetValueOrDefault(tag, tag));
         var languages = face.Coverage.Languages.Select(FontOrthographies.LanguageName).Order(FontQuery.DisplayOrder);
         var origin = face.Attachment is { } attachment ? "Script attachment · " + attachment.Name
-            : face.File is { } path ? path : "Platform font · file location unavailable";
+            : face.File is { } path ? path
+            : face.SourceBytes is not null ? "Private Windows font resource" : "Platform font · file location unavailable";
         _information.Text = $"{family.Name}\n{face.StyleDescription}\n{origin}\n\nWriting systems\n{string.Join(", ", scripts.DefaultIfEmpty("None verified"))}" +
             $"\n\nLanguages\n{string.Join(", ", languages.DefaultIfEmpty("None verified"))}";
         var load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);

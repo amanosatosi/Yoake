@@ -172,6 +172,45 @@ public sealed class FontCatalogTests
         Assert.Equal(sections.TrimEnd(), string.Join(Environment.NewLine, editor.Document.CaptureFontSectionLines()).TrimEnd());
     }
 
+    [Fact]
+    public void OrthographyFavoritesAndLastChoicesRoundTripIndependently()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "yoake-orthographies-" + Guid.NewGuid());
+        var path = Path.Combine(directory, "font-organization.json");
+        try
+        {
+            var state = FontOrganization.Empty
+                .SetPickerFilter("StyleFont", new("Mymr", "my"))
+                .SetPickerFilter("SubtitleFontPicker", new("Jpan", "ja"))
+                .SetPickerFilter("UiFontFamily", new("Latn", "en"))
+                .SetPickerFilter("UiFontFamily", new())
+                .SetOrthographyFavorite(true, "my", true)
+                .SetOrthographyFavorite(true, "en", true)
+                .SetOrthographyFavorite(true, "my", true)
+                .SetOrthographyFavorite(false, "Mymr", true)
+                .SetOrthographyFavorite(false, "Jpan", true)
+                .SetOrthographyFavorite(false, "Jpan", false)
+                .SetMembership(null, ["Fixture"], true);
+            FontCatalogStorage.WriteOrganization(path, state);
+
+            var restored = FontCatalogStorage.ReadOrganization(path);
+            Assert.Equal(new[] { "my", "en" }, restored.FavoriteLanguages);
+            Assert.Equal("Mymr", Assert.Single(restored.FavoriteScripts));
+            Assert.Equal("Fixture", Assert.Single(restored.Favorites));
+            Assert.Equal(new FontFilter("Mymr", "my"), restored.PickerFilters["StyleFont"]);
+            Assert.Equal(new FontFilter("Jpan", "ja"), restored.PickerFilters["SubtitleFontPicker"]);
+            Assert.Equal(new FontFilter(), restored.PickerFilters["UiFontFamily"]);
+            Assert.Equal("my", restored.SetOrthographyFavorite(true, "my", false).PickerFilters["StyleFont"].Language);
+
+            File.WriteAllText(path, """{"Groups":[],"Favorites":["Fixture"],"Order":[],"Usage":{},"PickerFilters":{}}""");
+            var legacy = FontCatalogStorage.ReadOrganization(path);
+            Assert.Empty(legacy.FavoriteLanguages);
+            Assert.Empty(legacy.FavoriteScripts);
+            Assert.Equal("Fixture", Assert.Single(legacy.Favorites));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
     private static IEnumerable<int> Orthography(string tag) => FontOrthographies.All.Single(o => o.Tag == tag).Ranges
         .SelectMany(range => Enumerable.Range(range.First, range.Last - range.First + 1));
 

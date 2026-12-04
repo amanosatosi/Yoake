@@ -5,7 +5,7 @@ using Yoake.Core.Subtitles;
 namespace Yoake.Core.Fonts;
 
 public sealed record CatalogFace(string Name, int Weight, int Width, int Style, bool Variable,
-    FontCoverage Coverage, string? File = null, int Index = 0, AssAttachment? Attachment = null)
+    FontCoverage Coverage, string? File = null, int Index = 0, AssAttachment? Attachment = null, byte[]? SourceBytes = null)
 {
     private static readonly string[] WidthNames =
         ["Ultra-condensed", "Extra-condensed", "Condensed", "Semi-condensed", "Normal width",
@@ -32,6 +32,17 @@ public enum FontSort { Name, NameDescending, RecentUse, Frequency, RecentAdditio
 public sealed record FontOrganization(FontGroup[] Groups, string[] Favorites, string[] Order,
     Dictionary<string, FontUse> Usage, Dictionary<string, FontFilter> PickerFilters)
 {
+    public string[] FavoriteLanguages { get; init; } = [];
+    public string[] FavoriteScripts { get; init; } = [];
+
+    public FontOrganization SetOrthographyFavorite(bool language, string tag, bool favorite)
+    {
+        var current = language ? FavoriteLanguages : FavoriteScripts;
+        var updated = favorite ? current.Append(tag).Distinct(StringComparer.Ordinal).ToArray()
+            : current.Where(item => !string.Equals(item, tag, StringComparison.Ordinal)).ToArray();
+        return language ? this with { FavoriteLanguages = updated } : this with { FavoriteScripts = updated };
+    }
+
     public static FontOrganization Empty => new([], [], [], new(StringComparer.OrdinalIgnoreCase), new(StringComparer.Ordinal));
 
     public FontOrganization SaveGroup(Guid id, string name)
@@ -169,7 +180,7 @@ public sealed record FontCacheFile(FontFileStamp Stamp, OpenTypeCatalogFace[] Fa
 public sealed record FontCatalogCache(int Version, Dictionary<string, FontCacheFile> Files,
     Dictionary<string, DateTimeOffset?> FirstSeen)
 {
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
     public static FontCatalogCache Empty => new(CurrentVersion, new(), new(FontQuery.NameComparer));
 
     public bool TryGet(string path, FontFileStamp stamp, out FontCacheFile? cached)
@@ -189,7 +200,9 @@ public static class FontCatalogStorage
             Groups = (value.Groups ?? []).Where(group => group?.Name is not null && group.Families is not null).ToArray(),
             Favorites = (value.Favorites ?? []).Where(name => !string.IsNullOrWhiteSpace(name)).ToArray(),
             Order = (value.Order ?? []).Where(name => !string.IsNullOrWhiteSpace(name)).ToArray(),
-            PickerFilters = value.PickerFilters ?? new()
+            PickerFilters = value.PickerFilters ?? new(),
+            FavoriteLanguages = (value.FavoriteLanguages ?? []).Where(tag => !string.IsNullOrWhiteSpace(tag)).Distinct(StringComparer.Ordinal).ToArray(),
+            FavoriteScripts = (value.FavoriteScripts ?? []).Where(tag => !string.IsNullOrWhiteSpace(tag)).Distinct(StringComparer.Ordinal).ToArray()
         } : FontOrganization.Empty;
 
     public static FontCatalogCache ReadCache(string path) =>

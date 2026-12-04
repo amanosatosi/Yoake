@@ -59,10 +59,9 @@ public sealed class FontCatalogService
     public async Task<CatalogFamily[]> GetFamiliesAsync(AssDocument? document, CancellationToken token)
     {
         var attached = GetDocumentFontsAsync(document, token);
-        var installed = await _names.Value.WaitAsync(token).ConfigureAwait(false);
-        var analyzed = Volatile.Read(ref _installed);
+        var systemFonts = Volatile.Read(ref _installed)?.Families ??
+            await _names.Value.WaitAsync(token).ConfigureAwait(false);
         var scriptFonts = await attached.ConfigureAwait(false);
-        var systemFonts = analyzed?.Families ?? installed;
         return scriptFonts.Length == 0 ? systemFonts : Merge(systemFonts, scriptFonts);
     }
 
@@ -75,8 +74,7 @@ public sealed class FontCatalogService
         {
             if (refresh || _installed is null || DateTimeOffset.UtcNow - _scannedAt > TimeSpan.FromSeconds(30))
             {
-                var names = await _names.Value.WaitAsync(token).ConfigureAwait(false);
-                var analyzed = await Task.Run(() => ScanInstalledAsync(names, token), token).ConfigureAwait(false);
+                var analyzed = await Task.Run(() => ScanInstalledAsync(token), token).ConfigureAwait(false);
                 Volatile.Write(ref _installed, analyzed);
                 _scannedAt = DateTimeOffset.UtcNow;
             }
@@ -109,36 +107,47 @@ public sealed class FontCatalogService
 
     private static CatalogFamily[] ReadFamilyNames()
     {
-        try
+        var names = new HashSet<string>(FontQuery.NameComparer);
+        try { names.UnionWith(FontManager.Current.SystemFonts.Select(family => family.Name)); }
+        catch (Exception failure) when (IsFontFailure(failure)) { }
+        if (OperatingSystem.IsWindows())
         {
-            return FontManager.Current.SystemFonts.Select(family => family.Name)
-                .Distinct(FontQuery.NameComparer).Order(FontQuery.DisplayOrder).Select(name => new CatalogFamily(name, [], [])).ToArray();
+            try
+            {
+                using var resolver = new WindowsFontFileResolver();
+                names.UnionWith(resolver.GetGdiFamilyNames());
+            }
+            catch (Exception failure) when (IsFontFailure(failure)) { }
         }
-        catch (Exception failure) when (IsFontFailure(failure)) { return []; }
+        return names.Order(FontQuery.DisplayOrder).Select(name => new CatalogFamily(name, [], [])).ToArray();
     }
 
-    private async Task<FontCatalogSnapshot> ScanInstalledAsync(CatalogFamily[] names, CancellationToken token)
+    private async Task<FontCatalogSnapshot> ScanInstalledAsync(CancellationToken token)
     {
         var cache = FontCatalogStorage.ReadCache(_cachePath);
         var updated = FontCatalogCache.Empty;
-        var paths = await InstalledFilesAsync(token).ConfigureAwait(false);
+        var windows = GetWindowsInventory(token);
+        var sources = windows?.Sources ?? (await InstalledFilesAsync(token).ConfigureAwait(false))
+            .Select(path => new WindowsFontSource(path, null, null, [])).ToArray();
         var catalog = new List<CatalogFamily>();
         var unreadable = 0;
-        foreach (var path in paths)
+        foreach (var source in sources)
         {
             token.ThrowIfCancellationRequested();
-            if (Path.GetExtension(path).ToLowerInvariant() is not (".ttf" or ".otf" or ".ttc" or ".otc")) continue;
+            var path = source.Path;
+            if (path is not null && Path.GetExtension(path).ToLowerInvariant() is not (".ttf" or ".otf" or ".ttc" or ".otc")) continue;
             try
             {
-                var stamp = FontFileStamp.Read(path);
-                if (!cache.TryGet(path, stamp, out var cached))
+                var key = path ?? "memory:" + source.Fingerprint;
+                var stamp = path is not null ? FontFileStamp.Read(path) : new FontFileStamp(source.Bytes!.LongLength, 0, 0);
+                if (!cache.TryGet(key, stamp, out var cached))
                 {
-                    using var stream = OpenFile(path);
+                    using Stream stream = path is not null ? OpenFile(path) : new MemoryStream(source.Bytes!, writable: false);
                     cached = new(stamp, OpenTypeMetadata.ReadCatalog(stream, token));
-                    if (FontFileStamp.Read(path) != stamp) continue;
+                    if (path is not null && FontFileStamp.Read(path) != stamp) continue;
                 }
-                updated.Files[path] = cached!;
-                catalog.AddRange(FromFile(cached!.Faces, path));
+                updated.Files[key] = cached!;
+                catalog.AddRange(FromFile(cached!.Faces, path, source: source));
             }
             catch (Exception failure) when (IsFontFailure(failure)) { unreadable++; }
         }
@@ -146,10 +155,13 @@ public sealed class FontCatalogService
         // The platform collection can contain fonts without local files, or
         // process-private faces. Ask only that family for its own tables.
         var knownNames = catalog.SelectMany(family => family.Aliases.Prepend(family.Name)).ToHashSet(FontQuery.NameComparer);
-        foreach (var family in ReadFamilyNames().Concat(names).DistinctBy(f => f.Name, FontQuery.NameComparer))
+        var platformFamilies = windows is not null
+            ? windows.Families.Select(name => new CatalogFamily(name, [], []))
+            : ReadFamilyNames();
+        foreach (var family in platformFamilies.DistinctBy(f => f.Name, FontQuery.NameComparer))
         {
             token.ThrowIfCancellationRequested();
-            if (knownNames.Contains(family.Name)) continue;
+            if (knownNames.Contains(family.Name) || family.Name.StartsWith('@') && knownNames.Contains(family.Name[1..])) continue;
             try
             {
                 var system = FontManager.Current.SystemFonts;
@@ -225,15 +237,21 @@ public sealed class FontCatalogService
 
     internal static FileStream OpenFile(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
+    private static WindowsFontInventory? GetWindowsInventory(CancellationToken token)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        try
+        {
+            using var resolver = new WindowsFontFileResolver();
+            return resolver.DiscoverInstalledFonts(token);
+        }
+        catch (Exception failure) when (IsFontFailure(failure)) { return null; }
+    }
+
     private static async Task<string[]> InstalledFilesAsync(CancellationToken token)
     {
         try
         {
-            if (OperatingSystem.IsWindows())
-            {
-                using var resolver = new WindowsFontFileResolver();
-                return resolver.GetInstalledFontFiles(token);
-            }
             if (!OperatingSystem.IsLinux()) return [];
             using var process = new Process
             {
@@ -273,13 +291,18 @@ public sealed class FontCatalogService
         return Merge(result);
     }
 
-    private static IEnumerable<CatalogFamily> FromFile(OpenTypeCatalogFace[] faces, string? path = null, AssAttachment? attachment = null) =>
+    private static IEnumerable<CatalogFamily> FromFile(OpenTypeCatalogFace[] faces, string? path = null,
+        AssAttachment? attachment = null, WindowsFontSource? source = null) =>
         faces.Where(face => face.Metadata.Families.Length > 0).Select(face => new CatalogFamily(face.Metadata.Families[0],
-            face.Metadata.Families.Skip(1).Concat(face.Metadata.FullNames).ToArray(), [ToFace(face, path, attachment)]));
+            face.Metadata.Families.Skip(1).Concat(face.Metadata.FullNames)
+                .Concat(source?.FaceAliases.GetValueOrDefault(face.Metadata.Index) ?? [])
+                .Where(name => !FontQuery.NameComparer.Equals(name, face.Metadata.Families[0]))
+                .Distinct(FontQuery.NameComparer).ToArray(), [ToFace(face, path, attachment, source?.Bytes)]));
 
-    private static CatalogFace ToFace(OpenTypeCatalogFace face, string? path = null, AssAttachment? attachment = null) =>
+    private static CatalogFace ToFace(OpenTypeCatalogFace face, string? path = null, AssAttachment? attachment = null,
+        byte[]? bytes = null) =>
         new(face.Metadata.Faces.FirstOrDefault() ?? (face.Style == 0 ? "Regular" : "Italic"), face.Weight, face.Width,
-            face.Style, face.Metadata.Variable, face.Coverage, path, face.Metadata.Index, attachment);
+            face.Style, face.Metadata.Variable, face.Coverage, path, face.Metadata.Index, attachment, bytes);
 
     private static CatalogFamily[] Merge(IEnumerable<CatalogFamily> installed, IEnumerable<CatalogFamily>? attached = null) =>
         installed.Concat(attached ?? []).GroupBy(f => f.Name, FontQuery.NameComparer)

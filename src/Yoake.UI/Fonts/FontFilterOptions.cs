@@ -4,7 +4,7 @@ using Yoake.Core.Fonts;
 
 namespace Yoake.UI.Fonts;
 
-internal sealed record FontFilterOption(string? Id, string Label)
+internal sealed record FontFilterOption(string? Id, string Label, bool IsFavorite = false, bool IsCurrent = false)
 {
     public override string ToString() => Label;
 }
@@ -18,10 +18,11 @@ internal static class FontFilterOptions
         .Select(item => new FontFilterOption(item.Tag, FontOrthographies.LanguageName(item.Tag)))
         .OrderBy(item => item.Label, FontQuery.DisplayOrder).Prepend(new(null, "All languages")).ToArray());
 
-    public static void SetOrthographies(ComboBox scripts, ComboBox languages, FontFilter filter)
+    public static void SetOrthographies(OrthographyPicker scripts, OrthographyPicker languages, FontFilter filter,
+        FontOrganization organization, Func<Task> refreshFavorites)
     {
-        Set(scripts, Scripts.Value, filter.Script);
-        Set(languages, Languages.Value, filter.Language);
+        scripts.SetOptions(Scripts.Value, filter.Script, organization.FavoriteScripts, refreshFavorites);
+        languages.SetOptions(Languages.Value, filter.Language, organization.FavoriteLanguages, refreshFavorites);
     }
 
     public static void Set(ComboBox combo, FontFilterOption[] options, string? id)

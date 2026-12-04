@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using Avalonia;
@@ -14,7 +15,20 @@ internal sealed class FontFacePreview : Control, IDisposable
 {
     private sealed class PreviewCollection : FontCollectionBase
     {
+        public const string ExactFamily = "Yoake Exact Preview";
         public override Uri Key { get; } = new("fonts:yoake-preview-" + Guid.NewGuid().ToString("N"));
+        public GlyphTypeface? Face { get; set; }
+
+        public override bool TryGetGlyphTypeface(string familyName, FontStyle style, FontWeight weight, FontStretch stretch,
+            [NotNullWhen(true)] out GlyphTypeface? glyphTypeface)
+        {
+            if (familyName.Equals(ExactFamily, StringComparison.Ordinal) && Face is { } exact)
+            {
+                glyphTypeface = exact;
+                return true;
+            }
+            return base.TryGetGlyphTypeface(familyName, style, weight, stretch, out glyphTypeface);
+        }
     }
 
     private sealed record FaceSource(Typeface Typeface, GlyphTypeface Glyph, IFontCollection? Collection);
@@ -46,23 +60,26 @@ internal sealed class FontFacePreview : Control, IDisposable
 
     private static FaceSource? Open(CatalogFamily family, CatalogFace face, CancellationToken token)
     {
-        if (face.File is null && face.Attachment is null)
+        if (face.File is null && face.Attachment is null && face.SourceBytes is null)
         {
             var typeface = new Typeface(family.Name, (FontStyle)face.Style, (FontWeight)face.Weight, (FontStretch)face.Width);
             var system = FontManager.Current.SystemFonts;
             return system.TryGetGlyphTypeface(family.Name, typeface.Style, typeface.Weight, typeface.Stretch, out var glyph) &&
-                FontCatalogService.IsExactFamily(glyph, family.Name) ? new(typeface, glyph, null) : null;
+                FontCatalogService.IsExactFamily(glyph, family.Name) && glyph.Style == typeface.Style &&
+                glyph.Weight == typeface.Weight && glyph.Stretch == typeface.Stretch &&
+                glyph.PlatformTypeface.FontSimulations == FontSimulations.None ? new(typeface, glyph, null) : null;
         }
 
         using Stream stream = face.File is { } path ? FontCatalogService.OpenFile(path)
-            : new MemoryStream(face.Attachment!.Decode(token), writable: false);
+            : new MemoryStream(face.SourceBytes ?? face.Attachment!.Decode(token), writable: false);
         using var preview = OpenTypeMetadata.OpenPreviewFace(stream, face.Index, token);
         var collection = new PreviewCollection();
         try
         {
             if (collection.TryAddGlyphTypeface(preview, out var glyph))
             {
-                var typeface = new Typeface(new FontFamily(collection.Key + "#" + glyph.FamilyName),
+                collection.Face = glyph;
+                var typeface = new Typeface(new FontFamily(collection.Key + "#" + PreviewCollection.ExactFamily),
                     glyph.Style, glyph.Weight, glyph.Stretch);
                 return new(typeface, glyph, collection);
             }

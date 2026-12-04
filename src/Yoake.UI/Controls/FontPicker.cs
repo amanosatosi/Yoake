@@ -21,8 +21,8 @@ public sealed class FontPicker : UserControl
     public FontCatalogService Catalog { get; init; } = FontCatalogService.Default;
     public AssDocument? Document { get; init; }
     public Action<Exception>? ReportCatalogFailure { get; init; }
-    private readonly ComboBox _scripts = new() { HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 0 };
-    private readonly ComboBox _languages = new() { HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 0 };
+    private readonly OrthographyPicker _scripts = new("PickerWritingSystem", "Writing system", "All writing systems");
+    private readonly OrthographyPicker _languages = new("PickerLanguage", "Language", "All languages");
     private readonly ComboBox _groups = new() { HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 0 };
     private readonly TextBlock _browserStatus = new() { FontSize = 11, TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel _filters = new() { Spacing = 3, Margin = new(4), IsVisible = false };
@@ -75,10 +75,17 @@ public sealed class FontPicker : UserControl
             if (_filters.IsVisible) await LoadBrowserAsync();
         };
         manager.Click += async (_, _) => await ShowManagerAsync();
-        _scripts.SelectionChanged += FilterChanged;
-        _languages.SelectionChanged += FilterChanged;
-        _groups.SelectionChanged += FilterChanged;
-        _popup.Closed += (_, _) => _browseLoad?.Cancel();
+        _scripts.SelectionChanged += (_, _) => _ = FilterChangedAsync();
+        _languages.SelectionChanged += (_, _) => _ = FilterChangedAsync();
+        _groups.SelectionChanged += (_, _) => _ = FilterChangedAsync();
+        _scripts.FavoriteChanged += (tag, favorite) => _ = SaveOrthographyFavoriteAsync(false, tag, favorite);
+        _languages.FavoriteChanged += (tag, favorite) => _ = SaveOrthographyFavoriteAsync(true, tag, favorite);
+        _popup.Closed += (_, _) =>
+        {
+            _scripts.CloseDropdown();
+            _languages.CloseDropdown();
+            _browseLoad?.Cancel();
+        };
         browser.Bind(Border.BackgroundProperty,this.GetResourceObservable("AppBackgroundBrush"));
         browser.Bind(Border.BorderBrushProperty,this.GetResourceObservable("DividerBrush"));
         row.SizeChanged+=(_,_)=>{if(row.Bounds.Width>0)browser.Width=Math.Max(238,row.Bounds.Width);};
@@ -166,7 +173,7 @@ public sealed class FontPicker : UserControl
             _updatingFilters = true;
             if (_filters.IsVisible)
             {
-                FontFilterOptions.SetOrthographies(_scripts, _languages, _filter);
+                FontFilterOptions.SetOrthographies(_scripts, _languages, _filter, _organization, RefreshOrthographyFavoritesAsync);
                 FontFilterOptions.Set(_groups, FontFilterOptions.Groups(_organization),
                     _filter.Favorites ? "favorites" : _filter.Group?.ToString());
             }
@@ -190,11 +197,11 @@ public sealed class FontPicker : UserControl
         }
     }
 
-    private async void FilterChanged(object? sender, SelectionChangedEventArgs e)
+    private async Task FilterChangedAsync()
     {
         if (_updatingFilters || !_filters.IsVisible) return;
         var group = FontFilterOptions.Selected(_groups);
-        _filter = new(FontFilterOptions.Selected(_scripts), FontFilterOptions.Selected(_languages),
+        _filter = new(_scripts.SelectedId, _languages.SelectedId,
             Guid.TryParse(group, out var id) ? id : null, group == "favorites");
         var filter = _filter;
         ApplyFilter();
@@ -207,14 +214,40 @@ public sealed class FontPicker : UserControl
         await analysis;
     }
 
+    private async Task RefreshOrthographyFavoritesAsync()
+    {
+        try
+        {
+            _organization = await Catalog.GetOrganizationAsync();
+            _scripts.SetFavorites(_organization.FavoriteScripts);
+            _languages.SetFavorites(_organization.FavoriteLanguages);
+        }
+        catch (Exception error) when (FontCatalogService.IsFontFailure(error)) { ShowFailure(error); }
+    }
+
+    private async Task SaveOrthographyFavoriteAsync(bool language, string tag, bool favorite)
+    {
+        try { await Catalog.ChangeOrganizationAsync(state => state.SetOrthographyFavorite(language, tag, favorite)); }
+        catch (Exception error) when (FontCatalogService.IsFontFailure(error))
+        {
+            ShowFailure(error);
+            await RefreshOrthographyFavoritesAsync();
+        }
+    }
+
     private async Task ShowManagerAsync()
     {
         CloseBrowser();
         if (TopLevel.GetTopLevel(this) is not Window owner) return;
         try
         {
-            var family = await new FontManagerWindow(Catalog, Document, _filter, selectFont: true).ShowDialog<string?>(owner);
-            if (family is not null && _lifetime is not null) SelectFamily(family);
+            var family = await new FontManagerWindow(Catalog, Document, _filter, selectFont: true, filterContext: Name)
+                .ShowDialog<string?>(owner);
+            if (_lifetime is null) return;
+            _organization = await Catalog.GetOrganizationAsync();
+            if (Name is { } key && _organization.PickerFilters.TryGetValue(key, out var filter)) _filter = filter;
+            ApplyFilter();
+            if (family is not null) SelectFamily(family);
         }
         catch (Exception error) when (FontCatalogService.IsFontFailure(error)) { ShowFailure(error); }
     }
@@ -232,7 +265,9 @@ public sealed class FontPicker : UserControl
 
     private void PopulateBrowser(bool search = false)
     {
-        var rows = search ? _eligible.Where(family => family.Contains(FontName, StringComparison.CurrentCultureIgnoreCase)).ToArray() : _eligible;
+        var rows = search
+            ? FontQuery.Apply(_families, _organization, _filter with { Search = FontName }).Select(family => family.Name).ToArray()
+            : _eligible;
         _list.ItemsSource = rows;
         _list.SelectedItem = rows.FirstOrDefault(name => name.Equals(FontName, StringComparison.OrdinalIgnoreCase));
         if (_list.SelectedItem is { } selected) _list.ScrollIntoView(selected);

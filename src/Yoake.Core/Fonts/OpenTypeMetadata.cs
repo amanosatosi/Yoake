@@ -45,8 +45,8 @@ public sealed record OpenTypeMetadata(OpenTypeFaceMetadata[] Faces)
             var width = os2.Length >= 8 && U16(os2, 6) is >= 1 and <= 9 ? U16(os2, 6) : 5;
             var variable = tables.ContainsKey("fvar");
             var metadata = new OpenTypeFaceMetadata(result.Count, os2.Length >= 10 ? U16(os2, 8) : null,
-                variable, classify && !variable ? Names(1, 16) : Names(16, 1),
-                Names(4), Names(17, 2), Names(13, 14));
+                variable, classify ? (variable ? Names(16, 1, 21) : Names(1, 16, 21)) : Names(16, 1),
+                classify ? Names(4, 6) : Names(4), Names(17, 2), Names(13, 14));
             var maxp = classify ? Table("maxp", 4096) : [];
             var coverage = classify
                 ? new OpenTypeCoverage(Table("cmap", 8 * 1024 * 1024), Table("GSUB", 16 * 1024 * 1024),
