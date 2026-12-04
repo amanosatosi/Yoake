@@ -24,7 +24,7 @@ internal sealed class OrthographyPicker : UserControl
     private readonly TextBlock _label = new() { TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly Popup _popup = new() { IsLightDismissEnabled = true, Placement = PlacementMode.BottomEdgeAlignedLeft };
     private readonly TextBox _search = new() { PlaceholderText = "Search…", MinWidth = 0 };
-    private readonly ListBox _list = new() { MaxHeight = 300 };
+    private readonly ListBox _list = new() { MaxHeight = 300, AutoScrollToSelectedItem = false };
     private readonly Border _panel;
     private readonly string _labelForAll;
     private FontFilterOption[]? _options;
@@ -56,7 +56,11 @@ internal sealed class OrthographyPicker : UserControl
                 {
                     var add = !_favorites.Contains(tag);
                     if (add) _favorites.Add(tag); else _favorites.Remove(tag);
-                    Dispatcher.UIThread.Post(RefreshRows);
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        RefreshRows();
+                        if (_popup.IsOpen) _search.Focus();
+                    });
                     FavoriteChanged?.Invoke(tag, add);
                 }
                 return ValueTask.CompletedTask;
@@ -172,8 +176,11 @@ internal sealed class OrthographyPicker : UserControl
             .Select(option => option with { IsFavorite = option.Id is { } id && _favorites.Contains(id), IsCurrent = option.Id == SelectedId })
             .ToArray();
         _list.ItemsSource = rows;
-        _list.SelectedItem = string.IsNullOrEmpty(search) ? rows.FirstOrDefault(option => option.IsCurrent)
+        // The check marks the active filter. Keyboard navigation starts at
+        // the top so an active non-favorite cannot scroll the favorites away.
+        _list.SelectedItem = string.IsNullOrEmpty(search) ? rows.FirstOrDefault()
             : rows.FirstOrDefault(option => option.Id is not null);
+        if (rows.Length > 0) _list.ScrollIntoView(0);
     }
 
     private Control CreateRow(FontFilterOption option)
