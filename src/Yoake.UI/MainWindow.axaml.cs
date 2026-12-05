@@ -106,12 +106,26 @@ public partial class MainWindow : Window, IEditorDialogs
         AudioSplitter.AddHandler(PointerReleasedEvent,(_,_)=>{if(_model is not null)_model.AudioDisplayHeight=TemporalTextColumn.RowDefinitions[0].ActualHeight;},RoutingStrategies.Tunnel);
         AudioSplitter.KeyUp+=(_,_)=>{if(_model is not null)_model.AudioDisplayHeight=TemporalTextColumn.RowDefinitions[0].ActualHeight;};
         TitleTabStrip.SizeChanged+=(_,_)=>UpdateTabLimit();
-        SubtitleText.PropertyChanged+=(_,e)=>{if(_model is not null&&!SubtitleText.IsProjecting&&(e.Property==TextBox.CaretIndexProperty||e.Property==TextBox.SelectionStartProperty||e.Property==TextBox.SelectionEndProperty)){_textSelectionGeneration++;_model.TextCursor=SubtitleText.SourceIndex(SubtitleText.CaretIndex);_model.TextSelectionStart=SubtitleText.SourceIndex(SubtitleText.SelectionStart);_model.TextSelectionEnd=SubtitleText.SourceIndex(SubtitleText.SelectionEnd);}};
+        SubtitleText.PropertyChanged += (_, e) =>
+        {
+            if (!SubtitleText.IsProjecting && (e.Property == TextBox.CaretIndexProperty ||
+                e.Property == TextBox.SelectionStartProperty || e.Property == TextBox.SelectionEndProperty)) RememberTextSelection();
+        };
+        SubtitleText.SourceSelectionChanged += RememberTextSelection;
         Closing+=HandleClosing;
         Deactivated+=VideoHostDeactivated;
         Deactivated+=(_,_)=>{ClearFastActorModifier();CancelAlignmentPicker();_alignmentRightAlt=false;};
         Closed+=(_,_)=>{MoveVideoHost(false);if(_nativeVideoProbe is {} probe)probe.Model=null;AudioDisplay.Model=null;_model?.Dispose();};
     }
+    private void RememberTextSelection()
+    {
+        if (_model is not { } model) return;
+        _textSelectionGeneration++;
+        model.TextCursor = SubtitleText.SourceIndex(SubtitleText.CaretIndex);
+        model.TextSelectionStart = SubtitleText.SourceIndex(SubtitleText.SelectionStart);
+        model.TextSelectionEnd = SubtitleText.SourceIndex(SubtitleText.SelectionEnd);
+    }
+
     // Avalonia's DragEnter, DragOver and Drop events are Bubble-only.
     // Register on each top-level host, including the detached video window.
     private void RegisterFileDropHost(Window host)
@@ -207,7 +221,11 @@ public partial class MainWindow : Window, IEditorDialogs
     private void AttachModel()
     {
         if(_model is not null){MoveVideoHost(false);_model.MotionBlockToggleRequested-=SubtitleText.ToggleMotionBlock;_model.VideoWindowZoomRequested-=ResizeDetachedVideo;_model.VideoSeekFocusRequested-=SeekFocusRequested;_model.FrameReady-=FrameReady;_model.TextFormattingApplied-=FormattingApplied;_model.SearchSelectionApplied-=SearchSelectionApplied;_model.PropertyChanged-=ModelChanged;_model.GridColumnContentChanged-=QueueGridColumnLayout;_model.WindowCloseRequested-=CloseRequested;if(_model.SelectedEvents is INotifyCollectionChanged old)old.CollectionChanged-=SelectionChanged;}
+        SubtitleText.CloseFontWheel(accept: false, restore: false);
         _model=DataContext as MainWindowViewModel;
+        SubtitleText.LoadInlineFonts = _model is { } model ? model.LoadInlineFontsAsync : null;
+        SubtitleText.BeginFontNavigation = _model is { } fontModel ? fontModel.BeginInlineFontNavigation : null;
+        SubtitleText.CommitAtomicEdit = _model is { } editModel ? editModel.CommitInlineTextEdit : null;
         if(_nativeVideoProbe is {} probe)probe.Model=_model;
         UpdateOriginalTextLayout();
         RefreshJapaneseBrackets();
@@ -344,7 +362,7 @@ public partial class MainWindow : Window, IEditorDialogs
         token.ThrowIfCancellationRequested();
         var dialog=new Window{Name="SubtitleFontDialog",Title="Subtitle font",Width=380,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner};
         var names=new NameScope();NameScope.SetNameScope(dialog,names);
-        var panel=new StackPanel{Margin=new Thickness(12),Spacing=6};var picker=new FontPicker{Name="SubtitleFontPicker",FontName=family,
+        var panel=new StackPanel{Margin=new Thickness(12),Spacing=6};var picker=new FontPicker{Name=MainWindowViewModel.SubtitleFontPickerContext,FontName=family,
             Catalog=_model?.FontCatalog??Fonts.FontCatalogService.Default,Document=_model?.ActiveEditor?.Document,
             ReportCatalogFailure=error=>_model?.Registry.ReportFailure("font_manager/picker",error)};panel.Children.Add(picker);
         var number=new NumericUpDown{Name="SubtitleFontSize",Minimum=0.1m,Maximum=10000,Increment=1,Value=decimal.TryParse(size,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out var value)?value:60};
@@ -633,6 +651,7 @@ public partial class MainWindow : Window, IEditorDialogs
             if(input is TextBox textBox && textBox.GetVisualDescendants().OfType<TextPresenter>().Any(p=>!string.IsNullOrEmpty(p.PreeditText)))return;
             if(e.Key==Key.Enter&&(input is AutoCompleteBox {IsDropDownOpen:true}||input is ComboBox {IsDropDownOpen:true}))return;
         }
+        if(ancestors.Contains(SubtitleText) && SubtitleText.TryHandleInlineFontKey(e))return;
         if((e.Key==Key.F4&&e.KeyModifiers==Avalonia.Input.KeyModifiers.None||
             e.Key==Key.Down&&e.KeyModifiers==Avalonia.Input.KeyModifiers.Alt)&&
             (LineActor.IsKeyboardFocusWithin||LineEffect.IsKeyboardFocusWithin))

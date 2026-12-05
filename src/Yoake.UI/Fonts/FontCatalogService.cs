@@ -20,7 +20,9 @@ public sealed class FontCatalogService
     private readonly string _cachePath;
     private readonly string _organizationPath;
     private readonly Lazy<Task<FontOrganization>> _loadOrganization;
-    private readonly Lazy<Task<CatalogFamily[]>> _names = new(() => Task.Run(ReadFamilyNames));
+    private readonly Lazy<Task<CatalogFamily[]>> _names;
+    private long _lastFamilyRequest;
+    private static readonly TimeSpan InventoryLifetime = TimeSpan.FromSeconds(30);
     private readonly SemaphoreSlim _scan = new(1);
     private readonly SemaphoreSlim _save = new(1);
     private readonly ConditionalWeakTable<AssDocument, DocumentFonts> _documents = new();
@@ -36,6 +38,11 @@ public sealed class FontCatalogService
         _cachePath = Path.Combine(directory, "font-catalog-cache.json");
         _organizationPath = Path.Combine(directory, "font-organization.json");
         _loadOrganization = new(() => Task.Run(() => FontCatalogStorage.ReadOrganization(_organizationPath)));
+        _names = new(() =>
+        {
+            Interlocked.CompareExchange(ref _lastFamilyRequest, Environment.TickCount64, 0);
+            return Task.Run(ReadFamilyNames);
+        });
     }
 
     public async Task<FontOrganization> GetOrganizationAsync()
@@ -65,6 +72,20 @@ public sealed class FontCatalogService
         return scriptFonts.Length == 0 ? systemFonts : Merge(systemFonts, scriptFonts);
     }
 
+    // The typing path can use the cheap initial family list. After that
+    // list ages, refresh through the same installed snapshot used by the
+    // manager and its explicit Refresh action.
+    internal Task<CatalogFamily[]> GetCurrentFamiliesAsync(AssDocument? document, CancellationToken token)
+    {
+        var started = Volatile.Read(ref _lastFamilyRequest);
+        if (started != 0 && Environment.TickCount64 - started > InventoryLifetime.TotalMilliseconds)
+            return GetAnalyzedFamiliesAsync(document, token);
+        return GetFamiliesAsync(document, token);
+    }
+
+    private async Task<CatalogFamily[]> GetAnalyzedFamiliesAsync(AssDocument? document, CancellationToken token) =>
+        (await GetCatalogAsync(document, false, token).ConfigureAwait(false)).Families;
+
     public async Task<FontCatalogSnapshot> GetCatalogAsync(AssDocument? document, bool refresh, CancellationToken token)
     {
         var attached = GetDocumentFontsAsync(document, token);
@@ -72,11 +93,12 @@ public sealed class FontCatalogService
         await _scan.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            if (refresh || _installed is null || DateTimeOffset.UtcNow - _scannedAt > TimeSpan.FromSeconds(30))
+            if (refresh || _installed is null || DateTimeOffset.UtcNow - _scannedAt > InventoryLifetime)
             {
                 var analyzed = await Task.Run(() => ScanInstalledAsync(token), token).ConfigureAwait(false);
                 Volatile.Write(ref _installed, analyzed);
                 _scannedAt = DateTimeOffset.UtcNow;
+                Volatile.Write(ref _lastFamilyRequest, Environment.TickCount64);
             }
             snapshot = _installed;
         }

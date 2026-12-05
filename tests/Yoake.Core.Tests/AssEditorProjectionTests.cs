@@ -80,4 +80,40 @@ public sealed class AssEditorProjectionTests
         Assert.Equal(second,source[collapsed.Value.SourceStart..collapsed.Value.SourceEnd]);
         Assert.Equal(source,projection.Edit(projection.Display));
     }
+
+    [Fact]
+    public void AdjacentOverrideMarkersMapDeletionAndClipboardToTheExactBlock()
+    {
+        const string first = @"{translator note\future(~+4)}";
+        const string second = @"{\c&HFF0000&\furi1}";
+        var source = first + second + @"မြန်မာ\N日本語";
+        var folded = new AssEditorProjection(source, foldTags: true);
+        var raw = new AssEditorProjection(source);
+        var marker = AssGridText.FoldedTag;
+        Assert.Equal($"{marker}{marker}မြန်မာ\n日本語", folded.Display);
+        Assert.Equal(first + second, source[folded.ToSource(0)..folded.ToSource(2)]);
+        Assert.True(folded.TryEdit(folded.Display[1..], (0, 1), out var edited, out var map));
+        Assert.Equal(second + @"မြန်မာ\N日本語", edited);
+        Assert.Equal(second.Length, map.ToSource(folded, folded.Display[1..], 1));
+        Assert.Equal(first.Length + second.Length, raw.ToSource(raw.ToDisplay(folded.ToSource(2))));
+        Assert.Equal(first + second + "မြန်မာ\n日本語", new AssEditorProjection(source, foldTags: false).Display);
+        Assert.Equal(marker + second + "မြန်မာ\n日本語", new AssEditorProjection(source, foldTags: true, expandedTag: first.Length).Display);
+    }
+
+    [Fact]
+    public void ColumnRowsRespectDrawingFuriganaEscapesAndGroupBoundaries()
+    {
+        const string source = @"outside|{\col1\colsp8}HP||မြန်မာ\N<日本|にほん>|{\p1}m 0 0 | 1 1{\p0}end{\col0}\Nbefore|{\col2}A\|B|2\NC|3{\col0}tail|";
+        var projection = new AssEditorProjection(source, betterView: false, foldTags: true);
+        var columns = Assert.IsType<AssEditorColumns>(projection.Columns);
+        var pipes = columns.Cells.Where(c => c.Pipe.HasValue).ToArray();
+        Assert.Equal(new[] { 1, 1, 1, 2, 2 }, pipes.Select(c => c.Group));
+        Assert.Equal(new[] { 0, 1, 0, 0, 0 }, pipes.Select(c => c.Column));
+        Assert.Equal(pipes[1].Start, pipes[1].End);
+        Assert.Equal(2, columns.Breaks.Length);
+        Assert.Equal(8, columns.Styles[(1, 0)].Spacing);
+        Assert.All(pipes, cell => Assert.Equal('|', projection.Display[projection.ToDisplay(cell.Pipe!.Value)]));
+        Assert.Equal(source, projection.Edit(projection.Display));
+        Assert.Contains(@"\Nbefore|", projection.Display);
+    }
 }

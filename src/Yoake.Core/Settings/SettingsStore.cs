@@ -69,7 +69,7 @@ public sealed class SettingsStore(string path)
         var forceDefaultVideoZoom = false;
         var videoDefaultZoomEighths = defaults.VideoDefaultZoomEighths;
         var videoOverscan=false;Yoake.Core.Media.DummyVideoOptions? lastDummy=null;
-        var showOriginal=false;bool? betterView=null;PasteOverFields? pasteOverFields=null;
+        var showOriginal=false;bool? betterView=null;var foldEditorTags=false;PasteOverFields? pasteOverFields=null;
         bool? autosaveEnabled=null;int? autosaveInterval=null;string? recoveryDirectory=null;
         SubtitleShiftPreferences? shift=null;List<SubtitleShiftHistoryEntry> shiftHistory=[];
         var globalTiming=false;bool? toolbar=null; List<HotkeyOverride> hotkeys=[];
@@ -119,6 +119,7 @@ public sealed class SettingsStore(string path)
                 case "videoDefaultZoomEighths":if(TryReadInt(member.Value,out var zoom))videoDefaultZoomEighths=zoom;break;
                 case "videoOverscan":if(member.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)videoOverscan=member.Value.GetBoolean();break;
                 case "showOriginal":if(member.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)showOriginal=member.Value.GetBoolean();break;
+                case "foldEditorTags":if(member.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)foldEditorTags=member.Value.GetBoolean();break;
                 case "betterView":if(member.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)betterView=member.Value.GetBoolean();break;
                 case "pasteOverFields":if(TryReadInt(member.Value,out var pasteFields)&&pasteFields>=0&&pasteFields<=(int)PasteOverFields.All)pasteOverFields=(PasteOverFields)pasteFields;break;
                 case "lastDummyVideo":try{lastDummy=JsonSerializer.Deserialize(member.Value,SettingsJsonContext.Default.DummyVideoOptions);}catch(JsonException){}break;
@@ -177,7 +178,7 @@ public sealed class SettingsStore(string path)
             ForceDefaultVideoZoom=forceDefaultVideoZoom,VideoDefaultZoomEighths=videoDefaultZoomEighths,
             AutosaveEnabled=autosaveEnabled,AutosaveIntervalSeconds=autosaveInterval,RecoveryDirectory=recoveryDirectory,
             HotkeyOverrides=hotkeys.ToArray(),AudioStopHotkeysMigrated=audioStopMigrated,GlobalTimingHotkeys=globalTiming,ToolbarVisible=toolbar,GridTagDisplay=tagDisplay,GridShowLineBreaks=gridShowLineBreaks,ShowMangetsuMetadata=showMangetsuMetadata,SearchPreferences=search,SelectionPreferences=selection,VideoAutoSeek=videoAutoSeek,VideoOverscan=videoOverscan,LastDummyVideo=lastDummy,ShiftPreferences=shift,ShiftHistory=shiftHistory.ToArray(),
-            GridColumnWidths = widths!, RecentFiles = recent!, RecentKeyframes=recentKeyframes, RecentTimecodes=recentTimecodes, RecentVideo=recentVideo, RecentAudio=recentAudio, FutureSettings = future,ShowOriginal=showOriginal,BetterView=betterView,PasteOverFields=pasteOverFields,
+            GridColumnWidths = widths!, RecentFiles = recent!, RecentKeyframes=recentKeyframes, RecentTimecodes=recentTimecodes, RecentVideo=recentVideo, RecentAudio=recentAudio, FutureSettings = future,ShowOriginal=showOriginal,BetterView=betterView,FoldEditorTags=foldEditorTags,PasteOverFields=pasteOverFields,
             PlaybackVolume=volume,PlaybackMuted=muted,AudioDisplayHeight=audioHeight,AudioIntensity=intensity,AudioWindowSeconds=audioSpan,AudioVolumeLinked=linked,AudioSpectrum=audioSpectrum,AudioAutoScroll=audioAutoScroll,
             AudioAutoCommit=audioAutoCommit,AudioAutoNext=audioAutoNext,AudioDefaultDuration=audioDefaultDuration,AudioLeadIn=audioLeadIn,AudioLeadOut=audioLeadOut,
             AudioRangeMoveGesture=rangeMove,DialogTimeAutoPreview=dialogTimePreview,JoinNextAutoPreview=joinNextPreview,

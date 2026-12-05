@@ -121,6 +121,7 @@ public partial class App : Application
                 else if (_startup.AutomationAppearanceAcceptance) new AutomationAppearanceAcceptance(desktop, window, viewModel, _startup).Start();
                 else if (_startup.AutomationLoadingAcceptance) new AutomationLoadingAcceptance(desktop, window, viewModel, _startup).Start();
                 else if (_startup.StyleImportAndFoldingAcceptance) new StyleImportAndFoldingAcceptance(desktop, window, viewModel, _startup).Start();
+                else if (_startup.IntelligentEditorAcceptance) new IntelligentEditorAcceptance(desktop, window, viewModel, _startup).Start();
                 else if (_startup.LivePaintAcceptance) new LivePaintAcceptance(desktop, window, viewModel, _startup).Start();
                 else new UiStartupVerification(desktop, window, viewModel, _startup).Start();
             }

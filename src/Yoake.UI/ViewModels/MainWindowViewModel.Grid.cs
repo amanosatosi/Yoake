@@ -13,6 +13,7 @@ public sealed partial class MainWindowViewModel
     public GridTagDisplayMode GridTagDisplay=>_settings.GridTagDisplay??GridTagDisplayMode.Simplified;
     public bool GridShowLineBreaks => _settings.GridShowLineBreaks;
     public bool GridCompactMotion => BetterView && CompactMotionData && !ShowMotionData;
+    public bool FoldEditorTags => _settings.FoldEditorTags;
     public bool BetterView=>_settings.BetterView??true;
     public bool ShowMotionData=>_activeId is {} id&&_documents.TryGetValue(id,out var state)&&state.ShowMotionData;
     private void RegisterGridCommands()
@@ -21,6 +22,17 @@ public sealed partial class MainWindowViewModel
         _registry.Register(new(new("edit/better-view","Better View","Show line breaks and compact motion data in the edit box","Edit"),
             (_,_)=>{_settings=_settings with{BetterView=!BetterView};OnPropertyChanged(nameof(BetterView));OnPropertyChanged(nameof(GridCompactMotion));_settingsStore.Save(_settings);_registry.NotifyStateChanged();return ValueTask.CompletedTask;},isChecked:_=>BetterView));
         Actions["edit/better-view"]=new RegistryCommand(_registry,"edit/better-view",CurrentContext,hotkeys:()=>HotkeyProfile);
+        const string foldTags = "edit/fold-ass-tags";
+        _registry.Register(new(new(foldTags, "Fold ASS Tags", "Show compact override markers in the subtitle edit box", "Edit"),
+            (_, _) =>
+            {
+                _settings = _settings with { FoldEditorTags = !FoldEditorTags };
+                OnPropertyChanged(nameof(FoldEditorTags));
+                _settingsStore.Save(_settings);
+                _registry.NotifyStateChanged();
+                return ValueTask.CompletedTask;
+            }, isChecked: _ => FoldEditorTags));
+        Actions[foldTags] = new RegistryCommand(_registry, foldTags, CurrentContext, hotkeys: () => HotkeyProfile);
         _registry.Register(new(new("edit/show-motion-data","Show motion data","Show the full motion tracking tags in the edit box","Edit"),
             (_,_)=>{if(_activeId is {} id&&_documents.TryGetValue(id,out var state)){state.ShowMotionData=!state.ShowMotionData;OnPropertyChanged(nameof(ShowMotionData));OnPropertyChanged(nameof(ExpandMotionData));OnPropertyChanged(nameof(GridCompactMotion));_registry.NotifyStateChanged();}return ValueTask.CompletedTask;},context=>Applies(context)&&BetterView&&CompactMotionData&&_activeId is not null,isChecked:_=>ShowMotionData));
         const string lineBreaks = "grid/display/line-breaks";

@@ -334,6 +334,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     }
     public bool CommitDraft()
     {
+        _cancelInlineFontNavigation?.Invoke();
         if (_livePaint?.HasPreview == true) _livePaint.AbandonPreview();
         if(HasGesture){SubtitleStatus="Finish or cancel the current gesture first.";return false;}
         if (Draft?.IsChanged!=true || SelectedEvent is null || ActiveEditor is null) return true;

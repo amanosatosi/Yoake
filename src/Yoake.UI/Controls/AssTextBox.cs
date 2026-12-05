@@ -1,10 +1,13 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
+using Avalonia.Threading;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
 using Avalonia.Utilities;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.VisualTree;
 using Yoake.Core.Subtitles;
 using Yoake.UI.ViewModels;
@@ -12,9 +15,9 @@ using System.Windows.Input;
 
 namespace Yoake.UI.Controls;
 
-// Keep TextBox itself in charge of input, clipboard, accessibility, IME and
-// shaped-cluster navigation. Only its real text presenter's colors change.
-public sealed class AssTextBox : TextBox
+// TextBox owns input, IME, selection, and shaped-cluster navigation.
+// The projection maps native editing operations back to the ASS draft.
+public sealed partial class AssTextBox : TextBox
 {
     public static readonly StyledProperty<string> SourceTextProperty = AvaloniaProperty.Register<AssTextBox, string>(nameof(SourceText), "", defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
     public static readonly StyledProperty<bool> BetterViewProperty = AvaloniaProperty.Register<AssTextBox,bool>(nameof(BetterView),true);
@@ -30,6 +33,14 @@ public sealed class AssTextBox : TextBox
     public bool SyntaxHighlighting { get=>GetValue(SyntaxHighlightingProperty);set=>SetValue(SyntaxHighlightingProperty,value); }
     public ICommand? MotionToggleCommand {get=>GetValue(MotionToggleCommandProperty);set=>SetValue(MotionToggleCommandProperty,value);}
     public ICommand? MotionCopyCommand {get=>GetValue(MotionCopyCommandProperty);set=>SetValue(MotionCopyCommandProperty,value);}
+    public static readonly StyledProperty<bool> FoldTagsProperty = AvaloniaProperty.Register<AssTextBox, bool>(nameof(FoldTags));
+    public bool FoldTags { get => GetValue(FoldTagsProperty); set => SetValue(FoldTagsProperty, value); }
+    private AssTextPresenter? _presenter;
+    private (int Start, int End)? _editRange;
+    private (AssEditorProjection Before, AssEditorProjection.EditMap Map)? _pendingMap;
+    private int? _expandedTag;
+    private (string Source, (int Caret, int Start, int End) SourceOffsets,
+        (int Caret, int Start, int End) DisplayOffsets)? _beforeFolding;
     private AssEditorProjection _projection = new("");
     private readonly HashSet<int> _expandedMotion=[];
     private bool _projecting;
@@ -46,54 +57,185 @@ public sealed class AssTextBox : TextBox
         }
         finally { _projecting = wasProjecting; }
     }
-    public int SourceIndex(int display) => Text == _projection.Display ? _projection.ToSource(display) : AssEditorProjection.EncodeNewlines((Text ?? "")[..Math.Clamp(display, 0, Text?.Length ?? 0)]).Length;
+    public int SourceIndex(int display) => _pendingMap is { } pending && Text != _projection.Display
+        ? pending.Map.ToSource(pending.Before, Text ?? "", display) : _projection.ToSource(display);
     public int DisplayIndex(int source) => _projection.ToDisplay(source);
+
+    public AssTextBox()
+    {
+        CopyingToClipboard += (_, e) => CopySource(e, false);
+        CuttingToClipboard += (_, e) => CopySource(e, true);
+        PastingFromClipboard += (_, e) => PasteSource(e);
+    }
+
+    protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
+    {
+        base.OnApplyTemplate(e);
+        _presenter = e.NameScope.Find<AssTextPresenter>("PART_TextPresenter");
+        _presenter?.SetProjection(_projection);
+    }
+
+    private (int Start, int End) DisplaySelection =>
+        (Math.Min(SelectionStart, SelectionEnd), Math.Max(SelectionStart, SelectionEnd));
+
+    private async void CopySource(Avalonia.Interactivity.RoutedEventArgs e, bool cut)
+    {
+        var (left, right) = DisplaySelection;
+        if (left == right || Text == SourceText || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        e.Handled = true;
+        var start = SourceIndex(left);
+        var end = SourceIndex(right);
+        var source = SourceText;
+        if (cut && !_projection.TryEdit(_projection.Display.Remove(left, right - left), (left, right), out _, out _)) return;
+        try { await clipboard.SetTextAsync(source[start..end]); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException or UnauthorizedAccessException or TimeoutException or
+            OperationCanceledException or System.Runtime.InteropServices.ExternalException) { return; }
+        if (!cut || IsReadOnly || SourceText != source || DisplaySelection != (left, right)) return;
+        ReplaceSource(start, end, "", start, atomic: TouchesFold(left, right));
+    }
+
+    private async void PasteSource(Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (IsReadOnly || _projection.Folds.Count == 0 || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        e.Handled = true;
+        var source = SourceText;
+        var (left, right) = DisplaySelection;
+        var start = SourceIndex(left);
+        var end = SourceIndex(right);
+        string? text;
+        try { text = await clipboard.TryGetTextAsync(); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException or UnauthorizedAccessException or TimeoutException or
+            OperationCanceledException or System.Runtime.InteropServices.ExternalException) { return; }
+        if (string.IsNullOrEmpty(text) || IsReadOnly || SourceText != source || DisplaySelection != (left, right)) return;
+        var display = string.Concat((Text ?? "").AsSpan(0, left), text, (Text ?? "").AsSpan(right));
+        if (!_projection.TryEdit(display, (left, right), out _, out var edit)) return;
+        ReplaceSource(start, end, AssEditorProjection.EncodeNewlines(text), edit.SourceEnd, atomic: true);
+        QueueInlineTools();
+    }
+
+    private bool TouchesFold(int left, int right) =>
+        _projection.Folds.Any(fold => fold.DisplayStart >= left && fold.DisplayStart < right);
+
+    private void TakeProjection(string source)
+    {
+        _projection = new(source, BetterView, ShowMotionData, _expandedMotion, BreaksInsideOverrides, FoldTags, _expandedTag);
+        _presenter?.SetProjection(_projection);
+    }
+
+    private void ProjectSelection(int caret, int start, int end)
+    {
+        var previous = _projecting;
+        _projecting = true;
+        try
+        {
+            _pendingMap = null;
+            SetCurrentValue(TextProperty, _projection.Display);
+            RestoreSourceSelection(caret, start, end);
+        }
+        finally { _projecting = previous; }
+    }
+
+    private void ReplaceSource(int start, int end, string value, int caret, bool atomic = false, (int Start, int End)? selection = null)
+    {
+        _beforeFolding = null;
+        var source = string.Concat(SourceText.AsSpan(0, start), value, SourceText.AsSpan(end));
+        ShiftExpandedMotion(SourceText, source);
+        _projecting = true;
+        try
+        {
+            TakeProjection(source);
+            SetCurrentValue(SourceTextProperty, source);
+            ProjectSelection(caret, selection?.Start ?? caret, selection?.End ?? caret);
+        }
+        finally { _projecting = false; }
+        SourceSelectionChanged?.Invoke();
+        if (atomic) CommitAtomicEdit?.Invoke(source);
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
+        var preferred = _editRange ?? DisplaySelection;
         base.OnPropertyChanged(change);
         if (_projecting) return;
         if (change.Property == SourceTextProperty || change.Property == BetterViewProperty || change.Property == ShowMotionDataProperty ||
-            change.Property == BreaksInsideOverridesProperty)
+            change.Property == BreaksInsideOverridesProperty || change.Property == FoldTagsProperty)
         {
-            if(change.Property==SourceTextProperty || change.Property==BetterViewProperty)_expandedMotion.Clear();
-            var caret = SourceIndex(CaretIndex); var start = SourceIndex(SelectionStart); var end = SourceIndex(SelectionEnd);
-            _projecting = true;
-            try
+            if (change.Property == SourceTextProperty || change.Property == FoldTagsProperty)
             {
-                _projection = new(SourceText ?? "",BetterView,ShowMotionData,_expandedMotion,BreaksInsideOverrides);
-                SetCurrentValue(TextProperty, _projection.Display);
-                CaretIndex = DisplayIndex(caret); SelectionStart = DisplayIndex(start); SelectionEnd = DisplayIndex(end);
+                CloseFontWheel(accept: false, restore: change.Property == FoldTagsProperty, preserveSelection: true);
+                _expandedTag = null;
             }
-            finally { _projecting = false; }
+            if (change.Property == SourceTextProperty || change.Property == BetterViewProperty) _expandedMotion.Clear();
+            CloseTagHover();
+            if (change.Property == FoldTagsProperty)
+            {
+                var offsets = (CaretIndex, SelectionStart, SelectionEnd);
+                var source = (SourceIndex(offsets.CaretIndex), SourceIndex(offsets.SelectionStart), SourceIndex(offsets.SelectionEnd));
+                Reproject();
+                if (FoldTags)
+                    _beforeFolding = (SourceText, source, (CaretIndex, SelectionStart, SelectionEnd));
+                else
+                {
+                    if (_beforeFolding is { } before && before.Source == SourceText && before.DisplayOffsets == offsets)
+                        RestoreSourceSelection(before.SourceOffsets.Caret, before.SourceOffsets.Start, before.SourceOffsets.End);
+                    _beforeFolding = null;
+                }
+            }
+            else Reproject();
         }
         else if (change.Property == TextProperty)
         {
             var display = Text ?? "";
-            if(!_projection.TryEdit(display,out var source))
+            var before = _projection;
+            if (!_projection.TryEdit(display, preferred, out var source, out var map))
             {
-                var caret=_projection.ToDisplay(_projection.ToSource(CaretIndex));
-                _projecting=true;
-                try{SetCurrentValue(TextProperty,_projection.Display);CaretIndex=SelectionStart=SelectionEnd=caret;}
-                finally{_projecting=false;}
+                var caret = _projection.ToSource(CaretIndex);
+                ProjectSelection(caret, caret, caret);
                 return;
             }
-            ShiftExpandedMotion(_projection.Source,source);
-            _projection = new(source,BetterView,ShowMotionData,_expandedMotion,BreaksInsideOverrides);
-            // Keep the native input/IME transaction and its selection intact.
+            _beforeFolding = null;
+            var atomic = TouchesFold(map.Start, map.OldEnd);
+            CloseTagHover();
+            ShiftExpandedMotion(before.Source, source);
+            if (_expandedTag is int expanded && map.SourceStart < expanded)
+                _expandedTag = map.OldSourceEnd <= expanded ? expanded + map.SourceEnd - map.OldSourceEnd : null;
+            TakeProjection(source);
+            _pendingMap = display == _projection.Display ? null : (before, map);
             _projecting = true;
             try { SetCurrentValue(SourceTextProperty, source); }
             finally { _projecting = false; }
-            if (display != _projection.Display)
-                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                {
-                    if (Text != display || this.GetVisualDescendants().OfType<TextPresenter>().Any(p => !string.IsNullOrEmpty(p.PreeditText))) return;
-                    var caret = SourceIndex(CaretIndex); var start = SourceIndex(SelectionStart); var end = SourceIndex(SelectionEnd);
-                    _projecting = true;
-                    try { SetCurrentValue(TextProperty, _projection.Display); CaretIndex = DisplayIndex(caret); SelectionStart = DisplayIndex(start); SelectionEnd = DisplayIndex(end); }
-                    finally { _projecting = false; }
-                });
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (Text != display || SourceText != source) return;
+                if (_pendingMap is not null && !HasPreedit)
+                    ProjectSelection(SourceIndex(CaretIndex), SourceIndex(SelectionStart), SourceIndex(SelectionEnd));
+                if (atomic) CommitAtomicEdit?.Invoke(source);
+                UpdateInlineTools();
+            });
         }
+        else if (change.Property == CaretIndexProperty || change.Property == SelectionStartProperty || change.Property == SelectionEndProperty)
+            QueueInlineTools();
     }
+
+    protected override void OnTextInput(TextInputEventArgs e)
+    {
+        if (!e.Handled && !IsReadOnly) PrepareFontTyping();
+        _editRange = DisplaySelection;
+        try
+        {
+            var (left, right) = _editRange.Value;
+            if (!e.Handled && !IsReadOnly && !HasPreedit && e.Text is { } text && TouchesFold(left, right) &&
+                (Text ?? "").AsSpan(left, right - left).SequenceEqual(text))
+            {
+                var start = SourceIndex(left);
+                ReplaceSource(start, SourceIndex(right), text, start + text.Length, atomic: true);
+                e.Handled = true;
+            }
+            else base.OnTextInput(e);
+        }
+        finally { _editRange = null; }
+    }
+
     private void ShiftExpandedMotion(string before,string after)
     {
         if(_expandedMotion.Count==0||before==after)return;
@@ -118,14 +260,15 @@ public sealed class AssTextBox : TextBox
     }
     private void Reproject()
     {
-        var caret=SourceIndex(CaretIndex);var start=SourceIndex(SelectionStart);var end=SourceIndex(SelectionEnd);
-        _projecting=true;
-        try{_projection=new(SourceText??"",BetterView,ShowMotionData,_expandedMotion,BreaksInsideOverrides);SetCurrentValue(TextProperty,_projection.Display);
-            CaretIndex=DisplayIndex(caret);SelectionStart=DisplayIndex(start);SelectionEnd=DisplayIndex(end);}
-        finally{_projecting=false;}
+        var caret = SourceIndex(CaretIndex);
+        var start = SourceIndex(SelectionStart);
+        var end = SourceIndex(SelectionEnd);
+        TakeProjection(SourceText ?? "");
+        ProjectSelection(caret, start, end);
     }
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
+        if (TryExpandFold(e)) return;
         if(e.GetCurrentPoint(this).Properties.IsRightButtonPressed)
         {
             var presenter=this.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault();
@@ -152,7 +295,14 @@ public sealed class AssTextBox : TextBox
         // never let the multiline TextBox insert a physical newline for it.
         if(e.Key==Key.Enter&&this.GetVisualDescendants().OfType<TextPresenter>().Any(p=>!string.IsNullOrEmpty(p.PreeditText)))return;
         if(!e.Handled&&MoveAtVisualBoundary(e.Key,e.KeyModifiers)){e.Handled=true;return;}
-        base.OnKeyDown(e);
+        if (TryHandleInlineFontKey(e)) return;
+        if (!e.Handled && e.KeyModifiers == KeyModifiers.None && e.Key is Key.Back or Key.Delete) PrepareFontTyping();
+        var range = DisplaySelection;
+        if (range.Start == range.End && e.Key is Key.Back or Key.Delete && e.KeyModifiers == KeyModifiers.None)
+            range = e.Key == Key.Back ? (Math.Max(0, CaretIndex - 1), CaretIndex) : (CaretIndex, Math.Min(Text?.Length ?? 0, CaretIndex + 1));
+        _editRange = range;
+        try { base.OnKeyDown(e); }
+        finally { _editRange = null; }
     }
     public bool MoveAtVisualBoundary(Key key,KeyModifiers modifiers)
     {
@@ -176,6 +326,15 @@ public sealed class AssTextPresenter : TextPresenter
     private readonly AssSyntaxDocument _syntax = new();
     private readonly TextRunCache _runs = new();
     private Size _constraint = Size.Infinity;
+    private AssEditorProjection? _projection;
+    private ColumnAdvances? _columnAdvances;
+
+    internal void SetProjection(AssEditorProjection projection)
+    {
+        _projection = projection;
+        _columnAdvances = null;
+        InvalidateTextLayout();
+    }
     public AssTextPresenter()
     {
         ActualThemeVariantChanged += (_,_) => InvalidateTextLayout();
@@ -193,12 +352,14 @@ public sealed class AssTextPresenter : TextPresenter
     {
         // Avalonia owns combined/preedit text and its underline/caret indices.
         // Color runs resume when composition completes; never mutate preedit.
-        if(!SyntaxHighlighting || !string.IsNullOrEmpty(PreeditText))return base.CreateTextLayout();
+        if (!string.IsNullOrEmpty(PreeditText)) return base.CreateTextLayout();
+        var columns = Text == _projection?.Display ? _projection?.Columns : null;
+        if (!SyntaxHighlighting && columns is null) return base.CreateTextLayout();
         _runs.Invalidate();
         var typeface=new Typeface(FontFamily,FontStyle,FontWeight,FontStretch);
         List<ValueSpan<TextRunProperties>> styles=[];
         var start=Math.Min(SelectionStart,SelectionEnd);var end=Math.Max(SelectionStart,SelectionEnd);
-        foreach(var token in _syntax.Update(Text??""))
+        foreach(var token in SyntaxHighlighting ? _syntax.Update(Text??"") : [])
         {
             var brush=SyntaxBrush(token.Kind);
             var left=token.Start;var right=left+token.Length;
@@ -216,6 +377,21 @@ public sealed class AssTextPresenter : TextPresenter
                 Add(Math.Max(left,end),right,brush);
             }
             else Add(left,right,brush);
+        }
+        if (columns is { Cells.Length: > 0 } && Text is { } display)
+        {
+            var key = new ColumnAdvances.Metrics(typeface, FontSize, LetterSpacing, FontFeatures);
+            if (_columnAdvances is null || _columnAdvances.Key != key)
+                _columnAdvances = new(_projection!, columns, key);
+            if (_columnAdvances.Pipes.Count > 0)
+            {
+                var defaults = new GenericTextRunProperties(typeface, FontSize, foregroundBrush: Foreground, fontFeatures: FontFeatures);
+                var properties = new GenericTextParagraphProperties(FlowDirection, TextAlignment,
+                    true, false, defaults, TextWrapping, LineHeight, 0, LetterSpacing);
+                return new TextLayout(new AssColumnTextSource(display, defaults, styles, _columnAdvances.Pipes),
+                    properties, null, _constraint.Width > 0 ? _constraint.Width : double.PositiveInfinity,
+                    _constraint.Height > 0 ? _constraint.Height : double.PositiveInfinity, 0, _runs);
+            }
         }
         return new TextLayout(Text,typeface,FontSize,Foreground,TextAlignment,TextWrapping,null,null,FlowDirection,
             _constraint.Width>0?_constraint.Width:double.PositiveInfinity,

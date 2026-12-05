@@ -12,6 +12,65 @@ public sealed partial class MainWindowViewModel
 {
     private bool _fontDialogOpen;
     public FontCatalogService FontCatalog { get; }
+
+    internal const string SubtitleFontPickerContext = "SubtitleFontPicker";
+
+    internal async Task<string[]> LoadInlineFontsAsync(CancellationToken token)
+    {
+        var document = ActiveEditor?.Document;
+        try
+        {
+            var organization = await FontCatalog.GetOrganizationAsync().WaitAsync(token);
+            var filter = organization.PickerFilters.GetValueOrDefault(SubtitleFontPickerContext) ?? new FontFilter();
+            filter = filter with { Search = null };
+            var families = filter == new FontFilter()
+                ? await FontCatalog.GetCurrentFamiliesAsync(document, token)
+                : (await FontCatalog.GetCatalogAsync(document, false, token)).Families;
+            return await Task.Run(() => FontQuery.Apply(families, organization, filter)
+                .Select(family => family.Name).Where(name => name.Length > 0 && !name.Any(character =>
+                    char.IsControl(character) || character is '\\' or '{' or '}'))
+                .Distinct(FontQuery.NameComparer).ToArray(), token);
+        }
+        catch (Exception error) when (FontCatalogService.IsFontFailure(error))
+        {
+            _registry.ReportFailure("font_manager/inline", error);
+            return [];
+        }
+    }
+
+    private Action? _cancelInlineFontNavigation;
+
+    internal Action<bool, string?>? BeginInlineFontNavigation(Action cancel)
+    {
+        if (_activeId is not { } owner || !_documents.TryGetValue(owner, out var state) || Draft is not { } draft)
+            return null;
+        _cancelInlineFontNavigation = cancel;
+        state.MediaDraftPauses++;
+        _editBurstDelay?.Cancel();
+        _editBurstDelay?.Dispose();
+        _editBurstDelay = null;
+        return (accept, family) =>
+        {
+            if (ReferenceEquals(_cancelInlineFontNavigation, cancel)) _cancelInlineFontNavigation = null;
+            state.MediaDraftPauses--;
+            if (_disposed || _activeId != owner || !ReferenceEquals(Draft, draft)) return;
+            if (accept && family is not null)
+            {
+                if (CommitDraft()) _ = RecordFontUseAsync(family);
+            }
+            else if (draft.IsChanged && state.MediaDraftPauses == 0 && !state.KaraokeEnabled)
+            {
+                _editBurstDelay = new();
+                _ = FinalizeBurstAsync(_editBurstDelay.Token);
+            }
+        };
+    }
+
+    internal void CommitInlineTextEdit(string source)
+    {
+        if (Draft?.Text == source && !IsKaraokeMode) CommitDraft();
+    }
+
     internal async Task RecordFontUseAsync(params string?[] names)
     {
         var families = names.OfType<string>().Where(name => !string.IsNullOrWhiteSpace(name))
