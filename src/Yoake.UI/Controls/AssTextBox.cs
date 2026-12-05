@@ -66,6 +66,7 @@ public sealed partial class AssTextBox : TextBox
         CopyingToClipboard += (_, e) => CopySource(e, false);
         CuttingToClipboard += (_, e) => CopySource(e, true);
         PastingFromClipboard += (_, e) => PasteSource(e);
+        LayoutUpdated += (_, _) => DrawFontWheel();
     }
 
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
@@ -75,6 +76,7 @@ public sealed partial class AssTextBox : TextBox
         _presenter = e.NameScope.Find<AssTextPresenter>("PART_TextPresenter");
         if (_presenter is not null) _presenter.PropertyChanged += PresenterChanged;
         _hover = e.NameScope.Find<Popup>("PART_TagHover");
+        _fontWheelLayout = null;
         _above = e.NameScope.Find<Popup>("PART_FontBefore");
         _below = e.NameScope.Find<Popup>("PART_FontAfter");
         _presenter?.SetProjection(_projection);

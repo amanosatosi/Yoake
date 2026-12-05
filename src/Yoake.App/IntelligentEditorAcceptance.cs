@@ -27,7 +27,7 @@ internal sealed class IntelligentEditorAcceptance(IClassicDesktopStyleApplicatio
         try
         {
             await VerifyAsync().WaitAsync(TimeSpan.FromSeconds(50));
-            options.FinishVerification("PASS: native ASS folding, clipboard, undo/redo, Unicode editing, column layout, inline font navigation and source round trip." +
+            options.FinishVerification("PASS: native ASS folding, clipboard, undo/redo, Unicode editing, column layout, adaptive inline font navigation and source round trip." +
                 (OperatingSystem.IsWindows() ? " Mangetsu video accepted the live draft revision before Enter." : ""));
             desktop.Shutdown(0);
         }
@@ -195,6 +195,29 @@ internal sealed class IntelligentEditorAcceptance(IClassicDesktopStyleApplicatio
         }, "Re-entering the same argument opens the wheel again.");
         Press(Key.Down);
         Press(Key.Down);
+        if ((await model.FontCatalog.GetFamiliesAsync(document, CancellationToken.None)).Length >= 16)
+        {
+            for (var i = 0; i < 5; i++) Press(Key.Down);
+            await Layout();
+            var beforePopup = editor.GetVisualDescendants().OfType<Popup>().Single(popup => popup.Name == "PART_FontBefore");
+            var afterPopup = editor.GetVisualDescendants().OfType<Popup>().Single(popup => popup.Name == "PART_FontAfter");
+            int Count(Popup popup) => popup.IsOpen && popup.Child is Border { Child: StackPanel names }
+                ? names.Children.Count : 0;
+            var above = Count(beforePopup);
+            var below = Count(afterPopup);
+            Require(above <= 7 && below == 7, "The wheel shows seven nearby names on a side with room.");
+            var originalSize = editor.FontSize;
+            var provisional = editor.SourceText;
+            editor.SetCurrentValue(AssTextBox.FontSizeProperty, originalSize * 3);
+            await Layout();
+            Require(Count(beforePopup) < above && Count(afterPopup) == below,
+                "A layout change reduces the constrained side independently of the side with space.");
+            Require(editor.SourceText == provisional, "Recalculating the wheel keeps the provisional font.");
+            editor.SetCurrentValue(AssTextBox.FontSizeProperty, originalSize);
+            await Layout();
+            Require(Count(beforePopup) == above && Count(afterPopup) == below,
+                "The wheel expands again when its rows fit.");
+        }
         var accepted = editor.SourceText;
         Require(accepted != original && firstChoice.Contains(@"\fn", StringComparison.Ordinal), "The chosen family occupies the real ASS argument.");
         Require(Press(Key.Enter).Handled && line.Text == accepted, "Enter accepts inside the current line.");

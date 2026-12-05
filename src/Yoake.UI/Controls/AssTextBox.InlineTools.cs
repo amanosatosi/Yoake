@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -29,7 +30,15 @@ public sealed partial class AssTextBox
         public Action<bool, string?>? Finish;
     }
 
+    private const int MaxFontNeighbors = 7;
+    private static readonly Thickness OverlayPadding = new(0, 2);
+    private static readonly Thickness OverlayBorder = new(0, 1);
+
+    private readonly record struct FontWheelLayout(FontWheel Wheel, int Index, bool Matched, Rect Anchor,
+        double Above, double Below, double Scale, FontFamily Font, double FontSize, IBrush? Foreground);
+
     private FontWheel? _wheel;
+    private FontWheelLayout? _fontWheelLayout;
     private int? _dismissedArgument;
     private bool _inlineUpdateQueued;
     private Popup? _hover, _above, _below;
@@ -210,6 +219,7 @@ public sealed partial class AssTextBox
 
     private void HideFontNeighbors()
     {
+        _fontWheelLayout = null;
         if (_above is not null) _above.IsOpen = false;
         if (_below is not null) _below.IsOpen = false;
         if (_hoveredBlock is null) ClearValue(ToolTip.ServiceEnabledProperty);
@@ -219,30 +229,57 @@ public sealed partial class AssTextBox
     {
         if (_wheel is not { Index: >= 0 } wheel || _presenter is not { } presenter ||
             !presenter.IsAttachedToVisualTree() || HasPreedit) return;
-        CloseTagHover();
+
         var anchor = presenter.TextLayout.HitTestTextPosition(DisplayIndex(wheel.Argument.ValueStart));
-        var min = Math.Max(0, wheel.Index - 2);
-        var max = Math.Min(wheel.Names.Length, wheel.Index + 3);
-        Show(_above, anchor, min, wheel.Index);
-        // The real source remains the middle row. Before navigation, the
-        // first proposed completion goes on the row immediately below it.
+        var viewport = presenter.GetVisualAncestors().OfType<ScrollContentPresenter>().FirstOrDefault();
+        if (OverlayLayer.GetOverlayLayer(presenter) is not { } overlay ||
+            presenter.TranslatePoint(anchor.TopLeft, overlay) is not { } top ||
+            presenter.TranslatePoint(anchor.BottomLeft, overlay) is not { } bottom ||
+            (viewport is not null && presenter.TranslatePoint(anchor.Center, viewport) is { } center &&
+                (center.Y < 0 || center.Y > viewport.Bounds.Height)))
+        {
+            HideFontNeighbors();
+            return;
+        }
+
+        // Use the window overlay's bounds so the upper list can cover the
+        // toolbar and audio panel without participating in their layout.
         var matched = wheel.Selected is not null ||
             FontQuery.NameComparer.Equals(wheel.Names[wheel.Index], SourceText[wheel.Argument.ValueStart..wheel.Argument.End].Trim());
-        Show(_below, anchor, wheel.Index + (matched ? 1 : 0), max);
+        var scale = TopLevel.GetTopLevel(presenter)?.RenderScaling ?? 1;
+        var layout = new FontWheelLayout(wheel, wheel.Index, matched, anchor, top.Y,
+            overlay.AvailableSize.Height - bottom.Y, scale, FontFamily, FontSize, Foreground);
+        // Opening or resizing an overlay can itself trigger LayoutUpdated.
+        if (layout == _fontWheelLayout) return;
+        _fontWheelLayout = layout;
+        CloseTagHover();
 
-        void Show(Popup? popup, Rect rect, int start, int end)
+        Show(_above, wheel.Index - 1, -1, layout.Above);
+        // When the typed name is a prefix, show its first completion below it.
+        Show(_below, wheel.Index + (matched ? 1 : 0), 1, layout.Below);
+
+        void Show(Popup? popup, int start, int step, double space)
         {
-            if (start == end)
-            {
-                if (popup is not null) popup.IsOpen = false;
-                return;
-            }
+            if (popup is null) return;
+            var remaining = space - OverlayPadding.Top - OverlayPadding.Bottom - OverlayBorder.Top - OverlayBorder.Bottom;
             var rows = new StackPanel();
-            for (var i = start; i < end; i++)
-                rows.Children.Add(new TextBlock { Text = wheel.Names[i], Foreground = Foreground,
-                    FontFamily = FontFamily, FontSize = FontSize, TextTrimming = TextTrimming.CharacterEllipsis });
-            ShowEditorOverlay(popup, rect, rows);
+            for (var i = start; (uint)i < (uint)wheel.Names.Length && rows.Children.Count < MaxFontNeighbors; i += step)
+            {
+                var row = new TextBlock { Text = wheel.Names[i], Foreground = Foreground,
+                    FontFamily = FontFamily, FontSize = FontSize, TextTrimming = TextTrimming.CharacterEllipsis };
+                // Measure every visible name because a fallback script can
+                // have different font metrics from the surrounding rows.
+                row.Measure(Size.Infinity);
+                var height = Math.Ceiling(row.DesiredSize.Height * scale) / scale;
+                if (height > remaining) break;
+                remaining -= height;
+                if (step < 0) rows.Children.Insert(0, row);
+                else rows.Children.Add(row);
+            }
+            if (rows.Children.Count == 0) popup.IsOpen = false;
+            else ShowEditorOverlay(popup, anchor, rows);
         }
+        if (_above?.IsOpen != true && _below?.IsOpen != true) ClearValue(ToolTip.ServiceEnabledProperty);
     }
 
     private void ShowEditorOverlay(Popup? popup, Rect anchor, Control child)
@@ -250,8 +287,8 @@ public sealed partial class AssTextBox
         if (popup is null || _presenter is not { } presenter || !presenter.IsAttachedToVisualTree()) return;
         if (popup.Child is null)
         {
-            var border = new Border { Padding = new Thickness(0, 2), CornerRadius = new CornerRadius(3),
-                BorderThickness = new Thickness(0, 1), IsHitTestVisible = false };
+            var border = new Border { Padding = OverlayPadding, CornerRadius = new CornerRadius(3),
+                BorderThickness = OverlayBorder, IsHitTestVisible = false };
             border[!Border.BackgroundProperty] = this[!BackgroundProperty];
             border[!Border.BorderBrushProperty] = this[!BorderBrushProperty];
             popup.Child = border;
