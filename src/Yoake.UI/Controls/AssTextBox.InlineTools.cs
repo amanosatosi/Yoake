@@ -185,6 +185,7 @@ public sealed partial class AssTextBox
         wheel.Loading.Dispose();
         if (_above is not null) _above.IsOpen = false;
         if (_below is not null) _below.IsOpen = false;
+        if (_hoveredBlock is null) ClearValue(ToolTip.ServiceEnabledProperty);
         if (!accept && restore && wheel.Typed is { } typed && wheel.Selected is not null)
         {
             var tag = wheel.Argument;
@@ -239,6 +240,7 @@ public sealed partial class AssTextBox
             border[!Border.BorderBrushProperty] = this[!BorderBrushProperty];
             popup.Child = border;
         }
+        SetCurrentValue(ToolTip.ServiceEnabledProperty, false);
         popup.PlacementTarget = presenter;
         popup.PlacementRect = anchor;
         ((Border)popup.Child!).Child = child;
@@ -303,8 +305,10 @@ public sealed partial class AssTextBox
 
     private void CloseTagHover()
     {
+        if (_hoveredBlock is null) return;
         _hoveredBlock = null;
         if (_hover is not null) _hover.IsOpen = false;
+        if (_wheel is null) ClearValue(ToolTip.ServiceEnabledProperty);
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
