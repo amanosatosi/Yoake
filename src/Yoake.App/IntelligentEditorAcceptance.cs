@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Input.Raw;
@@ -130,16 +131,20 @@ internal sealed class IntelligentEditorAcceptance(IClassicDesktopStyleApplicatio
         Require(editor.SourceText == original, "Undo preserves the original column source.");
 
         var fontOpen = original.IndexOf(font, StringComparison.Ordinal);
-        var rect = presenter.TextLayout.HitTestTextPosition(editor.DisplayIndex(fontOpen));
-        var point = presenter.TranslatePoint(new Point(rect.X + rect.Width / 2, rect.Center.Y), window)!.Value;
+        var marker = editor.DisplayIndex(fontOpen);
+        var rect = presenter.TextLayout.HitTestTextRange(marker, 1).Single();
+        var root = presenter.GetVisualAncestors().Last();
+        var point = presenter.TranslatePoint(rect.Center, root)!.Value;
         var mouse = new Pointer(812, PointerType.Mouse, true);
-        editor.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, editor, mouse, window, point, 0,
-            new(RawInputModifiers.None, PointerUpdateKind.Other), KeyModifiers.None));
+        var moved = new PointerEventArgs(InputElement.PointerMovedEvent, presenter, mouse, root, point, 0,
+            new(RawInputModifiers.None, PointerUpdateKind.Other), KeyModifiers.None);
+        presenter.RaiseEvent(moved);
         await Layout();
-        Require(window.GetVisualDescendants().OfType<TextBlock>().Any(block => block.Inlines is { } inlines &&
-            string.Concat(inlines.OfType<Run>().Select(run => run.Text)) == font),
-            "Hover reveals the complete syntax-colored font override.");
-        editor.RaiseEvent(new PointerPressedEventArgs(editor, mouse, window, point, 0,
+        var hover = editor.GetVisualDescendants().OfType<Popup>().Single(popup => popup.Name == "PART_TagHover");
+        Require(hover.IsOpen && hover.Child is Border { Child: TextBlock block } && block.IsAttachedToVisualTree() &&
+            block.Inlines is { } inlines && string.Concat(inlines.OfType<Run>().Select(run => run.Text)) == font,
+            $"Hover reveals the complete syntax-colored font override at {rect.Center} (pointer {moved.GetPosition(presenter)}).");
+        presenter.RaiseEvent(new PointerPressedEventArgs(presenter, mouse, root, point, 0,
             new(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None, clickCount: 2));
         await Layout();
         Require(editor.Text!.Contains(font, StringComparison.Ordinal), "Double-click exposes the folded font argument.");
@@ -161,6 +166,10 @@ internal sealed class IntelligentEditorAcceptance(IClassicDesktopStyleApplicatio
             return model.Draft!.Text != original;
         }, "Down navigates installed fonts and changes the live draft.");
         var firstChoice = model.Draft!.Text;
+        Require(editor.GetVisualDescendants().OfType<Popup>().Any(popup =>
+            popup.Name is "PART_FontBefore" or "PART_FontAfter" && popup.IsOpen &&
+            popup.Child is Border { Child: StackPanel rows } && rows.IsAttachedToVisualTree() && rows.Children.Count > 0),
+            "A neighboring font is displayed beside the inline argument.");
         Require(model.PreviewRevision > 0 && document.Serialize() == before, "Font navigation remains a live draft.");
         if (OperatingSystem.IsWindows())
             await Wait(() => model.DisplayedPreviewRevision == model.PreviewRevision, "Mangetsu renders the candidate before Enter.");

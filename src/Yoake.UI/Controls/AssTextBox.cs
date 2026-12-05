@@ -72,7 +72,11 @@ public sealed partial class AssTextBox : TextBox
     {
         base.OnApplyTemplate(e);
         _presenter = e.NameScope.Find<AssTextPresenter>("PART_TextPresenter");
+        _hover = e.NameScope.Find<Popup>("PART_TagHover");
+        _above = e.NameScope.Find<Popup>("PART_FontBefore");
+        _below = e.NameScope.Find<Popup>("PART_FontAfter");
         _presenter?.SetProjection(_projection);
+        QueueInlineTools();
     }
 
     private (int Start, int End) DisplaySelection =>

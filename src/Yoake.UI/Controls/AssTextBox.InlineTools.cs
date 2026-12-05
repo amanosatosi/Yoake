@@ -206,14 +206,14 @@ public sealed partial class AssTextBox
         var anchor = presenter.TextLayout.HitTestTextPosition(DisplayIndex(wheel.Argument.ValueStart));
         var min = Math.Max(0, wheel.Index - 2);
         var max = Math.Min(wheel.Names.Length, wheel.Index + 3);
-        Show(ref _above, PlacementMode.TopEdgeAlignedLeft, anchor, min, wheel.Index);
+        Show(_above, anchor, min, wheel.Index);
         // The real source remains the middle row. Before navigation, the
         // first proposed completion goes on the row immediately below it.
         var matched = wheel.Selected is not null ||
             FontQuery.NameComparer.Equals(wheel.Names[wheel.Index], SourceText[wheel.Argument.ValueStart..wheel.Argument.End].Trim());
-        Show(ref _below, PlacementMode.BottomEdgeAlignedLeft, anchor, wheel.Index + (matched ? 1 : 0), max);
+        Show(_below, anchor, wheel.Index + (matched ? 1 : 0), max);
 
-        void Show(ref Popup? popup, PlacementMode placement, Rect rect, int start, int end)
+        void Show(Popup? popup, Rect rect, int start, int end)
         {
             if (start == end)
             {
@@ -224,17 +224,15 @@ public sealed partial class AssTextBox
             for (var i = start; i < end; i++)
                 rows.Children.Add(new TextBlock { Text = wheel.Names[i], Foreground = Foreground,
                     FontFamily = FontFamily, FontSize = FontSize, TextTrimming = TextTrimming.CharacterEllipsis });
-            ShowEditorOverlay(ref popup, placement, rect, rows);
+            ShowEditorOverlay(popup, rect, rows);
         }
     }
 
-    private void ShowEditorOverlay(ref Popup? popup, PlacementMode placement, Rect anchor, Control child)
+    private void ShowEditorOverlay(Popup? popup, Rect anchor, Control child)
     {
-        if (_presenter is not { } presenter || !presenter.IsAttachedToVisualTree()) return;
-        if (popup is null)
+        if (popup is null || _presenter is not { } presenter || !presenter.IsAttachedToVisualTree()) return;
+        if (popup.Child is null)
         {
-            popup = new Popup { Placement = placement, ShouldUseOverlayLayer = true,
-                IsHitTestVisible = false, Focusable = false };
             var border = new Border { Padding = new Thickness(0, 2), CornerRadius = new CornerRadius(3),
                 BorderThickness = new Thickness(0, 1), IsHitTestVisible = false };
             border[!Border.BackgroundProperty] = this[!BackgroundProperty];
@@ -251,10 +249,16 @@ public sealed partial class AssTextBox
     {
         if (_presenter is not { } presenter || Text != _projection.Display || HasPreedit) return null;
         var point = e.GetPosition(presenter);
-        var hit = presenter.TextLayout.HitTestPoint(point);
+        var layout = presenter.TextLayout;
+        var hit = layout.HitTestPoint(point);
         if (!hit.IsInside) return null;
         foreach (var fold in _projection.Folds)
-            if (fold.DisplayStart == hit.CharacterHit.FirstCharacterIndex) return fold;
+        {
+            // At the edge of a widened pipe, hit affinity can select the
+            // adjacent run. Use the painted glyph bounds for the marker.
+            if (Math.Abs(fold.DisplayStart - hit.TextPosition) <= 1 &&
+                layout.HitTestTextRange(fold.DisplayStart, 1).Any(bounds => bounds.Contains(point))) return fold;
+        }
         return null;
     }
 
@@ -294,8 +298,7 @@ public sealed partial class AssTextBox
         var inlines = display.Inlines!;
         foreach (var token in AssSyntax.Tokenize(original))
             inlines.Add(new Run(original.Substring(token.Start, token.Length)) { Foreground = presenter.SyntaxBrush(token.Kind) });
-        ShowEditorOverlay(ref _hover, PlacementMode.TopEdgeAlignedLeft,
-            presenter.TextLayout.HitTestTextPosition(fold.DisplayStart), display);
+        ShowEditorOverlay(_hover, presenter.TextLayout.HitTestTextRange(fold.DisplayStart, 1).FirstOrDefault(), display);
     }
 
     private void CloseTagHover()
