@@ -36,6 +36,17 @@ public sealed partial class AssTextBox
     private int? _hoveredBlock;
     private bool HasPreedit => !string.IsNullOrEmpty(_presenter?.PreeditText);
 
+    private void PresenterChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property != AssTextPresenter.PreeditTextProperty) return;
+        if (HasPreedit)
+        {
+            CloseTagHover();
+            HideFontNeighbors();
+        }
+        else QueueInlineTools();
+    }
+
     private void QueueInlineTools()
     {
         if (_inlineUpdateQueued) return;
@@ -183,9 +194,7 @@ public sealed partial class AssTextBox
         _dismissedArgument = wheel.Argument.Start;
         wheel.Loading.Cancel();
         wheel.Loading.Dispose();
-        if (_above is not null) _above.IsOpen = false;
-        if (_below is not null) _below.IsOpen = false;
-        if (_hoveredBlock is null) ClearValue(ToolTip.ServiceEnabledProperty);
+        HideFontNeighbors();
         if (!accept && restore && wheel.Typed is { } typed && wheel.Selected is not null)
         {
             var tag = wheel.Argument;
@@ -197,6 +206,13 @@ public sealed partial class AssTextBox
             ReplaceSource(tag.ValueStart, tag.End, typed, caret, selection: selection);
         }
         wheel.Finish?.Invoke(accept, accept ? wheel.Selected : null);
+    }
+
+    private void HideFontNeighbors()
+    {
+        if (_above is not null) _above.IsOpen = false;
+        if (_below is not null) _below.IsOpen = false;
+        if (_hoveredBlock is null) ClearValue(ToolTip.ServiceEnabledProperty);
     }
 
     private void DrawFontWheel()

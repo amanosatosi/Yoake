@@ -70,8 +70,10 @@ public sealed partial class AssTextBox : TextBox
 
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
+        if (_presenter is not null) _presenter.PropertyChanged -= PresenterChanged;
         base.OnApplyTemplate(e);
         _presenter = e.NameScope.Find<AssTextPresenter>("PART_TextPresenter");
+        if (_presenter is not null) _presenter.PropertyChanged += PresenterChanged;
         _hover = e.NameScope.Find<Popup>("PART_TagHover");
         _above = e.NameScope.Find<Popup>("PART_FontBefore");
         _below = e.NameScope.Find<Popup>("PART_FontAfter");
@@ -223,7 +225,7 @@ public sealed partial class AssTextBox : TextBox
 
     protected override void OnTextInput(TextInputEventArgs e)
     {
-        if (!e.Handled && !IsReadOnly) PrepareFontTyping();
+        if (!e.Handled && !IsReadOnly && !HasPreedit) PrepareFontTyping();
         _editRange = DisplaySelection;
         try
         {
@@ -300,7 +302,8 @@ public sealed partial class AssTextBox : TextBox
         if(e.Key==Key.Enter&&this.GetVisualDescendants().OfType<TextPresenter>().Any(p=>!string.IsNullOrEmpty(p.PreeditText)))return;
         if(!e.Handled&&MoveAtVisualBoundary(e.Key,e.KeyModifiers)){e.Handled=true;return;}
         if (TryHandleInlineFontKey(e)) return;
-        if (!e.Handled && e.KeyModifiers == KeyModifiers.None && e.Key is Key.Back or Key.Delete) PrepareFontTyping();
+        if (!e.Handled && !HasPreedit && e.KeyModifiers == KeyModifiers.None && e.Key is (Key.Back or Key.Delete))
+            PrepareFontTyping();
         var range = DisplaySelection;
         if (range.Start == range.End && e.Key is Key.Back or Key.Delete && e.KeyModifiers == KeyModifiers.None)
             range = e.Key == Key.Back ? (Math.Max(0, CaretIndex - 1), CaretIndex) : (CaretIndex, Math.Min(Text?.Length ?? 0, CaretIndex + 1));

@@ -171,6 +171,15 @@ internal sealed class IntelligentEditorAcceptance(IClassicDesktopStyleApplicatio
             popup.Child is Border { Child: StackPanel rows } && rows.IsAttachedToVisualTree() && rows.Children.Count > 0),
             "A neighboring font is displayed beside the inline argument.");
         Require(model.PreviewRevision > 0 && document.Serialize() == before, "Font navigation remains a live draft.");
+        presenter.PreeditText = "にほん";
+        await Layout();
+        Press(Key.Enter);
+        Require(presenter.PreeditText == "にほん" && editor.SourceText == firstChoice && document.Serialize() == before &&
+            !editor.GetVisualDescendants().OfType<Popup>().Any(popup =>
+                popup.Name is "PART_FontBefore" or "PART_FontAfter" && popup.IsOpen),
+            "IME owns Enter during composition and keeps the provisional font and ASS source intact.");
+        presenter.PreeditText = null;
+        await Layout();
         if (OperatingSystem.IsWindows())
             await Wait(() => model.DisplayedPreviewRevision == model.PreviewRevision, "Mangetsu renders the candidate before Enter.");
         Require(Press(Key.Escape).Handled && editor.SourceText == original, "Escape restores the text typed before navigation.");
