@@ -47,9 +47,9 @@ public sealed class ContextHelp : AvaloniaObject
     private static int? FindGridColumn(Visual source, Grid grid)
     {
         var cell = source;
-        while (cell.VisualParent is { } parent && !ReferenceEquals(parent, grid))
+        while (cell.GetVisualParent() is { } parent && !ReferenceEquals(parent, grid))
             cell = parent;
-        if (!ReferenceEquals(cell.VisualParent, grid) || cell is not Control control) return null;
+        if (!ReferenceEquals(cell.GetVisualParent(), grid) || cell is not Control control) return null;
         var column = Grid.GetColumn(control);
         return column >= 0 && column < GridColumns.Length ? column : null;
     }
