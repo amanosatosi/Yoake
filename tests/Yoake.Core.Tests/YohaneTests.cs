@@ -22,7 +22,7 @@ public sealed class YohaneTests
     [Fact]
     public void DictionaryReadingsCanBeCorrectedWithoutChangingTheSource()
     {
-        var lyrics = new YohaneLyrics(@"{i1}春は来るN空へ");
+        var lyrics = new YohaneLyrics(@"{\i1}春は来る\N空へ");
         var edited = lyrics.Suggest(
         [
             [new(0, 1, "ハル", false), new(1, 2, "ワ", false), new(2, 4, "クル", false)],
@@ -34,36 +34,36 @@ public sealed class YohaneTests
         Assert.Equal("shu n wa ku ru so ra e".Split(' '), morae.Select(unit => unit.Tokens));
         Assert.Equal(morae[0].SourceOffset, morae[1].SourceOffset);
         var timed = lyrics.Render(morae, Uniform(morae.Length), 800);
-        Assert.Equal(@"{i1}{k20}春{k10}は{k10}来{k10}るN{k20}空{k10}へ", timed.Text);
+        Assert.Equal(@"{\i1}{\k20}春{\k10}は{\k10}来{\k10}る\N{\k20}空{\k10}へ", timed.Text);
         Assert.Equal(800, timed.Start);
     }
 
     [Fact]
     public void FuriganaUsesOneTimelineAndPreservesOverridesAndText()
     {
-        const string source = @"{uture(x)}<思|お{i1}も>いきり！";
+        const string source = @"{\future(x)}<思|お{\i1}も>いきり！";
         var lyrics = new YohaneLyrics(source);
         var morae = lyrics.Map(lyrics.Suggest());
         Assert.Equal("o mo i ki ri".Split(' '), morae.Select(unit => unit.Tokens));
         var timed = lyrics.Render(morae, [new(0,190,.6),new(190,470,.4),new(470,710,.2),new(710,1060,.8),new(1060,1700,.9)], 12000);
-        Assert.Equal(@"{uture(x)}<思|{k19}お{i1}{k28}も>{k24}い{k35}き{k64}り！", timed.Text);
+        Assert.Equal(@"{\future(x)}<思|{\k19}お{\i1}{\k28}も>{\k24}い{\k35}き{\k64}り！", timed.Text);
         Assert.Equal(12000, timed.Start);
         Assert.Equal(13700, timed.End);
         Assert.Equal(.2, timed.MinimumTokenProbability);
         var plan = new ToshikiTimingPlan(timed.Text, timed.Start, timed.End);
         Assert.Equal(new long[] { 12190, 12470, 12710, 13060 }, plan.Boundaries);
         plan.MoveBoundary(1, 12520);
-        Assert.Contains(@"{k33}も>{k19}い", plan.PreviewText);
+        Assert.Contains(@"{\k33}も>{\k19}い", plan.PreviewText);
     }
 
     [Fact]
     public void ReplacesOldTimingAndExtendsRefinedMoraeToTheExistingRange()
     {
-        var lyrics = new YohaneLyrics(@"{i1k50}{	(0,100,scx120)}<思|{k25}お{k25}も>{k10}う");
+        var lyrics = new YohaneLyrics(@"{\i1\k50}{\t(0,100,\fscx120)}<思|{\k25}お{\k25}も>{\k10}う");
         Assert.True(lyrics.HasExistingTiming);
         var morae = lyrics.Map(lyrics.Suggest());
         var timed = lyrics.Render(morae, [new(100,200,null),new(240,400,null),new(400,600,null)], 1000, 1000, 2000);
-        Assert.Equal(@"{k10}{i1}{	(0,100,scx120)}<思|{k14}お{k16}も>{k60}う", timed.Text);
+        Assert.Equal(@"{\k10}{\i1}{\t(0,100,\fscx120)}<思|{\k14}お{\k16}も>{\k60}う", timed.Text);
         Assert.Equal((1000L, 2000L), (timed.Start, timed.End));
     }
 
