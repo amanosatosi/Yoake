@@ -24,16 +24,34 @@ public sealed class ContextHelp : AvaloniaObject
 
     internal static HelpTopic Resolve(Visual source, TopLevel root, Point position)
     {
+        var hit = source;
         for (Visual? visual = source; visual is not null;)
         {
-            if (visual is Control control && Find(control, root, position) is { } topic)
-                return topic;
+            if (visual is Control control)
+            {
+                var id = GetTopic(control);
+                if (id == "grid.columns" && control is Grid grid &&
+                    FindGridColumn(hit, grid) is { } column)
+                    return HelpCatalog.Get("grid.column." + GridColumns[column])!;
+                if (Find(control, root, position) is { } topic) return topic;
+            }
 
+            hit = visual;
             visual = visual is PopupRoot popup
                 ? (popup.Parent as Popup)?.PlacementTarget ?? popup.ParentTopLevel
                 : visual.GetVisualParent();
         }
         return HelpCatalog.Get("help.unavailable")!;
+    }
+
+    private static int? FindGridColumn(Visual source, Grid grid)
+    {
+        var cell = source;
+        while (cell.VisualParent is { } parent && !ReferenceEquals(parent, grid))
+            cell = parent;
+        if (!ReferenceEquals(cell.VisualParent, grid) || cell is not Control control) return null;
+        var column = Grid.GetColumn(control);
+        return column >= 0 && column < GridColumns.Length ? column : null;
     }
 
     private static HelpTopic? Find(Control control, TopLevel root, Point position)
