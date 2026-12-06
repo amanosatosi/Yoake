@@ -17,3 +17,7 @@ Remove-Item Env:YOAKE_NATIVE_VIDEO -ErrorAction SilentlyContinue
 ```
 
 Compare on the same paused frame, monitor, and zoom. The startup log reports native WGL initialization or fallback. No acceleration or latency claim is established until tested on actual hardware. The low-latency DXGI experiment remains unchanged for the rest of the UI.
+
+## Hosted Windows acceptance
+
+The separate packaged keyboard and editor acceptance step uses `YOAKE_WIN32_COMPOSITION=default`. GitHub-hosted Windows runners returned `E_ACCESSDENIED` from `CreateSwapChainForHwnd` during the media-ownership and video-presentation suites with the low-latency DXGI path. The standard Avalonia compositor runs the same windows, media and input assertions for these suites. The packaged startup, full authoring and contextual help checks exercise Yoake's usual composition preference. Check detailed low-latency behavior on a physical Windows desktop.

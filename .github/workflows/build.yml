@@ -465,6 +465,9 @@ jobs:
         run: .\ci\smoke_windows.ps1 -Executable artifacts\Yoake\Yoake.exe -VerificationRoot artifacts\ui-startup-verification -MediaFixturesRoot artifacts\editor-fixtures -FullAcceptance
       - name: Verify separate packaged keyboard and editor acceptance
         shell: pwsh
+        env:
+          # Hosted runners can reject low-latency HWND swap chains during rapid menu/window churn.
+          YOAKE_WIN32_COMPOSITION: default
         run: .\ci\acceptance_windows.ps1 -Executable artifacts\Yoake\Yoake.exe -VerificationRoot artifacts\ui-keyboard-acceptance -MediaFixturesRoot artifacts\editor-fixtures
       - name: Verify packaged editor domain and native media/rendering providers
         shell: pwsh
