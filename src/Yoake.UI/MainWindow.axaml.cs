@@ -772,6 +772,10 @@ public partial class MainWindow : Window, IEditorDialogs
         var parts=root.GetVisualDescendants().OfType<Control>().ToArray();
         if(parts.FirstOrDefault(c=>c.Name=="PART_TitleTextPanel") is {} title)
         {title.IsVisible=false;RedundantCaptionHidden=true;}
+        // Yoake uses standard Windows minimize/maximize/close, not the
+        // optional Avalonia fullscreen caption action.
+        if(parts.FirstOrDefault(c=>c.Name=="PART_FullScreenButton") is {} fullscreen)
+            fullscreen.IsVisible=false;
         var buttons=parts.FirstOrDefault(c=>c.Name=="PART_OverlayPanel");
         // The title strip is taller than Fluent's default 30-DIP caption
         // buttons. Match the existing framework buttons to the strip so the

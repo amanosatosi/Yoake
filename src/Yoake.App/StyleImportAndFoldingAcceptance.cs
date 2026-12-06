@@ -89,6 +89,9 @@ internal sealed class StyleImportAndFoldingAcceptance(IClassicDesktopStyleApplic
         var toggle = await Until(() => grid.GetVisualDescendants().OfType<Button>().FirstOrDefault(button =>
             button.Classes.Contains("fold-toggle") && ReferenceEquals(button.DataContext, rows[1]) && button.IsEffectivelyVisible && button.Bounds.Width > 0),
             "nested fold gutter control");
+        Require(grid.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("fold-toggle") &&
+            button.DataContext is AssEvent line && !line.HasFold).All(button => !button.IsEffectivelyVisible),
+            "Ordinary grid rows must not display fold markers.");
         Click(toggle);
         await Until(() => model.GridEvents.Contains(rows[4]) ? grid : null, "expansion through the row control");
         await Command(CommandIds.EditUndo);

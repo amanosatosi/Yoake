@@ -196,7 +196,7 @@ public sealed partial class MainWindowViewModel
         S(CommandIds.GridSelectAll,"Select all",()=>SetSelectedEvents(GridEvents));
         R(CommandIds.GridCopy,"Copy lines",async _=>{if(CommitDraft()&&Dialogs is not null&&ActiveEditor is {} e)await Dialogs.WriteClipboardAsync(e.Copy(Selection()));},HasLine);
         R(CommandIds.GridCut,"Cut lines",async _=>{if(CommitDraft()&&Dialogs is not null&&ActiveEditor is {} e){await Dialogs.WriteClipboardAsync(e.Copy(Selection()));RunEdit(editor=>editor.Delete(Selection()));}},HasLine);
-        R(CommandIds.GridPaste,"Paste lines",async _=>{if(Dialogs is not null&&await Dialogs.ReadClipboardAsync() is {} text)RunEdit(e=>Select(e.Paste(text,SelectedEvent).FirstOrDefault()));});
+        R(CommandIds.GridPaste,"Paste lines",async _=>{if(Dialogs is not null&&await Dialogs.ReadClipboardAsync() is {} text)RunEdit(e=>{var copies=e.Paste(text,SelectedEvent);if(copies.Count>0)SelectCopies(copies);});});
         R(CommandIds.MediaOpen,"Open video/audio…",async _=>{var path=Dialogs is null?null:await Dialogs.OpenMediaAsync();if(path is not null)await OpenMediaAsync(path);});
         // Playback is a continuing activity; registry invocation completes once started.
         RegisterVideoNavigationCommands();

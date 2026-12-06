@@ -228,7 +228,15 @@ public sealed partial class SubtitleEditor(AssDocument document)
         var parsed = AssDocument.Parse(text.StartsWith('[') ? text : "[Events]\nFormat: " + string.Join(",", AssDocument.EventFormat) + "\n" + text);
         var copies = parsed.Events.Select(l => l.Clone()).ToArray();
         var extradata = PrepareExtradataCopies(parsed, parsed.Events, copies, keepFolds:true);
-        if (copies.Length == 0) { var line = Document.NewEvent(); line.Text = text; copies = [line]; }
+        if (copies.Length == 0)
+        {
+            // Physical clipboard lines are separate grid events. Literal ASS \N
+            // escapes remain inside their own event; blank separators are ignored.
+            copies = text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+                .Where(row => !string.IsNullOrWhiteSpace(row))
+                .Select(row => { var line = Document.NewEvent(); line.Text = row; return line; }).ToArray();
+            if (copies.Length == 0) return copies;
+        }
         Structure("Paste subtitles", () => { foreach (var line in copies) Document.Insert(line, before); Document.AddExtradata(extradata); }); return copies;
     }
     public AssStyle AddStyle(AssStyle? source = null)

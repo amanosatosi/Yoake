@@ -63,6 +63,20 @@ public sealed class SubtitleEditorTests
         Assert.Equal(new[]{"one, two","{\\bord2}မြန်မာ"},other.Paste(text,null).Select(x=>x.Text));
         Assert.Equal("",e.Copy([]));
     }
+    [Fact] public void PlainClipboardCreatesOneEventPerNonemptyPhysicalLine()
+    {
+        var e = new SubtitleEditor(AssDocument.CreateEmpty());
+        var before = e.Document.Serialize();
+        var expected = new[] { @"<思|おも>い", @"{\bord2}きっと\N続く", "မြန်မာ" };
+        var copies = e.Paste(expected[0] + "\r\n\r\n" + expected[1] + "\n \r" + expected[2] + "\r", null);
+        Assert.Equal(expected, copies.Select(line => line.Text));
+        Assert.Equal(expected, e.Document.Events.Select(line => line.Text));
+        Assert.Equal(new[] {1,2,3}, e.Document.Events.Select(line => line.Number));
+        e.Undo.Undo(); Assert.Equal(before, e.Document.Serialize());
+        e.Undo.Redo(); Assert.Equal(expected, e.Document.Events.Select(line => line.Text));
+        var after = e.Document.Serialize();
+        Assert.Empty(e.Paste(" \r\n\t\n", null)); Assert.Equal(after, e.Document.Serialize());
+    }
     [Fact] public void MoveAcrossFormatsAddsCorrectLocalFormat()
     {
         var doc = AssDocument.Parse("[Events]\nFormat: Start,End,Text\nDialogue: 0:00:00.00,0:00:01.00,A,B\n;keep\nFormat: Text,End,Start,Custom\nComment: C,D,0:00:03.00,0:00:02.00,extra\n");

@@ -152,7 +152,16 @@ internal sealed class OriginalAndPasteUiAcceptanceVerification(IClassicDesktopSt
                     _pasteCancellation!.Dispose();
                     await Invoke(CommandIds.SubtitleNew);await Invoke(CommandIds.GridInsertAfter);Require(model.OriginalText=="","New document owns its own Original.");await Invoke(CommandIds.WorkspaceActivateTab,_document);
                     Require(model.OriginalText==_original&&ReferenceEquals(model.FrameTimes,_times),"Tab switching restores original owner and media.");
-                    _timer.Stop();options.FinishVerification("PASS: separate native Original/Paste Over acceptance; real toggle, read-only snapshot, insert/revert/clear buttons, stable undo/redo/validation lifecycle; actual native dialog/menu/keyboard/clipboard; all field presets; custom Format Unicode and comments; single/multiple target rules; one-step exact-source undo; persisted fields; button and scoped native-dialog cancellation/draft retention; IME isolation; empty selection and malformed clipboard failure; independent media and document switching.\n");StartupDiagnostics.Complete();desktop.Shutdown(0);return;
+                    var lyricsGrid=window.FindControl<ListBox>("SubtitleRows")!;
+                    await window.WriteClipboardAsync("<思|おも>い\r\n\r\n{\\bord2}きっと\\N続く\nမြန်မာ");
+                    Press(lyricsGrid,Key.V,KeyModifiers.Control);return;
+                case 16:
+                    if(model.Events.Count!=_rows.Length+3){_stage--;return;}
+                    Require(model.SelectedEvents.OrderBy(line=>line.Number).Select(line=>line.Text)
+                        .SequenceEqual(["<思|おも>い", "{\\bord2}きっと\\N続く", "မြန်မာ"]),
+                        "Grid Ctrl+V creates and selects separate events, preserving literal ASS and ruby.");
+                    await Invoke(CommandIds.EditUndo);Require(model.ActiveEditor!.Document.Serialize()==_source,"Grid paste undoes in one operation.");
+                    _timer.Stop();options.FinishVerification("PASS: separate native Original/Paste Over acceptance; multiline grid Ctrl+V and undo; real toggle, read-only snapshot, insert/revert/clear buttons, stable undo/redo/validation lifecycle; actual native dialog/menu/keyboard/clipboard; all field presets; custom Format Unicode and comments; single/multiple target rules; one-step exact-source undo; persisted fields; button and scoped native-dialog cancellation/draft retention; IME isolation; empty selection and malformed clipboard failure; independent media and document switching.\n");StartupDiagnostics.Complete();desktop.Shutdown(0);return;
             }
         }
         catch(Exception error){_timer.Stop();Program.Fatal("Packaged Original/Paste Over acceptance at stage "+(_stage-1),error);desktop.Shutdown(1);}

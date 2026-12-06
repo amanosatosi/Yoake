@@ -37,7 +37,11 @@ public static class SubtitleGridColumns
         {
             if(!visible[i]){widths[i]=0;continue;}
             if(numericLengths[i]>0)widths[i]=Math.Min(cap,Math.Max(widths[i],measure(new string('8',Math.Min(numericLengths[i],64)))+12*scale));
-            if(i<overrides.Count&&overrides[i]>0)widths[i]=overrides[i]*scale;
+            // The fold gutter is a separate 15-DIP control beside the number.
+            var numberWithFold = i == 0 && events.Any(line => line.HasFold);
+            if(numberWithFold) widths[i] += 15;
+            if(i<overrides.Count&&overrides[i]>0)
+                widths[i]=numberWithFold?Math.Max(widths[i],overrides[i]*scale):overrides[i]*scale;
             widths[i]=Math.Ceiling(widths[i]);
         }
         return widths;

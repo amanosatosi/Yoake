@@ -109,7 +109,9 @@ public sealed partial class MainWindowViewModel
             interval.EndMilliseconds <= interval.StartMilliseconds || interval.EndMilliseconds > session.AudioDuration))
             throw new ArgumentException("Choose valid audio bounds within the loaded source. Untimed lines need Generate line and syllable timing.");
         if (intervals.Any(interval => interval.EndMilliseconds - interval.StartMilliseconds > 180000))
-            throw new ArgumentException("Use intervals up to three minutes to keep memory use bounded.");
+            throw new ArgumentException(refine
+                ? "A selected event is longer than three minutes. Shorten its timing or choose a smaller lyric range."
+                : "The selected audio range is longer than three minutes. Set Start and End to the song section you want to align. For lyrics with existing line timings, use Refine within existing event times.");
 
         var generated = await Task.Run(async () =>
         {
