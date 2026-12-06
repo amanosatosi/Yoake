@@ -133,7 +133,7 @@ public static class AssSyntax
         return tokens;
     }
 
-    private static (bool Valid, int End, int[] Pipes) Furigana(string source, int start)
+    internal static (bool Valid, int End, int[] Pipes) Furigana(string source, int start)
     {
         List<int> pipes = []; var malformed = false;
         for (var i = start + 1; i < source.Length; i++)

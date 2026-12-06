@@ -307,6 +307,9 @@
 <MenuItem Header="Reload audio" Command="{Binding Actions[audio/reload]}" InputGesture="{Binding Actions[audio/reload].InputGesture}" />
 <MenuItem Name="RecentAudioMenu" Header="Recent audio" />
 <MenuItem Name="KaraokeMenu" Header="Toshiki K-Timing" ToggleType="CheckBox" IsChecked="{Binding Actions[audio/karaoke].IsChecked, Mode=OneWay}" Command="{Binding Actions[audio/karaoke]}" InputGesture="{Binding Actions[audio/karaoke].InputGesture}" />
+<MenuItem Name="YohaneAutomaticMenu" Header="Automatic Japanese K-Timing…" Command="{Binding Actions[audio/karaoke/automatic]}" InputGesture="{Binding Actions[audio/karaoke/automatic].InputGesture}" />
+<MenuItem Header="Commit Automatic K-Timing" Command="{Binding Actions[karaoke/automatic/apply]}" InputGesture="{Binding Actions[karaoke/automatic/apply].InputGesture}" />
+<MenuItem Header="Discard Automatic K-Timing Review" Command="{Binding Actions[karaoke/automatic/discard]}" />
 <MenuItem Name="KaraokeCancelMenu" Header="Cancel pending karaoke edits" Command="{Binding Actions[karaoke/cancel]}" InputGesture="{Binding Actions[karaoke/cancel].InputGesture}"><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.KaraokeCancel}" /></MenuItem.Icon></MenuItem>
 <MenuItem Name="AudioTimingMenu" Header="Timing">
 <MenuItem Name="AudioCommitMenu" Header="Commit timing" Command="{Binding Actions[audio/commit]}" InputGesture="{Binding Actions[audio/commit].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioCommit}" /></MenuItem.Icon></MenuItem>

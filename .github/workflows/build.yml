@@ -2,7 +2,7 @@ name: Build, test, NativeAOT, package
 
 on:
   push:
-    branches: [main, csharp-ban, automation-4-layer, "codex/**", "sol/**"]
+    branches: [main, csharp-ban, automation-4-layer, yohane-test, "codex/**", "sol/**"]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -31,6 +31,8 @@ jobs:
           python-version: "3.12"
       - name: Validate architecture policy and generated SVG catalog
         run: python ci/source_policy.py
+      - name: Check optional Yohane worker syntax without installing dependencies
+        run: python -m py_compile third_party/yohane/worker.py
 
   managed-tests:
     runs-on: windows-latest
@@ -353,6 +355,27 @@ jobs:
             if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report) -or
                 (Get-Content -LiteralPath $report -Raw) -notmatch '(?m)^PASS:') {
               throw "Packaged contextual help verification failed: $($process.ExitCode)"
+            }
+          } finally {
+            if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
+            $process.Dispose()
+          }
+      - name: Verify packaged optional Yohane setup and Toshiki timing review
+        if: ${{ !cancelled() && steps.portable_native.conclusion == 'success' }}
+        shell: pwsh
+        run: |
+          $output = New-Item -ItemType Directory -Force -Path artifacts/yohane-verification
+          $report = Join-Path $output.FullName 'verification.txt'
+          $profile = Join-Path $output.FullName 'profile'
+          $fixtures = (Resolve-Path artifacts/editor-fixtures).Path
+          $arguments = '--verify-ui-yohane "{0}" --profile-directory "{1}" --verification-media "{2}"' -f $report, $profile, $fixtures
+          $process = Start-Process -FilePath (Resolve-Path artifacts/Yoake/Yoake.exe).Path -ArgumentList $arguments -WindowStyle Hidden -PassThru
+          try {
+            if (-not $process.WaitForExit(60000)) { throw 'Packaged Yohane verification timed out.' }
+            if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
+            if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report) -or
+                (Get-Content -LiteralPath $report -Raw) -notmatch '(?m)^PASS:') {
+              throw "Packaged Yohane verification failed: $($process.ExitCode)"
             }
           } finally {
             if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }

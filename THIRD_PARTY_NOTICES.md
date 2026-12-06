@@ -268,3 +268,11 @@ copyright 2004–2012 Aegisub Project). Yoake adds grapheme/ASS-token boundaries
 semantic command IDs and transactional undo. The full license is included in
 `licenses/Aegisub-BSD-3-Clause.txt`. Furigana authoring uses Yoake's existing
 Mangetsu syntax parser and native dialog controls.
+
+## Yohane automatic Japanese K-Timing
+
+The optional worker in `third_party/yohane/worker.py` adapts the Wav2Vec2 and CTC alignment code from Japan7/yohane `yohane/audio.py` and its frame-to-time conversion from `yohane/subtitles.py`, revision `3b08b606cd3de54962be6f4d289a43c3099fa15c`. Copyright (c) 2023 Japan7. The MIT notice is in `third_party/yohane/LICENSE`. Yoake adds local-only loading, PCM input, explicit device selection, mora grouping and a process protocol. [Yohane source](https://github.com/Japan7/yohane/tree/3b08b606cd3de54962be6f4d289a43c3099fa15c)
+
+NextFire's MMS karaoke checkpoint is an optional separate download under CC BY-NC-SA 4.0. Yoake uses the published revision `2ab2b5f46539ee284703c281f286b01d2410ee12` and neither redistributes weights nor changes the checkpoint. [Model and license](https://huggingface.co/NextFire/mms-300m-ForcedAligner-karaoke-ja-Latn)
+
+The optional runtime uses uv (MIT or Apache-2.0), CPython (PSF), PyTorch and TorchAudio (BSD-style), Transformers and SudachiPy/SudachiDict (Apache-2.0), and NumPy (BSD-3-Clause). These dependencies install into a profile-local environment only after runtime approval. The main application remains BSD 3-Clause.

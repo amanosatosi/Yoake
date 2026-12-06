@@ -18,6 +18,8 @@ public interface IEditorDialogs
     Task ShowMangetsuMetadataAsync(Yoake.UI.ViewModels.MainWindowViewModel model,Guid owner,CancellationToken token)=>throw new NotSupportedException("Mangetsu metadata is unavailable.");
     Task ShowAssistantAsync(Yoake.UI.ViewModels.MainWindowViewModel model,Guid owner,Yoake.UI.ViewModels.EditorAssistantMode mode,CancellationToken token)=>throw new NotSupportedException("Assistants are unavailable.");
     Task ShowOptionsAsync(Yoake.UI.ViewModels.MainWindowViewModel model) => throw new NotSupportedException("Options are unavailable.");
+    Task ShowAutomaticKaraokeAsync(Yoake.UI.ViewModels.MainWindowViewModel model, CancellationToken token) =>
+        throw new NotSupportedException("Automatic K-Timing is unavailable.");
     Task ShowLogAsync(string path)=>throw new NotSupportedException("Log window is unavailable.");
     Task<string?> OpenAutomationScriptAsync() => Task.FromResult<string?>(null);
     Task ShowAutomationManagerAsync(Yoake.UI.ViewModels.MainWindowViewModel model) => Task.CompletedTask;

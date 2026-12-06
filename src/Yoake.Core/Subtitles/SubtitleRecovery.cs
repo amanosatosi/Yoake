@@ -195,6 +195,9 @@ public sealed class SubtitleRecoveryStore(string directory, int versionsPerDocum
             {
                 if(plan.StoredValues is {} values&&(values.Count>1024||values.Any(p=>p.Value is null||!document.Events[plan.Row].FieldNames.Contains(p.Key,StringComparer.OrdinalIgnoreCase))))
                     throw new InvalidDataException("Invalid recovered karaoke source ownership.");
+                if (plan.AutomaticSource is { } automatic && (!plan.Changed ||
+                    plan.StoredValues?.Any(pair => pair.Key.Equals("Text", StringComparison.OrdinalIgnoreCase) && pair.Value == automatic) != true))
+                    throw new InvalidDataException("Recovered automatic karaoke timing does not match its original text.");
                 ToshikiTimingPlan.Restore(plan);
             }
         }

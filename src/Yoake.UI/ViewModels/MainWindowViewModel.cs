@@ -318,6 +318,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         RegisterAudioPlaybackCommands();
         RegisterAudioTimingCommands();
         RegisterKaraokeCommands();
+        RegisterAutomaticKaraokeCommands();
         RegisterMediaOwnershipCommands();
         RegisterVideoUtilityCommands();
         RegisterVideoPresentationCommands();

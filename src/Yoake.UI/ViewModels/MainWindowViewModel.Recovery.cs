@@ -49,7 +49,7 @@ public sealed partial class MainWindowViewModel
                 foreach(var saved in karaoke)
                 {
                     var line=recovered.Document.Events[saved.Row];
-                    state.Karaoke[line]=new(ToshikiTimingPlan.Restore(saved),saved.StoredValues is {} values?line.FieldNames.Select(n=>values.GetValueOrDefault(n,line.Get(n))).ToArray():KaraokeFields(line));
+                    state.Karaoke[line]=new(ToshikiTimingPlan.Restore(saved),saved.StoredValues is {} values?line.FieldNames.Select(n=>values.GetValueOrDefault(n,line.Get(n))).ToArray():KaraokeFields(line),saved.AutomaticSource);
                 }
                 state.KaraokeStatus="Recovered uncommitted Toshiki slots and explicit boundaries. Open audio to resume.";
             }

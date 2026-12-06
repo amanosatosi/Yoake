@@ -127,6 +127,7 @@ public partial class App : Application
                 else if (_startup.StyleImportAndFoldingAcceptance) new StyleImportAndFoldingAcceptance(desktop, window, viewModel, _startup).Start();
                 else if (_startup.IntelligentEditorAcceptance) new IntelligentEditorAcceptance(desktop, window, viewModel, _startup).Start();
                 else if (_startup.ContextHelpAcceptance) new ContextHelpAcceptance(desktop, window, viewModel, _startup).Start();
+                else if (_startup.YohaneAcceptance) new YohaneAcceptance(desktop, window, viewModel, _startup).Start();
                 else if (_startup.LivePaintAcceptance) new LivePaintAcceptance(desktop, window, viewModel, _startup).Start();
                 else new UiStartupVerification(desktop, window, viewModel, _startup).Start();
             }

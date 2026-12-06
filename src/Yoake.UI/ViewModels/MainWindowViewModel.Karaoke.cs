@@ -10,11 +10,11 @@ public sealed record KaraokePointerRequest(long Milliseconds, long Sensitivity, 
 public sealed record KaraokeTagRequest(string Tag, bool CurrentOnly);
 public sealed partial class MainWindowViewModel
 {
-    private sealed record KaraokeEntry(ToshikiTimingPlan Plan, string[] Fields);
+    private sealed record KaraokeEntry(ToshikiTimingPlan Plan, string[] Fields, string? AutomaticSource = null);
     private static string[] KaraokeFields(AssEvent line)=>line.FieldNames.Select(line.Get).ToArray();
     private static bool KaraokeOwns(AssEvent line,KaraokeEntry entry)=>entry.Fields.SequenceEqual(KaraokeFields(line));
     private static ToshikiRecovery CaptureKaraoke(AssEvent line,KaraokeEntry entry,int row)=>entry.Plan.Capture(row) with
-    {StoredValues=line.FieldNames.Select((name,index)=>(name,value:entry.Fields[index])).GroupBy(p=>p.name,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.First().value,StringComparer.OrdinalIgnoreCase)};
+    {AutomaticSource=entry.AutomaticSource,StoredValues=line.FieldNames.Select((name,index)=>(name,value:entry.Fields[index])).GroupBy(p=>p.name,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.First().value,StringComparer.OrdinalIgnoreCase)};
     private DocumentState? KaraokeState => _activeId is {} id ? _documents.GetValueOrDefault(id) : null;
     public bool IsKaraokeMode => KaraokeState?.KaraokeEnabled == true;
     public bool ShowKaraoke => IsKaraokeMode && HasAudio;
@@ -32,7 +32,7 @@ public sealed partial class MainWindowViewModel
     private int[] _karaokeDragMarkers = [];
     private int _karaokeDragMarker = -1;
     private bool KaraokeMatchesDraft => SelectedEvent is {} line && KaraokeState?.Karaoke.TryGetValue(line,out var entry)==true &&
-        KaraokeOwns(line,entry) && (Draft?.Text??line.Text)==entry.Plan.Source;
+        KaraokeOwns(line,entry) && (Draft?.Text??line.Text)==(entry.AutomaticSource??entry.Plan.Source);
     private void EnsureKaraoke()
     {
         if (!IsKaraokeMode || SelectedEvent is not {} line || KaraokeState is not {} state || state.Karaoke.ContainsKey(line)) return;
@@ -53,7 +53,9 @@ public sealed partial class MainWindowViewModel
     }
     private void KaraokeChanged()
     {
-        if (KaraokeState is {} state) { state.DraftRevision++; state.KaraokeStatus = "Uncommitted Toshiki K-Timing — Commit or Cancel."; }
+        if (KaraokeState is {} state) { state.DraftRevision++; state.KaraokeStatus =
+            HasAutomaticKaraoke ? "Automatic timing review. Commit Automatic K-Timing applies all reviewed lines." :
+            "Uncommitted Toshiki K-Timing — Commit or Cancel."; }
         if (_workspace.ActiveDocument is {} session) session.IsDirty = true;
         _editBurstDelay?.Cancel(); _editBurstDelay?.Dispose(); _editBurstDelay = null; NotifyKaraoke();
     }
@@ -100,10 +102,18 @@ public sealed partial class MainWindowViewModel
         NotifyKaraoke();
     }
     private void ReplaceKaraoke(ToshikiTimingPlan plan)
-    { if (SelectedEvent is {} line && KaraokeState is {} state) state.Karaoke[line] = new(plan, KaraokeFields(line)); }
+    {
+        if (SelectedEvent is not {} line || KaraokeState is not {} state) return;
+        state.Karaoke[line] = state.Karaoke.TryGetValue(line, out var entry) ? entry with { Plan = plan } : new(plan, KaraokeFields(line));
+    }
     private void CommitKaraoke(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        if (SelectedEvent is { } selected && KaraokeState?.Karaoke.GetValueOrDefault(selected)?.AutomaticSource is not null)
+        {
+            CommitAutomaticKaraoke(token);
+            return;
+        }
         if (KaraokePlan is not {} plan || SelectedEvent is not {} line || ActiveEditor is not {} editor || !KaraokeMatchesDraft) throw new ArgumentException("The text changed after timing began. Cancel the slot plan and cut the new text before committing.");
         if (!ValidAudioTimingDraft()) throw new ArgumentException("Correct invalid draft values before committing karaoke. Nothing was changed.");
         var values = new Dictionary<string, string>(Draft?.Values ?? line.FieldNames.ToDictionary(n => n, line.Get), StringComparer.OrdinalIgnoreCase);
