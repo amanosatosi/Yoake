@@ -144,8 +144,8 @@ public sealed partial class MainWindowViewModel
             finally
             {
                 try { temporary.Delete(recursive: true); }
-                catch (IOException error) { _registry.ReportFailure("karaoke/automatic/cleanup", error); }
-                catch (UnauthorizedAccessException error) { _registry.ReportFailure("karaoke/automatic/cleanup", error); }
+                catch (IOException cleanupError) { _registry.ReportFailure("karaoke/automatic/cleanup", cleanupError); }
+                catch (UnauthorizedAccessException cleanupError) { _registry.ReportFailure("karaoke/automatic/cleanup", cleanupError); }
             }
         }, token);
         token.ThrowIfCancellationRequested();
@@ -192,7 +192,7 @@ public sealed partial class MainWindowViewModel
             // Pasted lyrics have no existing event to preview. The user confirms
             // insertion in the review dialog; all new events share one undo step.
             AssEvent? first = null;
-            using (session.Editor.Document.BeginUpdate())
+            using (session.Editor.BeginUpdate())
             using (var transaction = session.Editor.Undo.BeginTransaction("Insert automatic karaoke lyrics"))
             {
                 var after = SelectedEvent;
@@ -238,7 +238,7 @@ public sealed partial class MainWindowViewModel
         _publishingKaraoke = true;
         try
         {
-            using (state.Editor.Document.BeginUpdate())
+            using (state.Editor.BeginUpdate())
             using (var transaction = state.Editor.Undo.BeginTransaction("Automatic Japanese K-Timing"))
             {
                 foreach (var (line, entry) in batch)

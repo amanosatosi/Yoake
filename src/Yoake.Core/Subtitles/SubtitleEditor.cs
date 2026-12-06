@@ -8,6 +8,8 @@ public sealed partial class SubtitleEditor(AssDocument document)
 {
     public AssDocument Document { get; } = document;
     public UndoManager Undo { get; } = new();
+    /// <summary>Batches document notifications while related editor operations run.</summary>
+    public IDisposable BeginUpdate() => Document.BeginUpdate();
     public bool IsDirty => Undo.IsDirty;
     public void MarkSaved() => Undo.MarkSaved();
     private void Require(AssRecord record)
