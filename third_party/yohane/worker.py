@@ -15,10 +15,44 @@ def send(**message):
     print(json.dumps(message, ensure_ascii=False, allow_nan=False), flush=True)
 
 
+def peak_working_set():
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        class MemoryCounters(ctypes.Structure):
+            _fields_ = [
+                ("size", wintypes.DWORD),
+                ("faults", wintypes.DWORD),
+                ("peak_working_set", ctypes.c_size_t),
+                ("working_set", ctypes.c_size_t),
+                ("quota_peak_paged", ctypes.c_size_t),
+                ("quota_paged", ctypes.c_size_t),
+                ("quota_peak_non_paged", ctypes.c_size_t),
+                ("quota_non_paged", ctypes.c_size_t),
+                ("pagefile", ctypes.c_size_t),
+                ("peak_pagefile", ctypes.c_size_t),
+            ]
+
+        current_process = ctypes.windll.kernel32.GetCurrentProcess
+        current_process.restype = wintypes.HANDLE
+        read_counters = ctypes.windll.psapi.GetProcessMemoryInfo
+        read_counters.argtypes = [wintypes.HANDLE, ctypes.POINTER(MemoryCounters), wintypes.DWORD]
+        read_counters.restype = wintypes.BOOL
+        counters = MemoryCounters()
+        counters.size = ctypes.sizeof(counters)
+        if read_counters(current_process(), ctypes.byref(counters), counters.size):
+            return counters.peak_working_set
+    elif sys.platform.startswith("linux"):
+        import resource
+        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
+    return None
+
+
 def dictionary_readings(groups):
     from sudachipy import Dictionary, SplitMode
 
-    analyzer = Dictionary(dict="small").create()
+    analyzer = Dictionary(dict="small").tokenizer()
     result = []
     for text in groups:
         words = []
@@ -27,10 +61,13 @@ def dictionary_readings(groups):
         for char in text:
             utf16.append(utf16[-1] + (2 if ord(char) > 0xFFFF else 1))
         for word in analyzer.tokenize(text, SplitMode.A):
+            reading = word.reading_form()
+            if word.part_of_speech()[0] == "助詞":
+                reading = {"は": "ワ", "へ": "エ", "を": "オ"}.get(word.surface(), reading)
             words.append({
                 "start": utf16[word.begin()],
                 "end": utf16[word.end()],
-                "reading": word.reading_form(),
+                "reading": reading,
                 "unknown": word.is_oov(),
             })
         result.append(words)
@@ -120,20 +157,35 @@ class Wav2Vec2ForcedAligner:
 def main(request):
     operation = request["operation"]
     if operation == "probe":
+        from importlib.metadata import version
+        import numpy
+        import safetensors
         import torch
+        import torchaudio
+        import transformers
         from sudachipy import Dictionary
-        from torchaudio.functional import forced_align  # noqa: F401
+        from torchaudio.functional import forced_align, merge_tokens, resample  # noqa: F401
         from transformers import Wav2Vec2ForCTC, Wav2Vec2Processor  # noqa: F401
 
-        Dictionary(dict="small").create()
-        if request.get("device") == "cuda" and not torch.cuda.is_available():
-            raise ValueError("CUDA is unavailable. Update the NVIDIA driver or select CPU.")
-        send(result=True)
+        Dictionary(dict="small").tokenizer()
+        send(result={
+            "python": sys.version.split()[0],
+            "torch": torch.__version__,
+            "torchaudio": torchaudio.__version__,
+            "transformers": transformers.__version__,
+            "numpy": numpy.__version__,
+            "sudachipy": version("SudachiPy"),
+            "dictionary": version("SudachiDict-small"),
+            "cudaVersion": torch.version.cuda,
+            "cudaAvailable": torch.cuda.is_available()
+        })
     elif operation == "readings":
         send(result=dictionary_readings(request["surfaces"]))
     elif operation == "align":
         send(status="Loading the local Yohane model…")
+        before_load = time.perf_counter()
         aligner = Wav2Vec2ForcedAligner(request["modelPath"], request["device"])
+        load_seconds = time.perf_counter() - before_load
         result = []
         elapsed = 0
         for index, clip in enumerate(request["clips"], 1):
@@ -141,7 +193,12 @@ def main(request):
             lines, inference = aligner.align(clip["path"], clip["lines"])
             result.append(lines)
             elapsed += inference
-        send(result={"clips": result, "inferenceSeconds": elapsed})
+        send(result={
+            "clips": result,
+            "inferenceSeconds": elapsed,
+            "modelLoadSeconds": load_seconds,
+            "peakWorkingSetBytes": peak_working_set()
+        })
     else:
         raise ValueError("Unknown Yohane operation.")
 
@@ -152,10 +209,13 @@ if __name__ == "__main__":
     try:
         main(json.load(sys.stdin))
     except (ImportError, OSError) as error:
-        send(error=f"Yohane could not load its local runtime or files. Check the model "
-                   f"and use Install runtime to repair the selected device. {error}")
+        send(error="Yohane could not load its local runtime or files. Check the model "
+                   "folder or use Install Runtime to repair the selected runtime.",
+             details=repr(error))
         sys.exit(1)
-    except (MemoryError, RuntimeError, ValueError) as error:
-        send(error=f"{error} Try a shorter audio interval or switch to CPU if the GPU "
-                   "cannot allocate memory.")
+    except MemoryError as error:
+        send(error="Yohane ran out of memory. Try a shorter audio interval.", details=repr(error))
+        sys.exit(1)
+    except (RuntimeError, ValueError) as error:
+        send(error=str(error), details=repr(error))
         sys.exit(1)

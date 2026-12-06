@@ -1,8 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Yoake.Core.Commands;
+using Yoake.Core.Yohane;
 using Yoake.UI.Commands;
 using Yoake.UI.Help;
 using Yoake.UI.ViewModels;
@@ -17,6 +19,12 @@ internal abstract class YohaneDialog : Window
     private CancellationTokenSource? _operation;
     private bool _closed;
     private bool _closeWhenFinished;
+    private readonly TextBox _errorLog = new()
+    {
+        Name = "YohaneErrorLog", IsReadOnly = true, AcceptsReturn = true,
+        TextWrapping = TextWrapping.Wrap, MaxHeight = 130
+    };
+    protected Expander ErrorDetails { get; }
     protected TextBlock Status { get; } = new() { Name = "YohaneStatus", TextWrapping = TextWrapping.Wrap, MaxHeight = 80 };
     protected ProgressBar Progress { get; } = new() { IsVisible = false, Minimum = 0, Maximum = 1 };
     protected bool Busy => _operation is not null;
@@ -26,6 +34,16 @@ internal abstract class YohaneDialog : Window
     {
         _model = model;
         _parent = parent;
+        var copy = Action("yohane/error/copy", "Copy Error", async _ =>
+        {
+            if (Clipboard is not { } clipboard) throw new InvalidOperationException("The clipboard is unavailable.");
+            await clipboard.SetTextAsync(_errorLog.Text);
+        }, background: false);
+        ErrorDetails = Topic(new Expander
+        {
+            Name = "YohaneErrorDetails", Header = "Technical details", IsVisible = false,
+            Content = new StackPanel { Spacing = 5, Children = { _errorLog, copy } }
+        }, "yohane/error/details");
         ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Closing += (_, args) =>
@@ -109,6 +127,8 @@ internal abstract class YohaneDialog : Window
         _operation = operation;
         try
         {
+            ErrorDetails.IsVisible = ErrorDetails.IsExpanded = false;
+            _errorLog.Text = null;
             Progress.IsVisible = true;
             Progress.IsIndeterminate = true;
             OnOperationStateChanged();
@@ -137,5 +157,8 @@ internal abstract class YohaneDialog : Window
     {
         _model.Registry.ReportFailure(id, error);
         Status.Text = error.Message;
+        if (id == "yohane/error/copy") return;
+        _errorLog.Text = error is YohaneRuntimeException runtime ? runtime.TechnicalDetails : error.ToString();
+        ErrorDetails.IsVisible = true;
     }
 }

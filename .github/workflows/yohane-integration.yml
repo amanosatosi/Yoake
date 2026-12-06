@@ -1,0 +1,98 @@
+name: Yohane Windows integration
+
+on:
+  push:
+    branches: [yohane-test]
+    paths:
+      - '.github/workflows/yohane-integration.yml'
+      - 'ci/Yohane.Integration/**'
+      - 'src/Yoake.Core/Yohane/**'
+      - 'src/Yoake.Core/Subtitles/ToshikiTimingPlan.cs'
+      - 'src/Yoake.Core/Subtitles/AssSyntax.cs'
+      - 'src/Yoake.UI/Yohane/**'
+      - 'third_party/yohane/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yoake-yohane-integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-runtime:
+    name: Windows Yohane ${{ matrix.device }}
+    runs-on: windows-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [cpu, cuda]
+    env:
+      RUNTIME_ROOT: .ci-cache/yohane-runtime
+      MODEL_ROOT: .ci-cache/yohane-model
+      FIXTURE_ROOT: ci/Yohane.Integration/Fixture
+      RESULT_ROOT: yohane-results
+      DEVICE: ${{ matrix.device }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.403'
+
+      - name: Restore uv, managed Python and package downloads
+        id: runtime-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            .ci-cache/yohane-runtime/runtime-1/uv.exe
+            .ci-cache/yohane-runtime/runtime-1/python
+            .ci-cache/yohane-runtime/runtime-1/cache
+          key: yohane-win-x64-${{ matrix.device }}-runtime-1-${{ hashFiles('src/Yoake.Core/Yohane/YohaneRuntime.cs') }}
+          restore-keys: yohane-win-x64-${{ matrix.device }}-runtime-1-
+      - name: Run production installer, runtime probe and reading conversion
+        shell: pwsh
+        run: dotnet run --project ci/Yohane.Integration -c Release -- install $env:DEVICE $env:RUNTIME_ROOT $env:MODEL_ROOT $env:FIXTURE_ROOT $env:RESULT_ROOT
+      - name: Save runtime downloads
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            .ci-cache/yohane-runtime/runtime-1/uv.exe
+            .ci-cache/yohane-runtime/runtime-1/python
+            .ci-cache/yohane-runtime/runtime-1/cache
+          key: ${{ steps.runtime-cache.outputs.cache-primary-key }}
+
+      - name: Restore pinned pretrained model
+        if: matrix.device == 'cpu'
+        id: model-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .ci-cache/yohane-model
+          key: yohane-mms-300m-karaoke-ja-2ab2b5f46539ee284703c281f286b01d2410ee12-v1
+      - name: Install and verify the pinned model with Yoake
+        if: matrix.device == 'cpu'
+        shell: pwsh
+        run: dotnet run --project ci/Yohane.Integration -c Release --no-build -- model $env:DEVICE $env:RUNTIME_ROOT $env:MODEL_ROOT $env:FIXTURE_ROOT $env:RESULT_ROOT
+      - name: Save the verified model before running inference
+        if: matrix.device == 'cpu' && steps.model-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .ci-cache/yohane-model
+          key: ${{ steps.model-cache.outputs.cache-primary-key }}
+
+      - name: Align Japanese singing offline and reconstruct Mangetsu karaoke
+        if: matrix.device == 'cpu'
+        shell: pwsh
+        run: |
+          Copy-Item "$env:FIXTURE_ROOT/ATTRIBUTION.md" "$env:RESULT_ROOT/fixture-attribution.md"
+          dotnet run --project ci/Yohane.Integration -c Release --no-build -- align $env:DEVICE $env:RUNTIME_ROOT $env:MODEL_ROOT $env:FIXTURE_ROOT $env:RESULT_ROOT
+      - name: Upload runtime and inference results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: Yohane-Windows-${{ matrix.device }}-results
+          path: yohane-results/
+          if-no-files-found: warn
+          retention-days: 30

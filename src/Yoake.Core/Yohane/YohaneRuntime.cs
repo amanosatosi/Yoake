@@ -11,7 +11,15 @@ namespace Yoake.Core.Yohane;
 
 public enum YohaneDevice { Cpu, NvidiaCuda }
 public sealed record YohaneClip(string Path, string[][] Lines);
-public sealed record YohaneAlignment(YohaneMoraTime[][][] Clips, double InferenceSeconds);
+public sealed record YohaneAlignment(YohaneMoraTime[][][] Clips, double InferenceSeconds,
+    double ModelLoadSeconds, long? PeakWorkingSetBytes);
+public sealed record YohaneRuntimeInfo(string Python, string Torch, string Torchaudio, string Transformers,
+    string Numpy, string Sudachipy, string Dictionary, string? CudaVersion, bool CudaAvailable);
+public sealed class YohaneRuntimeException(string message, string technicalDetails) : InvalidOperationException(message)
+{
+    public string TechnicalDetails { get; } = technicalDetails;
+    public override string ToString() => base.ToString() + Environment.NewLine + TechnicalDetails;
+}
 internal sealed record YohaneRequest(string Operation, string Device, string? ModelPath = null,
     string[]? Surfaces = null, YohaneClip[]? Clips = null);
 
@@ -19,13 +27,15 @@ internal sealed record YohaneRequest(string Operation, string Device, string? Mo
 [JsonSerializable(typeof(YohaneRequest))]
 [JsonSerializable(typeof(YohaneWord[][]))]
 [JsonSerializable(typeof(YohaneAlignment))]
+[JsonSerializable(typeof(YohaneRuntimeInfo))]
 internal partial class YohaneJson : JsonSerializerContext { }
 
 public sealed class YohaneRuntime(string dataDirectory, string workerPath)
 {
     private const string UvVersion = "0.10.12";
     private const string RuntimeVersion = "runtime-1";
-    private static readonly string[] ReadingPackages = ["SudachiPy==0.6.11", "SudachiDict-small==20261015"];
+    private const string ReadyRevision = "sudachi-0.7.0-dict-20261015";
+    private static readonly string[] ReadingPackages = ["SudachiPy==0.7.0", "SudachiDict-small==20261015"];
     public static bool IsSupported => RuntimeInformation.ProcessArchitecture == Architecture.X64 &&
         (OperatingSystem.IsWindows() || OperatingSystem.IsLinux());
     public string RuntimeDirectory { get; } = Path.Combine(dataDirectory, RuntimeVersion);
@@ -35,10 +45,16 @@ public sealed class YohaneRuntime(string dataDirectory, string workerPath)
     private string ReadyFile(YohaneDevice device) => Path.Combine(EnvironmentPath(device), ".yoake-runtime-ready");
     private string Python(YohaneDevice device) => Path.Combine(EnvironmentPath(device), "venv",
         OperatingSystem.IsWindows() ? "Scripts/python.exe" : "bin/python");
-    public bool IsInstalled(YohaneDevice device) => File.Exists(Python(device)) && File.Exists(ReadyFile(device));
+    public bool IsInstalled(YohaneDevice device)
+    {
+        if (!File.Exists(Python(device))) return false;
+        try { return File.ReadAllText(ReadyFile(device)) == ReadyRevision; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
 
     // This method can fetch dependencies and must only be called after the installer dialog is accepted.
-    public async Task InstallAsync(YohaneDevice device, IProgress<string> progress, CancellationToken token)
+    public async Task<YohaneRuntimeInfo> InstallAsync(YohaneDevice device, IProgress<string> progress, CancellationToken token)
     {
         if (!IsSupported) throw new PlatformNotSupportedException("Yohane runtime installation supports x64 Windows and Linux.");
         Directory.CreateDirectory(RuntimeDirectory);
@@ -52,21 +68,40 @@ public sealed class YohaneRuntime(string dataDirectory, string workerPath)
         var python = Python(device);
         var environment = Path.Combine(EnvironmentPath(device), "venv");
         var deviceIndex = device == YohaneDevice.NvidiaCuda ? "cu132" : "cpu";
-        progress.Report("Installing managed Python 3.13…");
-        await InstallStepAsync(uv, ["--no-config", "venv", "--python", "3.13", "--managed-python", "--allow-existing", environment],
-            progress, token).ConfigureAwait(false);
-        progress.Report("Installing PyTorch and TorchAudio for the selected device…");
-        await InstallStepAsync(uv,
+        if (!File.Exists(python))
+            await InstallStepAsync(uv, "Installing managed Python 3.13",
+                ["--no-config", "venv", "--python", "3.13", "--managed-python", "--allow-existing", environment],
+                progress, token).ConfigureAwait(false);
+        await InstallStepAsync(uv, "Installing PyTorch and TorchAudio",
             ["--no-config", "pip", "install", "--python", python, "--only-binary", ":all:", "--index",
-                $"https://download.pytorch.org/whl/{deviceIndex}", $"torch==2.15.0+{deviceIndex}", $"torchaudio==2.11.1+{deviceIndex}"],
+                $"https://download.pytorch.org/whl/{deviceIndex}", "--default-index", "https://pypi.org/simple",
+                $"torch==2.15.0+{deviceIndex}", $"torchaudio==2.11.1+{deviceIndex}"],
             progress, token).ConfigureAwait(false);
-        progress.Report("Installing Transformers and the Japanese reading dictionary…");
-        await InstallStepAsync(uv, ["--no-config", "pip", "install", "--python", python, "--only-binary", ":all:",
-            "transformers==5.24.1", "numpy==2.3.5", .. ReadingPackages], progress, token).ConfigureAwait(false);
+        await InstallStepAsync(uv, "Installing Transformers and the Japanese reading dictionary",
+            ["--no-config", "pip", "install", "--python", python, "--only-binary", ":all:",
+                "--default-index", "https://pypi.org/simple", "transformers==5.24.1", "numpy==2.3.5", .. ReadingPackages],
+            progress, token).ConfigureAwait(false);
+        await InstallStepAsync(uv, "Checking runtime dependency versions",
+            ["--no-config", "pip", "check", "--python", python], progress, token).ConfigureAwait(false);
         progress.Report("Checking the installed runtime offline…");
-        await RunWorkerAsync(new("probe", DeviceName(device)), device, progress, token, verifyInstallation: false)
+        var info = await ProbeCoreAsync(device, token, verifyInstallation: false).ConfigureAwait(false);
+        await File.WriteAllTextAsync(ReadyFile(device), ReadyRevision, token).ConfigureAwait(false);
+        return info;
+    }
+
+    public Task<YohaneRuntimeInfo> ProbeAsync(YohaneDevice device, CancellationToken token) =>
+        ProbeCoreAsync(device, token, verifyInstallation: true);
+
+    private async Task<YohaneRuntimeInfo> ProbeCoreAsync(YohaneDevice device, CancellationToken token, bool verifyInstallation)
+    {
+        var result = await RunWorkerAsync(new("probe", DeviceName(device)), device, null, token, verifyInstallation)
             .ConfigureAwait(false);
-        await File.WriteAllTextAsync(ReadyFile(device), RuntimeVersion, token).ConfigureAwait(false);
+        var info = result.Deserialize(YohaneJson.Default.YohaneRuntimeInfo) ??
+            throw new InvalidDataException("The local runtime did not report its package versions.");
+        if (device == YohaneDevice.Cpu ? info.CudaVersion is not null : info.CudaVersion != "13.2")
+            throw new YohaneRuntimeException("The installed PyTorch wheel does not match the selected runtime. Retry Install Runtime.",
+                $"Expected {DeviceName(device)}; got Torch {info.Torch}, CUDA {info.CudaVersion ?? "none"}.");
+        return info;
     }
 
     public async Task<YohaneWord[][]> ReadingsAsync(YohaneDevice device, string[] surfaces, CancellationToken token)
@@ -104,7 +139,8 @@ public sealed class YohaneRuntime(string dataDirectory, string workerPath)
 
         JsonElement result = default;
         string? failure = null;
-        var log = new Queue<string>();
+        string? workerDetails = null;
+        var log = new StringBuilder();
         token.ThrowIfCancellationRequested();
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Cannot start the local Yohane worker.");
         using var cancel = token.Register(() => Terminate(process));
@@ -113,10 +149,11 @@ public sealed class YohaneRuntime(string dataDirectory, string workerPath)
             using var message = JsonDocument.Parse(line);
             if (message.RootElement.TryGetProperty("result", out var value)) result = value.Clone();
             if (message.RootElement.TryGetProperty("error", out var error)) failure = error.GetString();
+            if (message.RootElement.TryGetProperty("details", out var details)) workerDetails = details.GetString();
             if (message.RootElement.TryGetProperty("status", out var status) && status.GetString() is { } text)
                 progress?.Report(text);
         }, reapOnError: process);
-        var stderr = ReadLinesAsync(process.StandardError, line => AddLog(log, line), reapOnError: process);
+        var stderr = ReadLinesAsync(process.StandardError, line => log.AppendLine(line), reapOnError: process);
         try
         {
             var json = JsonSerializer.Serialize(request, YohaneJson.Default.YohaneRequest);
@@ -132,24 +169,24 @@ public sealed class YohaneRuntime(string dataDirectory, string workerPath)
         }
         token.ThrowIfCancellationRequested();
         if (process.ExitCode != 0 || result.ValueKind == JsonValueKind.Undefined)
-            throw new InvalidOperationException(failure ?? $"The local Yohane worker stopped (exit {process.ExitCode}). " +
-                $"Try reinstalling the selected runtime or choosing CPU. {string.Join(' ', log)}");
+            throw new YohaneRuntimeException(failure ?? "The local Yohane worker stopped. Check the model folder or repair the selected runtime.",
+                 $"Worker operation: {request.Operation}. Exit code: {process.ExitCode}.{Environment.NewLine}{workerDetails}{Environment.NewLine}{log}");
         return result;
     }
 
-    private async Task InstallStepAsync(string uv, string[] command, IProgress<string> progress, CancellationToken token)
+    private async Task InstallStepAsync(string uv, string stage, string[] command, IProgress<string> progress, CancellationToken token)
     {
+        progress.Report(stage + "…");
         var start = StartInfo(uv, command);
         start.Environment["UV_CACHE_DIR"] = Path.Combine(RuntimeDirectory, "cache");
         start.Environment["UV_PYTHON_INSTALL_DIR"] = Path.Combine(RuntimeDirectory, "python");
         start.Environment["UV_NO_PROGRESS"] = "1";
         start.Environment["UV_NO_ENV_FILE"] = "1";
         start.Environment.Remove("UV_OFFLINE");
-        var log = new Queue<string>();
+        var log = new StringBuilder();
         void OnLine(string line)
         {
-            lock (log) AddLog(log, line);
-            progress.Report(line);
+            lock (log) log.AppendLine(line);
         }
         token.ThrowIfCancellationRequested();
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Cannot start the runtime installer.");
@@ -158,7 +195,15 @@ public sealed class YohaneRuntime(string dataDirectory, string workerPath)
             ReadLinesAsync(process.StandardError, OnLine, process), process.WaitForExitAsync()).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (process.ExitCode != 0)
-            throw new InvalidOperationException("Yohane runtime installation failed. Retry installation or select CPU. " + string.Join(' ', log));
+        {
+            var details = log.ToString();
+            var resolutionConflict = details.Contains("No solution found", StringComparison.OrdinalIgnoreCase);
+            throw new YohaneRuntimeException(
+                resolutionConflict
+                    ? "The runtime packages could not be resolved. Check for a Yoake update and use Copy Error if the failure persists."
+                    : $"{stage} failed. Check your connection and available disk space, then retry Install Runtime. Downloaded packages stay cached.",
+                $"uv exit code: {process.ExitCode}{Environment.NewLine}uv {string.Join(' ', command)}{Environment.NewLine}{details}");
+        }
     }
 
     private static ProcessStartInfo StartInfo(string path, IReadOnlyList<string> args)
@@ -189,12 +234,6 @@ public sealed class YohaneRuntime(string dataDirectory, string workerPath)
             Terminate(reapOnError);
             throw;
         }
-    }
-
-    private static void AddLog(Queue<string> log, string line)
-    {
-        if (log.Count >= 6) log.Dequeue();
-        log.Enqueue(line.Length > 400 ? line[..400] : line);
     }
 
     private static void Terminate(Process process)

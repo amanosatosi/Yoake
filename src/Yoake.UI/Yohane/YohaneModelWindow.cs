@@ -94,7 +94,7 @@ internal sealed class YohaneModelWindow : YohaneDialog
             Children =
             {
                 Text("NextFire Japanese karaoke aligner · 1.26 GB · CC BY-NC-SA 4.0"),
-                Text("Model directory"), directory, Row(download, manual, check), _manual, Progress, Status,
+                Text("Model directory"), directory, Row(download, manual, check), _manual, Progress, Status, ErrorDetails,
                 Row(CancelButton(), close)
             }
         };

@@ -116,7 +116,7 @@ internal sealed class YohaneWindow : YohaneDialog
         root.Children.Add(_form);
         Grid.SetRow(tabs, 1);
         root.Children.Add(tabs);
-        var footer = new StackPanel { Spacing = 6, Children = { Progress, Status, Row(CancelButton(), close) } };
+        var footer = new StackPanel { Spacing = 6, Children = { Progress, Status, ErrorDetails, Row(CancelButton(), close) } };
         Grid.SetRow(footer, 2);
         root.Children.Add(footer);
         Content = root;
@@ -190,8 +190,10 @@ internal sealed class YohaneWindow : YohaneDialog
             "The runtime install does not download the karaoke model or vocal separation models.", "Install runtime")) return;
         token.ThrowIfCancellationRequested();
         var progress = new Progress<string>(message => { if (Busy && !Finished) Status.Text = message; });
-        await Task.Run(() => _runtime.InstallAsync(device, progress, token), token);
-        Status.Text = "Runtime ready. Prepare readings or select Model Setup.";
+        var info = await Task.Run(() => _runtime.InstallAsync(device, progress, token), token);
+        Status.Text = device == YohaneDevice.NvidiaCuda && !info.CudaAvailable
+            ? "CUDA packages are installed. PyTorch could not access a compatible NVIDIA device. Check your GPU and driver before aligning with CUDA."
+            : "Runtime ready. Prepare readings or select Model Setup.";
     }
 
     private async Task PrepareAsync(CancellationToken token)
