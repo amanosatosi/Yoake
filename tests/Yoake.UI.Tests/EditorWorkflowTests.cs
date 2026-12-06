@@ -78,6 +78,7 @@ public sealed partial class EditorWorkflowTests : IDisposable
         await Command("selection/apply",new SubtitleSelectionRequest(new(){Query="မြန်မာ",Action=SubtitleSelectionAction.Add}));Assert.Equal(new[]{rows[2]},_model.SelectedEvents);Assert.Same(rows[2],_model.SelectedEvent);
         _model.Draft!.Start="unfinished";var draft=_model.Draft;var selected=_model.SelectedEvents.ToArray();var position=_model.CurrentTimeSeconds;
         Assert.False(await _model.Registry.InvokeAsync("selection/apply",new(),new SubtitleSelectionRequest(new(){Query="[",Mode=SubtitleSelectionMode.RegularExpression})));
+        Assert.StartsWith("Invalid regular expression:",_model.SelectionStatus);
         Assert.Same(draft,_model.Draft);Assert.Equal(selected,_model.SelectedEvents);Assert.Equal(position,_model.CurrentTimeSeconds);Assert.Equal(source,editor.Document.Serialize());Assert.False(editor.Undo.CanUndo);
         await Command("selection/apply",new SubtitleSelectionRequest(new(){Query="日本語"}));Assert.Equal(selected,_model.SelectedEvents);Assert.Same(rows[2],_model.SelectedEvent);Assert.Contains("draft",_model.SelectionStatus);
         System.ComponentModel.PropertyChangedEventHandler cancel=(_,args)=>{if(args.PropertyName==nameof(MainWindowViewModel.HasEditOperation)&&_model.HasEditOperation)_=_model.Registry.InvokeAsync("selection/close",new(document));};

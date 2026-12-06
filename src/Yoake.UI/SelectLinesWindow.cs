@@ -67,6 +67,7 @@ public sealed class SelectLinesWindow:Window
     private void CloseRequested(object? sender,SelectionWindowCloseEventArgs args){if(!_closed&&args.Document==_document)Close();}
     private void ModelChanged(object? sender,PropertyChangedEventArgs args)
     {
+        if(args.PropertyName is not (null or "" or nameof(MainWindowViewModel.SelectionStatus) or nameof(MainWindowViewModel.ActiveDocumentId)))return;
         if(!Dispatcher.UIThread.CheckAccess()){Dispatcher.UIThread.Post(()=>ModelChanged(sender,args));return;}
         if(!_closed)_status.Text=_model.ActiveDocumentId==_document?_model.SelectionStatus:"Activate this window's subtitle document to select lines.";
     }

@@ -37,7 +37,18 @@ public sealed partial class MainWindowViewModel
     {
         if(_activeId is not {} document||!_documents.TryGetValue(document,out var state))return;
         var oldSelection=SelectedEvents.Distinct().ToArray();var oldActive=SelectedEvent;var options=request?.Options??new SubtitleSelectionOptions();
-        var snapshot=SubtitleSelectionSnapshot.Capture(state.Editor,oldSelection,options,visible?null:oldActive,visible?null:Draft?.Values);
+        SubtitleSelectionSnapshot snapshot;
+        try
+        {
+            snapshot=SubtitleSelectionSnapshot.Capture(state.Editor,oldSelection,options,visible?null:oldActive,visible?null:Draft?.Values);
+        }
+        catch(ArgumentException error)
+        {
+            // Snapshot capture validates criteria before starting the matching job.
+            // Store the feedback with the document so later UI updates cannot erase it.
+            SetSelectionStatus(state,error.Message);
+            throw;
+        }
         var timing=visible?ActiveFrameTiming():null;var frame=CurrentFrame;
         var resumeBurst=Draft?.IsChanged==true&&_editBurstDelay is not null;
         if(resumeBurst){_editBurstDelay!.Cancel();_editBurstDelay.Dispose();_editBurstDelay=null;}
