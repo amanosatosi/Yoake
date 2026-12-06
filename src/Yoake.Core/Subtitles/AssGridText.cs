@@ -6,6 +6,7 @@ public enum GridTagDisplayMode { Full, Simplified, Hidden }
 
 public static class AssGridText
 {
+    public const char FoldedTag = '☀';
     // A projection only. The exact event text, escapes, drawing and Mangetsu
     // syntax remain untouched. Incomplete blocks remain visible for repair.
     public static string Project(string source, GridTagDisplayMode mode, bool showLineBreaks = false, bool compactMotion = false,
@@ -44,7 +45,7 @@ public static class AssGridText
                 result ??= new StringBuilder(source.Length);
                 Append(block.Start);
                 if (motion) result.Append(AssEditorProjection.MotionPlaceholder);
-                else if (mode == GridTagDisplayMode.Simplified) result.Append('☀');
+                else if (mode == GridTagDisplayMode.Simplified) result.Append(FoldedTag);
                 else if (mode == GridTagDisplayMode.Hidden) result.Append(hiddenPlaceholder);
                 previous = block.End;
             }

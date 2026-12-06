@@ -337,6 +337,26 @@ jobs:
         run: python ci/create_myanmar_font_fixtures.py artifacts/editor-fixtures
       - name: Configure desktop for default workspace verification
         run: .\ci\set_ui_verification_display.ps1
+      - name: Verify packaged ASS folding, column layout, and font wheel
+        if: ${{ !cancelled() && steps.portable_native.conclusion == 'success' }}
+        shell: pwsh
+        run: |
+          $output = New-Item -ItemType Directory -Force -Path artifacts/intelligent-editor-verification
+          $report = Join-Path $output.FullName 'verification.txt'
+          $profile = Join-Path $output.FullName 'profile'
+          $arguments = '--verify-ui-intelligent-editor "{0}" --profile-directory "{1}"' -f $report, $profile
+          $process = Start-Process -FilePath (Resolve-Path artifacts/Yoake/Yoake.exe).Path -ArgumentList $arguments -WindowStyle Hidden -PassThru
+          try {
+            if (-not $process.WaitForExit(75000)) { throw 'Packaged intelligent editor verification timed out.' }
+            if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
+            if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report) -or
+                (Get-Content -LiteralPath $report -Raw) -notmatch '(?m)^PASS:') {
+              throw "Packaged intelligent editor verification failed: $($process.ExitCode)"
+            }
+          } finally {
+            if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
+            $process.Dispose()
+          }
       - name: Verify packaged live color and gradients
         if: ${{ !cancelled() && steps.portable_native.conclusion == 'success' }}
         shell: pwsh

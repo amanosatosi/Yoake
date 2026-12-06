@@ -200,6 +200,21 @@ public static class IconGeometries
     {
         internal static readonly Geometry Value = Build(("F1 M2.4374301375 20.43756975C2.9999301375 19.87506975 4.12493025 21.00006975 3.5624301375000003 21.56256975", false, 0.375, PenLineCap.Round, PenLineJoin.Round), ("F1 M18.75 2.625C20.625 0.75 23.25 3.375 21.375 5.25L19.125 7.5L16.5 4.875L18.75 2.625Z", true, 0.375, PenLineCap.Round, PenLineJoin.Round), ("F1 M20.0625 10.6875 18.5625 12.1875 11.8125 5.4375 13.3125 3.9375C16.3125 0.9375 23.0625 7.6875 20.0625 10.6875Z", true, 0.375, PenLineCap.Round, PenLineJoin.Round), ("F1 M18.5625 12.1875C15.5625 15.1875 8.8125 8.4375 11.8125 5.4375C14.8125 2.4375 21.5625 9.1875 18.5625 12.1875Z", true, 0.375, PenLineCap.Round, PenLineJoin.Round), ("F1 M13.3125 3.9375C10.3125 6.9375 17.0625 13.6875 20.0625 10.6875", false, 0.375, PenLineCap.Round, PenLineJoin.Round), ("F1 M14.62493025 7.12506975C15.74993025 6.00006975 17.99993025 8.25006975 16.87493025 9.37506975L7.12493025 19.12506975C6.74993025 19.50006975 5.24993025 19.87506975 3.5624301375000003 21.56256975C2.9999301375 22.12506975 1.8749301374999998 21.00006975 2.4374301375 20.43756975C4.12493025 18.75006975 4.49993025 17.25006975 4.87493025 16.87506975L14.62493025 7.12506975Z", true, 0.375, PenLineCap.Round, PenLineJoin.Round));
     }
+    public static Geometry FavoriteFilled => FavoriteFilledHolder.Value;
+    private static class FavoriteFilledHolder
+    {
+        internal static readonly Geometry Value = Build(("F1 M12 2L15 8.4L22 9.4L17 14.5L18.2 21.6L12 18.2L5.8 21.6L7 14.5L2 9.4L9 8.4Z", true, 0, PenLineCap.Flat, PenLineJoin.Miter));
+    }
+    public static Geometry FavoriteOutline => FavoriteOutlineHolder.Value;
+    private static class FavoriteOutlineHolder
+    {
+        internal static readonly Geometry Value = Build(("F0 M12 2L15 8.4L22 9.4L17 14.5L18.2 21.6L12 18.2L5.8 21.6L7 14.5L2 9.4L9 8.4Z M12 6.6L10.3 10.2L6.2 10.8L9.1 13.9L8.4 17.8L12 15.9L15.6 17.8L14.9 13.9L17.8 10.8L13.7 10.2Z", true, 0, PenLineCap.Flat, PenLineJoin.Miter));
+    }
+    public static Geometry FilterSelected => FilterSelectedHolder.Value;
+    private static class FilterSelectedHolder
+    {
+        internal static readonly Geometry Value = Build(("F1 M3.5 12.5L5.3 10.7L9.5 14.9L18.5 5.9L20.3 7.7L9.5 18.5Z", true, 0, PenLineCap.Flat, PenLineJoin.Miter));
+    }
     public static Geometry FindNext => FindNextHolder.Value;
     private static class FindNextHolder
     {

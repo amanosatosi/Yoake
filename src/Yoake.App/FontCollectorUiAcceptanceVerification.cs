@@ -1,4 +1,7 @@
+using System.Diagnostics;
 using System.IO.Compression;
+using System.Runtime.Versioning;
+using Microsoft.Win32;
 using System.Security.Cryptography;
 using Avalonia;
 using Avalonia.Controls;
@@ -24,6 +27,7 @@ internal sealed class FontCollectorUiAcceptanceVerification(IClassicDesktopStyle
     private bool _ready,_ticking;private int _stage;private FontCollectorWindow? _dialog;private IDisposable? _collectionFont,_italicFont;
     private SubtitleEditor? _editor;private object? _draft,_selection;private string _source="",_history="",_path="",_destination="";private ResolvedFontFile[] _files=[];private string _folder="",_zip="";
     private object? _waveform,_times,_keys;private string? _audio,_video;private int _frame;
+    private string _catalogReport = "";
     private T In<T>(string name)where T:Control=>_dialog!.FindControl<T>(name)??throw new InvalidOperationException("Missing font collection control: "+name);
     public void Start(){window.LayoutUpdated+=(sender,args)=>_ready=window.IsVisible&&window.Bounds.Width>0;_timer.Tick+=Tick;_timer.Start();}
     private async void Tick(object? sender,EventArgs args)
@@ -35,7 +39,10 @@ internal sealed class FontCollectorUiAcceptanceVerification(IClassicDesktopStyle
             {
                 case 0:
                     Require(window.TryGetPlatformHandle() is not null,"Font collection requires the real native application.");
-                    var fonts=Path.Combine(options.VerificationMedia!,"fonts");_collectionFont=WindowsFontFileResolver.RegisterAcceptanceFont(Path.Combine(fonts,"日本語 collection.ttc"));_italicFont=WindowsFontFileResolver.RegisterAcceptanceFont(Path.Combine(fonts,"Italic fixture.ttf"));
+                    var fonts=Path.Combine(options.VerificationMedia!,"fonts");
+                    await VerifyAttachedFaceAsync(fonts);
+                    if (OperatingSystem.IsWindows()) await VerifyWindowsDiscoveryAsync(fonts);
+                    _collectionFont=WindowsFontFileResolver.RegisterAcceptanceFont(Path.Combine(fonts,"日本語 collection.ttc"));_italicFont=WindowsFontFileResolver.RegisterAcceptanceFont(Path.Combine(fonts,"Italic fixture.ttf"));
                     _path=Path.Combine(options.ProfileDirectory!,"font-collector.ass");
                     string Style(string name,int bold,int italic)=>$"Style: {name},Yoake CI 日本語,24,&H00FFFFFF,&H0000FFFF,&H00000000,&H64000000,{bold},{italic},0,0,100,100,0,0,1,2,0,2,10,10,10,1\n";
                     File.WriteAllText(_path,"[Script Info]\nPlayResX: 640\nPlayResY: 480\n[V4+ Styles]\nFormat: "+string.Join(',',AssDocument.StyleFormat)+"\n"+Style("Default",0,0)+Style("Bold",-1,0)+Style("Italic",0,-1)+"[Events]\nFormat: "+string.Join(',',AssDocument.EventFormat)+"\nDialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,regular{\\rBold}bold{\\rItalic}italic{\\fn0}reset{\\fnYoake CI Missing}missing\n[Future]\nkeep: exactly\n");
@@ -87,12 +94,160 @@ internal sealed class FontCollectorUiAcceptanceVerification(IClassicDesktopStyle
                     _dialog=window.OwnedWindows.OfType<FontCollectorWindow>().Single();Require(_dialog.IsVisible,"Remapped keyboard opens the same collector.");Press(In<Button>("FontCollectorClose"),Key.Enter);return;
                 case 12:
                     Require(StartupDiagnostics.BindingWarningCount==0&&StartupDiagnostics.FrameworkErrorCount==0,"Fonts Collector must not introduce framework/binding errors.");Unchanged();
-                    _timer.Stop();_collectionFont?.Dispose();_italicFont?.Dispose();options.FinishVerification("PASS: real Tools Fonts Collector native menu and remapped grid key; actual process-private pinned OFL TTF/TTC Windows resolution, bold TTC face index and file mapping, inline/reset/fn0 variants, Unicode scalar glyph coverage and missing/fallback reporting; readable report/log/progress, non-destructive check default, rights and IME guards; exact whole-font bytes in atomic folder/script-folder/ZIP output; deduplication, Unicode paths and real cancellation cleanup; invalid draft, ASS source, active row and undo retained.\n");StartupDiagnostics.Complete();desktop.Shutdown(0);return;
+                    _timer.Stop();_collectionFont?.Dispose();_italicFont?.Dispose();options.FinishVerification("PASS: real Tools Fonts Collector native menu and remapped grid key; catalog classification and native rendering/lifetime of a script-attached OFL face; actual process-private pinned OFL TTF/TTC Windows resolution, bold TTC face index and file mapping, inline/reset/fn0 variants, Unicode scalar glyph coverage and missing/fallback reporting; readable report/log/progress, non-destructive check default, rights and IME guards; exact whole-font bytes in atomic folder/script-folder/ZIP output; deduplication, Unicode paths and real cancellation cleanup; invalid draft, ASS source, active row and undo retained.\n"+_catalogReport);StartupDiagnostics.Complete();desktop.Shutdown(0);return;
             }
         }
         catch(Exception error){_timer.Stop();_collectionFont?.Dispose();_italicFont?.Dispose();Program.Fatal("Packaged Font Collector at stage "+(_stage-1),error);desktop.Shutdown(1);}
         finally{_ticking=false;}
     }
+    [SupportedOSPlatform("windows")]
+    private async Task VerifyWindowsDiscoveryAsync(string fonts)
+    {
+        const string fixtureFamily = "Yoake UI Latin";
+        const string registration = "Yoake UI Latin CI fixture (TrueType)";
+        var fixture = Path.GetFullPath(Path.Combine(fonts, "UI Latin.ttf"));
+        var systemDirectory = Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.Fonts));
+        var catalog = model.FontCatalog;
+        Require(!File.Exists(Path.Combine(options.ProfileDirectory!, "font-catalog-cache.json")),
+            "Startup leaves installed font analysis lazy.");
+        var watch = Stopwatch.StartNew();
+        var initial = await catalog.GetFamiliesAsync(null, CancellationToken.None);
+        Require(!initial.Any(family => family.Name == fixtureFamily), "The quick catalog starts without the private fixture.");
+        var quickElapsed = watch.ElapsedMilliseconds;
+
+        var refreshedElapsed = 0L;
+        using (WindowsFontFileResolver.RegisterAcceptanceFont(fixture))
+        {
+            var direct = await Task.Run(() =>
+            {
+                using var resolver = new WindowsFontFileResolver();
+                return resolver.DiscoverInstalledFonts(includeSupplemental: false);
+            });
+            Require(!direct.Families.Contains(fixtureFamily, FontQuery.NameComparer) &&
+                !direct.Sources.Any(source => FontQuery.NameComparer.Equals(source.Path, fixture)),
+                "The process-private test font is absent from DirectWrite's system collection.");
+
+            watch.Restart();
+            var refreshed = await catalog.GetCatalogAsync(null, refresh: true, CancellationToken.None);
+            refreshedElapsed = watch.ElapsedMilliseconds;
+            var family = refreshed.Families.Single(row => row.Name == fixtureFamily);
+            Require(family.Faces.Any(face => face.Coverage.Scripts.Contains("Latn") &&
+                (FontQuery.NameComparer.Equals(face.File, fixture) || face.SourceBytes is not null)),
+                "Supplementary GDI discovery resolves the exact private font and its Latin glyphs.");
+            Require(family.Aliases.Contains(fixtureFamily + " Regular", FontQuery.NameComparer),
+                "The catalog retains the GDI font's localized OpenType full name.");
+            Require(refreshed.Families.SelectMany(row => row.Faces).Any(face => face.File is { } path &&
+                FontQuery.NameComparer.Equals(Path.GetDirectoryName(path), systemDirectory)),
+                "The catalog also contains physical system-wide Windows fonts.");
+            Require((await catalog.GetFamiliesAsync(null, CancellationToken.None)).Any(row => row.Name == fixtureFamily),
+                "Refresh replaces the initially cached family view.");
+            await VerifyCatalogPreviewAsync(catalog, fixtureFamily);
+        }
+        Require(!(await catalog.GetCatalogAsync(null, refresh: true, CancellationToken.None)).Families
+            .Any(family => family.Name == fixtureFamily), "Removing the private font and refreshing removes its family.");
+        Require(!(await catalog.GetFamiliesAsync(null, CancellationToken.None)).Any(family => family.Name == fixtureFamily),
+            "Removing the font updates future unfiltered pickers, too.");
+
+        // This registry check uses the disposable hosted runner account.
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+        {
+            using var fontsKey = Registry.CurrentUser.CreateSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts");
+            Require(fontsKey.GetValue(registration) is null, "The registry fixture slot is unused.");
+            try
+            {
+                fontsKey.SetValue(registration, fixture, RegistryValueKind.String);
+                var registered = await catalog.GetCatalogAsync(null, refresh: true, CancellationToken.None);
+                Require(registered.Families.Any(family => family.Name == fixtureFamily &&
+                    family.Faces.Any(face => FontQuery.NameComparer.Equals(face.File, fixture))),
+                    "An exact font path registered only for the current Windows user is discovered.");
+            }
+            finally { fontsKey.DeleteValue(registration, throwOnMissingValue: false); }
+            Require(!(await catalog.GetCatalogAsync(null, refresh: true, CancellationToken.None)).Families
+                .Any(family => family.Name == fixtureFamily), "Deleting the per-user registration is reflected on refresh.");
+        }
+        _catalogReport = $"GDI refresh and exact preview verified. Quick discovery {quickElapsed} ms, full catalog refresh {refreshedElapsed} ms.\n";
+    }
+
+    private async Task VerifyCatalogPreviewAsync(Yoake.UI.Fonts.FontCatalogService catalog, string family)
+    {
+        var manager = new Yoake.UI.Fonts.FontManagerWindow(catalog);
+        var dialog = manager.ShowDialog(window);
+        try
+        {
+            var list = await WaitForAsync(() => manager.GetVisualDescendants().OfType<ListBox>()
+                .FirstOrDefault(control => control.Name == "FontFamilies" && control.Items.OfType<CatalogFamily>().Any(row => row.Name == family)));
+            list.SelectedItem = list.Items.OfType<CatalogFamily>().Single(row => row.Name == family);
+            var sample = manager.GetVisualDescendants().OfType<TextBox>().Single(control => control.Name == "FontSample");
+            sample.Text = "Wim test 0123";
+            await WaitForAsync(() => manager.GetVisualDescendants().OfType<Control>()
+                .FirstOrDefault(control => control.Name == "FontPreview" && control.DesiredSize.Height > control.Margin.Top + control.Margin.Bottom));
+            sample.Text = char.ConvertFromUtf32(0x100000);
+            await WaitForAsync(() => manager.GetVisualDescendants().OfType<TextBlock>()
+                .FirstOrDefault(control => control.Text?.StartsWith("Missing glyphs:", StringComparison.Ordinal) == true));
+        }
+        finally { manager.Close(); await dialog; }
+
+        static async Task<T> WaitForAsync<T>(Func<T?> result) where T : class
+        {
+            var deadline = Stopwatch.StartNew();
+            while (deadline.Elapsed < TimeSpan.FromSeconds(8))
+            {
+                if (result() is { } value) return value;
+                await Task.Delay(40);
+            }
+            throw new InvalidOperationException("The GDI font preview did not reach the expected state.");
+        }
+    }
+
+    private async Task VerifyAttachedFaceAsync(string fonts)
+    {
+        await Task.Run(() =>
+        {
+            using var unicodeFont = File.OpenRead(Path.Combine(fonts, "MUA Office.ttf"));
+            using var cmapOnly = File.OpenRead(Path.Combine(fonts, "UI Legacy Trap.ttf"));
+            Require(OpenTypeMetadata.ReadCatalog(unicodeFont).Any(face => face.Coverage.Languages.Contains("my")),
+                "The real Unicode MUA Office face, using legacy mymr composition and marks, supports Burmese.");
+            Require(OpenTypeMetadata.ReadCatalog(cmapOnly).All(face => !face.Coverage.Scripts.Contains("Mymr")),
+                "The cmap-only fixture cannot qualify as Myanmar-compatible without shaping tables.");
+        });
+        var bytes = await File.ReadAllBytesAsync(Path.Combine(fonts, "UI Latin.ttf"));
+        var editor = new SubtitleEditor(AssDocument.Parse(
+            "[Script Info]\nPlayResX: 640\nPlayResY: 480\n[V4+ Styles]\nFormat: " +
+            string.Join(',', AssDocument.StyleFormat) +
+            "\nStyle: Default,Yoake UI Latin,40,&H00FFFFFF,&H0000FFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,2,10,10,10,1\n" +
+            "[Events]\nFormat: " + string.Join(',', AssDocument.EventFormat) +
+            "\nDialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,Wim test 0123\n"));
+        var plain = editor.Document.Serialize();
+        editor.ImportAttachments([PreparedAssAttachment.Create(AssAttachmentKind.Font, "fixture.ttf", bytes)], editor.Document.Revision);
+        var families = await model.FontCatalog.GetFamiliesAsync(editor.Document, CancellationToken.None);
+        var attached = families.Single(family => family.Name == "Yoake UI Latin").Faces.Single(face => face.Attachment is not null);
+        Require(attached.Coverage.Scripts.Contains("Latn") && !attached.Coverage.Scripts.Contains("Jpan"),
+            "The attached Latin fixture is classified by its face, independently of installed fonts.");
+        var source = editor.Document.Serialize();
+        await Task.Run(() =>
+        {
+            using var expected = new MangetsuSubtitleRenderer(plain, 640, 480, bytes);
+            using var actual = new MangetsuSubtitleRenderer(source, 640, 480);
+            using var noAttachment = new MangetsuSubtitleRenderer(plain, 640, 480);
+            static byte[] Render(MangetsuSubtitleRenderer renderer)
+            {
+                const int width = 640, height = 480;
+                var pixels = new byte[width * height * 4];
+                renderer.Composite(new(width, height, width * 4, pixels), .5);
+                return pixels;
+            }
+            var reference = Render(expected);
+            var fallback = Render(noAttachment);
+            Require(reference.Any(channel => channel != 0) && !reference.AsSpan().SequenceEqual(fallback),
+                "The controlled ASS attachment produces visible glyphs distinct from fallback.");
+            Require(reference.AsSpan().SequenceEqual(Render(actual)), "Mangetsu renders the attached face exactly.");
+            actual.UpdateTrack(plain);
+            Require(fallback.AsSpan().SequenceEqual(Render(actual)), "Removing the attachment clears the private renderer font.");
+            actual.UpdateTrack(source);
+            Require(reference.AsSpan().SequenceEqual(Render(actual)), "Restoring the attachment restores its rendering.");
+        });
+    }
+
     private void Unchanged()=>Require(ReferenceEquals(_editor,model.ActiveEditor)&&ReferenceEquals(_draft,model.Draft)&&ReferenceEquals(_selection,model.SelectedEvent)&&_editor!.Document.Serialize()==_source&&(_editor.Undo.NextUndoName??"")==_history&&model.Draft!.Start=="unfinished"&&File.ReadAllText(_path)==_source&&ReferenceEquals(_waveform,model.WaveformSamples)&&ReferenceEquals(_times,model.FrameTimes)&&ReferenceEquals(_keys,model.Keyframes)&&_audio==model.AudioSourcePath&&_video==model.VideoSourcePath&&_frame==model.CurrentFrame,"Font collection preserves exact source, original file, invalid draft, selection, undo and independent native media/timeline state.");
     private async Task VerifyFolder(string path)
     {

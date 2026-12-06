@@ -24,10 +24,10 @@ public static class AssTextOperations
         if(!drawing)result.Append(source,previous,source.Length-previous);
         return result.ToString();
     }
-    internal static IEnumerable<AssOverrideBlock> Blocks(string source)
+    internal static IEnumerable<AssOverrideBlock> Blocks(string source, IReadOnlyList<AssSyntaxToken>? tokens = null)
     {
         var opening=-1;
-        foreach(var token in AssSyntax.Tokenize(source))
+        foreach(var token in tokens ?? AssSyntax.Tokenize(source))
         {
             if(token.Kind!=AssSyntaxKind.Brace)continue;
             for(var index=token.Start;index<token.Start+token.Length;index++)

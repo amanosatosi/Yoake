@@ -35,6 +35,33 @@ gradient operations: [Aegisub Toshi-ban, compact Automation loading revision](ht
 
 Better View is enabled by default and can be toggled from the edit toolbar. It projects complete Yoake and Toshi-ban motion helper blocks as `{motion tracking}` while retaining their exact ASS source. Show motion data exposes the original block for editing and is owned by the tab; disabling Better View shows raw hard-break escapes and all motion text. Caret offsets map to the source boundaries of compact blocks. Partial edits inside a collapsed block are rejected; an explicit whole-block deletion is allowed. Both display switches leave the draft and undo history unchanged. Better View preference is saved with the other source-generated settings.
 
+**Fold ASS Tags** uses the grid's shorthand marker for each complete override
+block. Hover shows the exact syntax-colored block; double-click exposes that
+block in place until the caret leaves. The draft remains the editable ASS source.
+Clipboard operations and editing translate display boundaries to source ranges,
+including consecutive markers. A whole-marker deletion enters document undo as
+one edit. The fold preference is stored with editor display settings.
+
+The inline font wheel reads shared catalog families and the remembered filters
+of the subtitle font picker. The typed argument stays in the line while nearby
+families appear above and below its starting position. Up and Down replace the
+current argument in the live draft and drive the normal preview pump. Enter
+publishes one document edit. Escape, leaving the argument, or losing editor
+focus restores the pre-navigation argument. The document owns the idle-commit
+pause, so selection, save and other commands cannot publish a wheel candidate.
+
+Mangetsu column parsing classifies separators and hard rows within one event,
+respecting override, drawing, escape and furigana tokens. The text presenter
+measures displayed cells using the editor typeface and shaping. A mapped drawing
+run widens each pipe by the missing column advance and draws the actual symbol
+at the aligned stop. There are no spaces to copy, serialize or undo. The same
+projection lays out raw, folded and temporarily expanded override blocks.
+Subsequent cells can place their leading advance after the previous delimiter
+for center or right alignment. The first editable cell starts at the normal text
+origin. Preedit temporarily uses the native Avalonia layout and column advances
+resume when composition is committed. Preview continues to use Mangetsu's
+normal cross-event layout independently of the editor's event-local view.
+
 Formatting commands analyze static overrides and the inherited style, snap selection boundaries to graphemes/ASS escape units, splice only requested tag parameters and restore the previous state after a selection. Transforms and unknown tags remain untouched. Reset inserts ASS reset semantics; it does not destructively strip arbitrary override blocks. Formatting is a semantic document undo operation, separate from committing previously typed text.
 
 Styles Manager keeps its directly editable pane. Standard fields use font, numeric, boolean, color and alignment controls; extra Format fields remain in Advanced. A draft updates live preview and commits on focus loss, selection change or Apply through the command registry and existing document-local style transactions. Rename updates event references; deletion requires a replacement style only when script events reference it.

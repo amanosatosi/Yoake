@@ -96,16 +96,14 @@ public sealed unsafe partial class WindowsFontFileResolver:IFontFileResolver
         // Font resources private to this process are not in the DirectWrite
         // system collection. The same supported GDI->DirectWrite bridge used
         // by later Aegisub resolves them, with exact alias verification.
-        if(_interop==0){nint interop=0;Check(((delegate* unmanaged[Stdcall]<nint,nint*,int>)Method(_factory,17))(_factory,&interop));_interop=interop;}
-        if(_dc==0){_dc=CreateCompatibleDC(0);if(_dc==0)throw new Win32Exception(Marshal.GetLastPInvokeError());}
+        EnsureGdiContext();
         var font=CreateFontW(-16,0,0,0,usage.Request.Weight,usage.Request.Italic?1u:0u,0,0,1,4,0,4,0,requested);if(font==0)throw new Win32Exception(Marshal.GetLastPInvokeError());
         nint previous=0,face=0;
         try
         {
             previous=SelectObject(_dc,font);if(previous==0||previous==-1)throw new Win32Exception(Marshal.GetLastPInvokeError());
-            var buffer=new char[1024];fixed(char* text=buffer)if(GetTextFaceW(_dc,buffer.Length,text)==0)throw new Win32Exception(Marshal.GetLastPInvokeError());
-            var end=Array.IndexOf(buffer,'\0');var selected=new string(buffer,0,end<0?buffer.Length:end);
-            Check(((delegate* unmanaged[Stdcall]<nint,nint,nint*,int>)Method(_interop,6))(_interop,_dc,&face));
+            var selected = GetSelectedGdiName();
+            face = CreateFaceFromSelectedHdc();
             var names=FaceNames(face);var aliases=names.Where(p=>p.Key is 1 or 4 or 16).SelectMany(p=>p.Value);
             if(!selected.Equals(requested,StringComparison.OrdinalIgnoreCase)&&!aliases.Contains(requested,StringComparer.OrdinalIgnoreCase))
                 return new(usage,FontMatch.Substituted,selected,"",0,false,false,[],[],["The requested font is unavailable; this Windows substitution is not collected."]);
@@ -114,6 +112,28 @@ public sealed unsafe partial class WindowsFontFileResolver:IFontFileResolver
         }
         finally{Release(face);if(previous!=0&&previous!=-1)SelectObject(_dc,previous);DeleteObject(font);}
     }
+    private void EnsureGdiContext()
+    {
+        if(_interop==0){nint interop=0;Check(((delegate* unmanaged[Stdcall]<nint,nint*,int>)Method(_factory,17))(_factory,&interop));_interop=interop;}
+        if(_dc==0){_dc=CreateCompatibleDC(0);if(_dc==0)throw new Win32Exception(Marshal.GetLastPInvokeError());}
+    }
+
+    private string GetSelectedGdiName()
+    {
+        const int capacity = 1024;
+        var buffer = stackalloc char[capacity];
+        var length = GetTextFaceW(_dc, capacity, buffer);
+        if (length == 0) throw new Win32Exception(Marshal.GetLastPInvokeError());
+        return FixedName(buffer, Math.Min(length, capacity));
+    }
+
+    private nint CreateFaceFromSelectedHdc()
+    {
+        nint face=0;
+        Check(((delegate* unmanaged[Stdcall]<nint,nint,nint*,int>)Method(_interop,6))(_interop,_dc,&face));
+        return face;
+    }
+
     private ResolvedFont Describe(FontUsage usage,nint face,string family,string faceName,bool syntheticBold,bool syntheticItalic,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();var index=((delegate* unmanaged[Stdcall]<nint,uint>)Method(face,5))(face);var simulations=((delegate* unmanaged[Stdcall]<nint,uint>)Method(face,6))(face);

@@ -59,7 +59,7 @@ public sealed partial class OptionsWindow : Window
         Register(_navigation); Register(_search); Register(_status);
         var defaults = new AppSettings().Normalize();
         ChoiceSetting("Appearance/Themes", "Theme", "Use the system appearance, light or dark colors.", "ThemePreference", Enum.GetValues<ThemePreference>(), s => s.Theme, (s,v) => s with { Theme=v }, defaults);
-        var font = new FontPicker { Name="UiFontFamily", HorizontalAlignment=HorizontalAlignment.Stretch };
+        var font = new FontPicker { Name="UiFontFamily", HorizontalAlignment=HorizontalAlignment.Stretch, Catalog=model.FontCatalog };
         Add("Appearance/Fonts", "Application UI font", "Search installed families or enter a name. Blank means System Default. Missing fonts fall back; subtitle styles and rendered ASS are independent.", font,
             () => font.FontName=_draft.UiFontFamily??"", () => _draft=_draft with { UiFontFamily=null });
         font.PropertyChanged += (_,change) => { if (change.Property==FontPicker.FontNameProperty&&!_loading) { _draft=_draft with { UiFontFamily=font.FontName }; PreviewAppearance(); } };
@@ -87,7 +87,7 @@ public sealed partial class OptionsWindow : Window
         Number("Appearance/Fonts", "Karaoke label font size", "Font size of the syllable labels in the audio display.", "AudioLabelSize",9,48,s=>s.AudioLabelSize??9,(s,v)=>s with { AudioLabelSize=(int)v }, defaults);
         Toggle("Audio/Timing", "Snap markers by default", "Snap dialogue boundaries to inactive markers, keyframes and seconds. Shift reverses snapping when dragging one marker.", "AudioSnap", s=>s.AudioSnap??false,(s,v)=>s with { AudioSnap=v }, defaults);
         Number("Audio/Timing", "Maximum snap distance (px)", "Maximum distance from a candidate marker in logical pixels.", "AudioSnapDistance",0,25,s=>s.AudioSnapDistance??8,(s,v)=>s with { AudioSnapDistance=(int)v }, defaults);
-        var audioFont=new FontPicker{Name="AudioLabelFont"};
+        var audioFont=new FontPicker{Name="AudioLabelFont",Catalog=model.FontCatalog};
         Add("Appearance/Fonts","Karaoke label font family","Independent font family for audio syllable labels.",audioFont,()=>audioFont.FontName=_draft.AudioLabelFont??"Verdana",()=>_draft=_draft with {AudioLabelFont=defaults.AudioLabelFont});
         audioFont.PropertyChanged+=(_,change)=>{if(change.Property==FontPicker.FontNameProperty&&!_loading)_draft=_draft with {AudioLabelFont=audioFont.FontName};};
         ChoiceSetting("Advanced/Audio", "Spectrum quality", "Controls FFT size and viewport resolution.", "SpectrumQuality",Enum.GetValues<SpectrumQualityMode>(),s=>s.SpectrumQuality??SpectrumQualityMode.Better,(s,v)=>s with { SpectrumQuality=v }, defaults);
@@ -278,7 +278,15 @@ public sealed partial class OptionsWindow : Window
         _applying=true;IsEnabled=false;_status.Text="Applying settings…";
         try
         {
+            var previous = _baseline;
             var warning=await _model.ApplyOptionsAsync(_baseline,_draft);
+            var current = _model.CaptureOptions();
+            await _model.RecordFontUseAsync(
+                current.UiFontFamily != previous.UiFontFamily ? current.UiFontFamily : null,
+                current.AudioLabelFont != previous.AudioLabelFont ? current.AudioLabelFont : null,
+                current.EditorPreferences?.EditFont?.Family != previous.EditorPreferences?.EditFont?.Family ? current.EditorPreferences?.EditFont?.Family : null,
+                current.EditorPreferences?.GridFont?.Family != previous.EditorPreferences?.GridFont?.Family ? current.EditorPreferences?.GridFont?.Family : null,
+                current.EditorPreferences?.OriginalFont?.Family != previous.EditorPreferences?.OriginalFont?.Family ? current.EditorPreferences?.OriginalFont?.Family : null);
             _baseline=_draft=_model.CaptureOptions();_hotkeys=new(_model.HotkeyProfile.Defaults,_draft.HotkeyOverrides);RefreshBindings();Reload();_status.Text=warning??"Settings saved.";return true;
         }
         catch(Exception error) { _status.Text="Could not apply settings: "+error.Message;return false; }

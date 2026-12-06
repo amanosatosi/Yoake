@@ -227,6 +227,37 @@ public sealed partial class AssDocument
         kind=AssAttachmentKind.Graphic;
         return section.Equals("[Graphics]",StringComparison.OrdinalIgnoreCase)&&raw.StartsWith("filename: ",StringComparison.Ordinal);
     }
+    // The style preview can share the immutable encoded lines without cloning
+    // dialogue records or decoding fonts on the UI thread.
+    public string[] CaptureFontSectionLines()
+    {
+        var lines = new List<string>();
+        var fonts = false;
+        foreach (var line in Source)
+        {
+            if (line.IsSectionHeader)
+                fonts = line.Raw.Trim().Equals("[Fonts]", StringComparison.OrdinalIgnoreCase);
+            if (fonts) lines.Add(line.Raw);
+        }
+        return lines.ToArray();
+    }
+
+    public static string ExtractFontSections(string source)
+    {
+        if (!source.Contains("[Fonts]", StringComparison.OrdinalIgnoreCase)) return "";
+        var context = new AssAttachmentContext();
+        var sections = new StringBuilder();
+        var fonts = false;
+        using var reader = new StringReader(source);
+        while (reader.ReadLine() is { } line)
+        {
+            if (context.Observe(line).Section)
+                fonts = line.Trim().Equals("[Fonts]", StringComparison.OrdinalIgnoreCase);
+            if (fonts) sections.AppendLine(line);
+        }
+        return sections.ToString();
+    }
+
     public AssAttachment[] GetAttachments(CancellationToken token=default)
     {
         token.ThrowIfCancellationRequested();

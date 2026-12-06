@@ -168,7 +168,7 @@ public sealed partial class OptionsWindow
         Func<EditorPreferences, FontAreaPreferences, EditorPreferences> write, AppSettings defaults)
     {
         const string category = "Appearance/Fonts";
-        var font = new FontPicker { Name = name + "Family" };
+        var font = new FontPicker { Name = name + "Family", Catalog = _model.FontCatalog };
         Add(category, label + " font", "Choose an installed family. A blank value follows the application font.", font,
             () => font.FontName = read(Preferences(_draft)).Family ?? "",
             () => _draft = Edit(_draft, p => write(p, read(p) with { Family = null })));

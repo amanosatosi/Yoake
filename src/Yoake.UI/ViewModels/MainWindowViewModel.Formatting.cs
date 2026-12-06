@@ -201,7 +201,11 @@ public sealed partial class MainWindowViewModel
         var state=CaretFormatState();
         var choice=await Dialogs.ChooseFontAsync(state.GetValueOrDefault("fn",""),state.GetValueOrDefault("fs","60"),token);
         token.ThrowIfCancellationRequested();
-        if(choice is not null && current())FormatText("Change subtitle font",(text,start,end,style)=>AssFormatting.Apply(text,start,end,new Dictionary<string,string>{{"fn",choice.Family},{"fs",choice.Size}},style,ResolveFormatStyle),true);
+        if(choice is not null && current())
+        {
+            FormatText("Change subtitle font",(text,start,end,style)=>AssFormatting.Apply(text,start,end,new Dictionary<string,string>{{"fn",choice.Family},{"fs",choice.Size}},style,ResolveFormatStyle),true);
+            await RecordFontUseAsync(choice.Family);
+        }
     }
     private async ValueTask FormatColorAsync(int channel, CancellationToken token)
     {

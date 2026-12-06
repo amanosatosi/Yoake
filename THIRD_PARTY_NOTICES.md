@@ -15,6 +15,17 @@ This source tree references or packages the following third-party components. Po
 
 Avalonia 12.1.3 is MIT licensed, copyright AvaloniaUI OÜ. The license text used by this repository is stored at `third_party/licenses/Avalonia-MIT.txt` and is included in Windows portable packages.
 
+## Fontconfig language orthographies
+
+Yoake's font catalog includes a range-compressed conversion of the
+[Fontconfig 2.17.1 `fc-lang` orthographies](https://github.com/fontconfig/fontconfig/tree/6d0a98982ec351c165c9224c8b7dbdfca3010e47/fc-lang).
+The input files use permissive HPND-style licenses. Their copyright and
+permission notices are retained in `src/Yoake.Core/Fonts/Data/Fontconfig-LICENSE.txt`
+and included in the portable package. The generator resolves includes and
+deduplicates code points, and uses FontTools' Unicode Script properties to
+associate orthographies with writing systems. The application has no new
+Fontconfig library or FontTools runtime dependency.
+
 ## xUnit.net
 
 xUnit packages are test-only and are not shipped in the Yoake application. xUnit.net is licensed under Apache-2.0 (with upstream-noted exceptions where applicable), copyright .NET Foundation and contributors.

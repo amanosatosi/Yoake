@@ -2,6 +2,7 @@ using Avalonia.Threading;
 using Yoake.Core.Commands;
 using Yoake.Core.Fonts;
 using Yoake.UI.Commands;
+using Yoake.UI.Fonts;
 
 namespace Yoake.UI.ViewModels;
 
@@ -10,6 +11,81 @@ public sealed class FontCollectorCloseEventArgs(Guid document):EventArgs{public 
 public sealed partial class MainWindowViewModel
 {
     private bool _fontDialogOpen;
+    public FontCatalogService FontCatalog { get; }
+
+    internal const string SubtitleFontPickerContext = "SubtitleFontPicker";
+
+    internal async Task<string[]> LoadInlineFontsAsync(CancellationToken token)
+    {
+        var document = ActiveEditor?.Document;
+        try
+        {
+            var organization = await FontCatalog.GetOrganizationAsync().WaitAsync(token);
+            var filter = organization.PickerFilters.GetValueOrDefault(SubtitleFontPickerContext) ?? new FontFilter();
+            filter = filter with { Search = null };
+            var families = filter == new FontFilter()
+                ? await FontCatalog.GetCurrentFamiliesAsync(document, token)
+                : (await FontCatalog.GetCatalogAsync(document, false, token)).Families;
+            return await Task.Run(() => FontQuery.Apply(families, organization, filter)
+                .Select(family => family.Name).Where(name => name.Length > 0 && !name.Any(character =>
+                    char.IsControl(character) || character is '\\' or '{' or '}'))
+                .Distinct(FontQuery.NameComparer).ToArray(), token);
+        }
+        catch (Exception error) when (FontCatalogService.IsFontFailure(error))
+        {
+            _registry.ReportFailure("font_manager/inline", error);
+            return [];
+        }
+    }
+
+    private Action? _cancelInlineFontNavigation;
+
+    internal Action<bool, string?>? BeginInlineFontNavigation(Action cancel)
+    {
+        if (_activeId is not { } owner || !_documents.TryGetValue(owner, out var state) || Draft is not { } draft)
+            return null;
+        _cancelInlineFontNavigation = cancel;
+        state.MediaDraftPauses++;
+        _editBurstDelay?.Cancel();
+        _editBurstDelay?.Dispose();
+        _editBurstDelay = null;
+        return (accept, family) =>
+        {
+            if (ReferenceEquals(_cancelInlineFontNavigation, cancel)) _cancelInlineFontNavigation = null;
+            state.MediaDraftPauses--;
+            if (_disposed || _activeId != owner || !ReferenceEquals(Draft, draft)) return;
+            if (accept && family is not null)
+            {
+                if (CommitDraft()) _ = RecordFontUseAsync(family);
+            }
+            else if (draft.IsChanged && state.MediaDraftPauses == 0 && !state.KaraokeEnabled)
+            {
+                _editBurstDelay = new();
+                _ = FinalizeBurstAsync(_editBurstDelay.Token);
+            }
+        };
+    }
+
+    internal void CommitInlineTextEdit(string source)
+    {
+        if (Draft?.Text == source && !IsKaraokeMode) CommitDraft();
+    }
+
+    internal async Task RecordFontUseAsync(params string?[] names)
+    {
+        var families = names.OfType<string>().Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(FontQuery.NameComparer).ToArray();
+        if (families.Length == 0) return;
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            await FontCatalog.ChangeOrganizationAsync(state => families.Aggregate(state, (value, name) => value.RecordUse(name, now)));
+        }
+        catch (Exception error) when (FontCatalogService.IsFontFailure(error))
+        {
+            _registry.ReportFailure("font_manager/record_use", error);
+        }
+    }
     public IFontResolverFactory FontResolvers {get;set;}=new Yoake.Native.WindowsFontResolverFactory();
     public bool FontCollectorBusy=>_activeId is {} id&&_documents.TryGetValue(id,out var state)&&state.FontWork is not null;
     public FontCollectionReport? FontReport=>_activeId is {} id&&_documents.TryGetValue(id,out var state)?state.FontReport:null;
@@ -20,6 +96,13 @@ public sealed partial class MainWindowViewModel
     public event EventHandler<FontCollectorCloseEventArgs>? FontCollectorCloseRequested;
     private void RegisterFontCollectorCommands()
     {
+        const string managerId = "tool/font_manager";
+        _registry.Register(new(new(managerId, "Font Manager…", "Browse and organize fonts", "Tools"),
+            async (_, token) =>
+            {
+                if (Dialogs is not null) await Dialogs.ShowFontManagerAsync(FontCatalog, ActiveEditor?.Document, token);
+            }, _ => !_disposed && Dialogs is not null));
+        Actions[managerId] = new RegistryCommand(_registry, managerId, CurrentContext, hotkeys: () => HotkeyProfile);
         bool Owner(CommandContext context)=>!_disposed&&_activeId is {} id&&_documents.ContainsKey(id)&&(context.DocumentId is null||context.DocumentId==id)&&!HasGesture;
         void Register(string id,string label,Func<CommandInvocation,CancellationToken,ValueTask> action,Func<bool>? available=null)
         {
