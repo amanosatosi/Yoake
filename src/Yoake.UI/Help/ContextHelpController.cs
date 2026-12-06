@@ -9,6 +9,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Yoake.Core.Hotkeys;
+using AvaloniaKeyModifiers = Avalonia.Input.KeyModifiers;
 
 namespace Yoake.UI.Help;
 
@@ -60,7 +61,7 @@ public sealed class ContextHelpController : IDisposable
             if (_gesture.IsHeld) _gesture.Use();
             return;
         }
-        if (!_gesture.IsHeld && e.KeyModifiers != KeyModifiers.None) return;
+        if (!_gesture.IsHeld && e.KeyModifiers != AvaloniaKeyModifiers.None) return;
         var inputRoot = TopLevel.GetTopLevel(e.Source as Visual) ?? root;
         if (FindWindow(inputRoot) is not { } window) return;
         e.Handled = true;
