@@ -33,9 +33,15 @@ public partial class MainWindow
             throw new InvalidOperationException("Commit must apply both lines and retain the corrected boundary.");
         if (!editor.Undo.Undo() || editor.Undo.CanUndo || editor.Document.Serialize() != original)
             throw new InvalidOperationException("One Undo must restore the exact pre-alignment ASS document.");
+        // Undo restores untimed source. Toshiki may initially propose fresh
+        // auto-cut slots for that source. Clear them through the real command,
+        // which is the same precondition as starting a new review in the UI.
+        if (model.KaraokePlan?.Changed == true &&
+            !await model.Registry.InvokeAsync("karaoke/cancel", new(model.ActiveDocumentId)))
+            throw new InvalidOperationException("Cancel the default manual timing proposal before a new automatic review.");
         model.ReviewYohane(model.CaptureYohaneSession() with { Lines = session.Lines }, new(lines, 0, 0, true), default);
         if (!await model.Registry.InvokeAsync("karaoke/automatic/discard", new(model.ActiveDocumentId)) ||
-            editor.Document.Serialize() != original || editor.Undo.CanUndo)
+            editor.Document.Serialize() != original || editor.Undo.CanUndo || model.KaraokePlan?.Changed == true)
             throw new InvalidOperationException("Discard must leave the source and its undo history unchanged.");
     }
 }

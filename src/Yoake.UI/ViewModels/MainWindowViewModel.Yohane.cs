@@ -53,10 +53,16 @@ public sealed partial class MainWindowViewModel
         Register("karaoke/automatic/discard", "Discard Automatic K-Timing Review", _ =>
         {
             var state = KaraokeState!;
+            var resetActive = SelectedEvent is { } selected && state.Karaoke.GetValueOrDefault(selected)?.AutomaticSource is not null;
             foreach (var line in state.Karaoke.Where(pair => pair.Value.AutomaticSource is not null).Select(pair => pair.Key).ToArray())
                 state.Karaoke.Remove(line);
+            if (resetActive)
+            {
+                EnsureKaraokeSafe();
+                if (KaraokePlan is { Changed: true } proposed)
+                    ReplaceKaraoke(ToshikiTimingPlan.Restore(proposed.Capture(0) with { Changed = false }));
+            }
             state.DraftRevision++;
-            EnsureKaraokeSafe();
             state.KaraokeStatus = "Automatic review discarded.";
             if (_workspace.ActiveDocument is { } document)
                 document.IsDirty = state.Editor.IsDirty || Draft?.IsChanged == true || state.UnsavedSource ||
