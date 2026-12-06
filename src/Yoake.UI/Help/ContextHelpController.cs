@@ -105,7 +105,7 @@ public sealed class ContextHelpController : IDisposable
 
         var inputRoot = TopLevel.GetTopLevel(source) ?? root;
         var position = e.GetPosition(inputRoot);
-        var target = inputRoot.InputHitTest(position, enabledElementsOnly: false) as Visual ?? source;
+        var target = source;
         Show(inputRoot, ContextHelp.Resolve(target, inputRoot, position), position);
     }
 

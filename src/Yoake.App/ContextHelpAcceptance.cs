@@ -67,8 +67,10 @@ internal sealed class ContextHelpAcceptance(IClassicDesktopStyleApplicationLifet
         var row = window.GetVisualDescendants().OfType<Grid>().First(element => Equals(element.Tag, "SubtitleRow") && element.Bounds.Width > 0);
         Click(row, new Point(row.ColumnDefinitions[0].ActualWidth + 12, row.Bounds.Height / 2));
         Require(Help(window).Length == 0, "An outside click must dismiss the card.");
-        Inspect(row, new Point(row.ColumnDefinitions[0].ActualWidth + 12, row.Bounds.Height / 2), "Layer");
-        Inspect(grid, new Point(grid.ColumnDefinitions[0].ActualWidth + grid.ColumnDefinitions[1].ActualWidth + 12, grid.Bounds.Height / 2), "Start");
+        var layer = row.Children.OfType<Control>().Single(cell => Grid.GetColumn(cell) == 1);
+        Inspect(layer, Center(layer), "Layer");
+        var start = grid.Children.OfType<Control>().Single(cell => Grid.GetColumn(cell) == 2);
+        Inspect(start, Center(start), "Start");
         KeyEvent(grid, Key.Escape);
 
         var file = window.FindControl<MenuItem>("FileMenu")!;
