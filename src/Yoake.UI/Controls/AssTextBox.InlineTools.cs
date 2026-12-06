@@ -301,9 +301,11 @@ public sealed partial class AssTextBox
     }
 
     private AssEditorProjection.FoldedBlock? HitFold(PointerEventArgs e)
+        => _presenter is { } presenter ? HitFold(e.GetPosition(presenter)) : null;
+
+    private AssEditorProjection.FoldedBlock? HitFold(Point point)
     {
         if (_presenter is not { } presenter || Text != _projection.Display || HasPreedit) return null;
-        var point = e.GetPosition(presenter);
         var layout = presenter.TextLayout;
         var hit = layout.HitTestPoint(point);
         if (!hit.IsInside) return null;
@@ -315,6 +317,18 @@ public sealed partial class AssTextBox
                 layout.HitTestTextRange(fold.DisplayStart, 1).Any(bounds => bounds.Contains(point))) return fold;
         }
         return null;
+    }
+
+    internal string? GetInlineHelpTopic(Visual root, Point position)
+    {
+        if (_presenter is not { } presenter || Text != _projection.Display || HasPreedit ||
+            root.TranslatePoint(position, presenter) is not { } point) return null;
+        if (HitFold(point) is not null) return "edit/fold-ass-tags";
+        var hit = presenter.TextLayout.HitTestPoint(point);
+        if (!hit.IsInside || IsReadOnly || LoadInlineFonts is null) return null;
+        var source = SourceIndex(hit.TextPosition);
+        return _projection.FontArguments.Any(tag => tag.Name == "fn" && source >= tag.ValueStart && source < tag.End)
+            ? "font.inline" : null;
     }
 
     private bool TryExpandFold(PointerPressedEventArgs e)

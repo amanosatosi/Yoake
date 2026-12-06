@@ -211,16 +211,28 @@ public sealed partial class OptionsWindow : Window
             grid.Children.Add(new TextBlock{Text=label,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center});
             Grid.SetColumn(control,1);grid.Children.Add(control);row=grid;
         }
+        var settingHelp = new Help.HelpTopic(label, description, control switch
+        {
+            CheckBox => "settings.toggle",
+            NumericUpDown => "settings.number",
+            ComboBox => "settings.choice",
+            TextBox => "settings.text",
+            FontPicker => "settings.font",
+            _ => ""
+        });
+        control.SetValue(Help.ContextHelp.SettingProperty, settingHelp);
         if (allowReset && control is (NumericUpDown or ComboBox or TextBox or CheckBox or FontPicker))
         {
             var resetButton=new Button { Padding=new Thickness(3), MinWidth=24, VerticalAlignment=VerticalAlignment.Center,
                 Content=new PathIcon { Data=Yoake.UI.Icons.IconGeometries.Undo,Width=13,Height=13 } };
             ToolTip.SetTip(resetButton,"Reset "+label);
+            Help.ContextHelp.SetTopic(resetButton, "settings.reset");
             Avalonia.Automation.AutomationProperties.SetName(resetButton,"Reset "+label);
             resetButton.Click+=(_,_)=>{reset();Reload();};
             var rowWithReset=new Grid { ColumnDefinitions=new("*,Auto"),ColumnSpacing=4 };
             rowWithReset.Children.Add(row);Grid.SetColumn(resetButton,1);rowWithReset.Children.Add(resetButton);row=rowWithReset;
         }
+        row.SetValue(Help.ContextHelp.SettingProperty, settingHelp);
         ToolTip.SetTip(row,description);section.Rows.Children.Add(row);
         _rows.Add(new(category,label,category+" "+group+" "+label+" "+description,row,focusTarget??control,reload,reset));
     }
@@ -296,6 +308,7 @@ public sealed partial class OptionsWindow : Window
     {
         foreach(var control in new Control[] { _context,_filter,_commands,_bindings,_gesture,_capture,_hotkeyStatus })Register(control);
         var root=new Grid { Margin=new Thickness(14),RowDefinitions=new("Auto,Auto,*,Auto"),RowSpacing=8 };
+        Help.ContextHelp.SetTopic(root, "settings.hotkeys");
         var heading=new StackPanel { Spacing=8, Orientation=Orientation.Horizontal };heading.Children.Add(new TextBlock { Text="Context",VerticalAlignment=VerticalAlignment.Center });heading.Children.Add(_context);root.Children.Add(heading);
         _context.ItemsSource=Enum.GetValues<HotkeyContext>();_context.SelectedItem=HotkeyContext.Default;
         At(root,_filter,1);var body=new Grid { ColumnDefinitions=new("*,*"),ColumnSpacing=10 };At(root,body,2);body.Children.Add(_commands);

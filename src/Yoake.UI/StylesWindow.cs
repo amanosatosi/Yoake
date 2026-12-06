@@ -172,6 +172,7 @@ public sealed class StylesWindow : Window
         var scriptBar=new StackPanel{Orientation=Orientation.Horizontal,Spacing=2};Place(scriptBar,3,4);Place(_scriptList,3,3);
         var copyBar=new StackPanel{Name="StyleSharedToolbar",Spacing=4,Width=30,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};Place(copyBar,2,3);
         var pane=new Grid{Name="StyleEditorPane",RowDefinitions=new("30,*"),RowSpacing=5,Margin=new Thickness(4,0,0,0)};Grid.SetColumn(pane,5);Grid.SetRowSpan(pane,5);root.Children.Add(pane);
+        Help.ContextHelp.SetTopic(pane, "style.editor");
         _tabs.Styles.Add(new Style(selector=>selector.OfType<TabStripItem>())
         {
             Setters={new Setter(TabStripItem.FontSizeProperty,12d),new Setter(TabStripItem.FontWeightProperty,FontWeight.Normal),new Setter(TabStripItem.PaddingProperty,new Thickness(8,3)),new Setter(TabStripItem.MinWidthProperty,0d),new Setter(TabStripItem.MinHeightProperty,0d)}

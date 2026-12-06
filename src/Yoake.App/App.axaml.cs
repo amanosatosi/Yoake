@@ -9,6 +9,7 @@ using Yoake.Core.Settings;
 using Yoake.Core.Undo;
 using Yoake.Core.Workspace;
 using Yoake.UI;
+using Yoake.UI.Help;
 using Yoake.UI.Services;
 using Yoake.UI.ViewModels;
 
@@ -66,6 +67,9 @@ public partial class App : Application
 
             StartupDiagnostics.Checkpoint("MainWindowViewModel constructing");
             var viewModel = new MainWindowViewModel(registry, workspace, undo, theme, settingsStore, settings);
+            var contextualHelp = new ContextHelpController(() => viewModel.HotkeyProfile,
+                id => viewModel.Actions.TryGetValue(id, out var command) && command is Yoake.UI.Commands.RegistryCommand action
+                    ? action.Label : id);
             StartupDiagnostics.Checkpoint("MainWindowViewModel created; initial document created; commands registered");
             StartupDiagnostics.Checkpoint("MainWindow constructing");
             var window = new MainWindow();
@@ -122,12 +126,17 @@ public partial class App : Application
                 else if (_startup.AutomationLoadingAcceptance) new AutomationLoadingAcceptance(desktop, window, viewModel, _startup).Start();
                 else if (_startup.StyleImportAndFoldingAcceptance) new StyleImportAndFoldingAcceptance(desktop, window, viewModel, _startup).Start();
                 else if (_startup.IntelligentEditorAcceptance) new IntelligentEditorAcceptance(desktop, window, viewModel, _startup).Start();
+                else if (_startup.ContextHelpAcceptance) new ContextHelpAcceptance(desktop, window, viewModel, _startup).Start();
                 else if (_startup.LivePaintAcceptance) new LivePaintAcceptance(desktop, window, viewModel, _startup).Start();
                 else new UiStartupVerification(desktop, window, viewModel, _startup).Start();
             }
             desktop.MainWindow = window;
             StartupDiagnostics.Checkpoint("MainWindow assigned");
-            desktop.Exit += (_, _) => _backgroundJobs?.CancelAll();
+            desktop.Exit += (_, _) =>
+            {
+                contextualHelp.Dispose();
+                _backgroundJobs?.CancelAll();
+            };
         }
 
         base.OnFrameworkInitializationCompleted();

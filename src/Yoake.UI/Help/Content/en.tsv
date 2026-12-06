@@ -1,0 +1,171 @@
+# ID	Title	Description	Instructions	Tip	Commands
+help.intro		Hold F1 and left-click any part of Yoake to learn how to use it.
+help.unavailable	Contextual help	There is no help entry for this part of Yoake.	Try the nearest toolbar button, panel, or menu item.
+grid	Subtitle grid	The active row supplies the editor and timing controls. Batch operations use the selected rows.	Click a row to edit it. Use Ctrl or Shift to select several rows, then right-click for batch operations. Drag the header dividers to resize columns.		grid/line/next,grid/line/previous
+grid.column.number	Line number	The event’s position in the script.	Click the number to select the row. The arrow beside a number expands or collapses its fold.		grid/fold/toggle
+grid.column.layer	Layer	Controls drawing order when events overlap.	Set Layer in the edit area. For example, give a sign a higher layer to display it over dialogue at the same time.
+grid.column.start	Start	When the event becomes visible.	Edit Start above the grid or drag the orange marker on the audio timeline. Use video snap to align it precisely.		time/snap/start_video
+grid.column.end	End	The end boundary of the event.	Edit End above the grid or drag the blue audio marker. Use video snap to align it to the frame boundary.		time/snap/end_video
+grid.column.style	Style	The named style provides default font, paint, placement, and margins.	Choose a style above the grid. Use Style Manager for changes that should affect every line using the style.		styles/manage
+grid.column.actor	Actor	Labels a speaker or a group of events.	Enter a name in the edit area, then use Select Lines to find all events by that speaker.		tool/line/select
+grid.column.effect	Effect	Stores effects and labels that may be read by scripts or Mangetsu.	Edit it above the grid. Visual Lock adds or removes its lock flag while preserving other Effect values.		video/visual/lock
+grid.column.left	Left margin	Sets the space at the left edge in script units.	Edit Margin L above. Zero uses the style’s left margin.
+grid.column.right	Right margin	Sets the space at the right edge in script units.	Edit Margin R above. Zero uses the style’s right margin.
+grid.column.vertical	Vertical margin	Offsets top- or bottom-aligned text from the corresponding edge.	Edit Margin V above. Zero uses the corresponding style margin.
+grid.column.text	Event text	Shows the line’s text with the current grid display options.	Select the row to edit its source above. Use the grid display commands to hide tags or show hard line breaks.		grid/tag/cycle_hiding
+editor	Subtitle edit box	Edit the active event’s text and ASS overrides. Better View can show hard breaks and compact override data while retaining the source.	Select text before using a formatting button to affect just that range. Use the commit commands to stay on the line or advance.		edit/commit,edit/commit-next,text/insert/hard-newline,edit/fold-ass-tags
+edit/fold-ass-tags	ASS tag folding	Compact override blocks in the editor while preserving the ASS source.	Double-click a folded block to reveal its tags in place. Turn folding off when working on several nearby blocks.
+edit/better-view	Better View	Shows hard breaks as lines and compacts marked motion data.	Turn Better View off to work directly with the raw ASS event.
+editor.timing	Editor timing fields	Edit the active event’s start and end in time or frames.	Enter the times then commit. Frame mode is available with a video timing source.		edit/commit,time/snap/start_video,time/snap/end_video
+font.inline	Inline font selection	Preview families in the current font override without leaving the subtitle editor.	Put the caret in an existing \fn argument and use Up and Down. Enter accepts the shown family and Escape restores the previous value.	The wheel uses the font picker’s remembered filters.
+font.picker	Font picker	Browse families for the current field.	Open the arrow menu to browse, filter by writing system or language, or open Preview to compare faces with sample text.	Changing a filter preserves the current field value.
+text/format/font	Subtitle font override	Apply ASS font formatting to the current event or selection.	Select the range, choose a family, and confirm. To audition different families in an existing \fn tag, place the caret in its argument and use Up and Down.
+text/format/primary	Primary text color	Set the main fill color of the text.	Select the range first, then choose the fill color and compare it against the video background.
+text/format/bold	Bold text	Apply or toggle the ASS bold override.	Select the words to emphasize, then apply Bold. Check the result in the preview with the event’s font.
+text/format/italic	Italic text	Apply or toggle the ASS italic override.	Select the words to italicize, then apply Italic. Review the line in the preview.
+edit/show_original	Translator Mode	Shows the captured original on the right beside the editable translation.	Read the original and translate in the main editor. Use Insert Original to reuse source text or Revert to restore the snapshot.		edit/show_original,edit/insert_original,edit/revert
+edit/insert_original	Insert Original	Reuses the active line’s captured original.	Place the caret or select a range in the editable translation, then invoke Insert Original.
+edit/revert	Revert to original	Replaces the translation with the captured original.	Use when restarting a translation. Undo restores the previous edit if needed.
+edit/clear/text	Clear visible text	Clears dialogue text while retaining ASS tags and drawings.	Use to translate a line while keeping its formatting.
+edit/clear	Clear translation	Clears the full editable event text, including override tags.	Use to start a new translation with a clean text field.
+edit/line/join/next/translatormode	Join Next in Translator Mode	Combines the original snapshots and timings of adjacent events while retaining the current translation.	Use when one translation should span two source lines.
+grid/fold/create	Create line fold	Groups a range of events under its first row in the grid.	Select the first and last rows, then choose Create Fold. Use the first row’s arrow to reopen it.	Hidden events continue to render.
+grid/fold/toggle	Toggle line fold	Shows or hides the lines beneath the first row in a fold.	Click the fold arrow or invoke Toggle Fold on the header row. Nested folds remember their own state.
+audio.display	Audio display	Shows the waveform or spectrogram and the active event’s timing range.	Drag the orange or blue boundary to match speech. Click to seek, wheel to pan and Ctrl+wheel to zoom. Audition the selection before committing.		audio/play/selection,audio/commit,audio/go_to
+audio.ruler	Audio time ruler	Labels the visible portion of the audio timeline.	Wheel to pan and Ctrl+wheel to zoom around the pointer. Use the ruler to locate the next passage.		audio/zoom/in,audio/zoom/out
+audio.karaoke	Toshiki K-Timing	Divides an event into timed text slots.	Open audio and activate K-Timing. Split text into slots and drag their boundaries while listening. Commit timing to write the tags, or use Cancel to discard the pending edits.	Leaving the mode alone keeps pending work available for review.	audio/karaoke,audio/commit,karaoke/cancel
+audio/commit	Commit Timing	Publishes pending timing for the active line, including its karaoke plan when active.	Audition the range before committing. For dialogue timing, Next Line on Commit can move you to the next event.
+audio/opt/autocommit	Auto-commit timing	Applies dialogue timing changes after each adjustment.	Turn it off if you want to audition a pending range before committing manually.
+audio/opt/autonext	Next Line on Commit	Advances after applying dialogue timing.	Turn on when timing sequential speech. Turn off when refining the same line repeatedly.
+audio/opt/autoscroll	Autoscroll audio	Brings the timing range into view as you navigate lines.	Turn it off if you want to keep the current audio region in view while selecting other lines.
+audio/play/selection	Play audio selection	Auditions the current timing range, including pending boundary edits.	Move a boundary and play the selection again to check that it includes the full phrase.
+audio/play/line	Play current subtitle audio	Auditions the active event’s time range.	Use to hear the current line while working elsewhere in the timeline.
+audio/play/selection/before	Play before selection	Plays the half second before the start marker.	Use to check for clipped words just before the selected range.
+audio/play/selection/after	Play after selection	Plays the half second after the end marker.	Use to check for speech trailing past the selected range.
+AudioHorizontalZoom	Audio zoom	Changes how much time fits in the waveform.	Zoom in for fine timing and out to see neighboring lines.		audio/zoom/in,audio/zoom/out
+AudioIntensity	Audio display intensity	Changes waveform height or spectrogram intensity.	Increase it to see quiet sections. Use the volume link to choose whether this also controls playback level.
+AudioVolume	Audio playback volume	Adjusts playback while timing.	Unlink intensity and volume to adjust playback level independently.
+AudioMode	Audio display mode	Chooses an amplitude waveform or a frequency spectrogram.	Try the spectrogram to spot quiet consonants or distinguish speech from other sounds.
+audio.timing-options	Audio timing options	Controls timing steps, snapping, and boundary placement.	Review the values before applying, then try the same timing gesture again on the waveform.
+video.preview	Video preview	Composites the active document’s subtitles over the current frame.	Seek to a frame where your line is visible. Use the visual tools to edit its ASS geometry in the preview.		video/play
+video.seek	Video seek bar	Chooses a position in the video without editing subtitle timing.	Click or drag to inspect a frame, then use a timing command to place the active event’s boundary.		video/frame/next,video/frame/previous
+video/play	Video playback	Plays or pauses at the current position.	Seek before the event and play to review when the subtitles enter and leave. Play Line limits playback to one event.
+video/play/line	Play line in video	Plays just the active event’s interval.	Select an event and invoke Play Line to review it in context.
+video/tool/crosshair	Crosshair	Shows the pointer’s script coordinates.	Move over the picture to locate a point. For edits, select a geometry tool.
+video/tool/position	Position and movement	Edits the event’s anchor in the picture.	Select a visible line and drag its position handle. Change the tool mode to work with move endpoints.
+video/tool/rotatez	Rotate around Z	Changes the angle of the subtitle in the picture plane.	Drag the rotation handle to align a sign with a slanted edge.
+video/tool/rotatexy	Rotate around X and Y	Tilts the subtitle on horizontal and vertical axes.	Drag the rotation handles and compare the resulting tilt with the picture.
+video/tool/scale	Scale	Resizes the subtitle glyphs through ASS overrides.	Drag the scale handles while comparing the text proportions to the object in the frame.
+video/tool/clip	Rectangle clip	Masks the subtitle with a rectangle.	Drag out a rectangle and adjust its handles. Use an inverse clip to mask the area inside it.
+video/tool/vectorclip	Vector clip	Uses an ASS path to mask a subtitle.	Trace the mask with line or Bézier modes. Switch to Select to adjust existing points.
+video/tool/drawing	Vector drawing	Creates and edits ASS drawings in the preview.	Choose New Drawing to create an event, then add line or Bézier segments. Switch to Select to position points.
+video/tool/perspective	Perspective	Maps the subtitle to a plane in the frame.	Select a visible event and move the corners to match the scene.
+video/tool/curvedtext	Curved text	Positions text on a Mangetsu curve.	Adjust the curve in the preview and use the anchor controls to move the text relative to the curve.
+video/tool/shear	Shear	Slants subtitle geometry.	Drag the visual handles and compare the text edges to the reference image.
+video/tool/tags	Numeric ASS tags	Changes numeric overrides from the video preview.	Select a tag and operation in the toolbar, then adjust the visible subtitle.
+video/visual/lock	Visual Lock	Protects selected events from visual-tool edits.	Lock finished events while editing neighboring signs. Unlock them before adjusting their geometry again.
+VideoJumpDialog	Jump to frame or time	Seeks to a precise position in the video.	Enter a frame or time, then confirm. Use it to revisit a reference frame.
+styles/manage	Style Manager	Organizes script styles and reusable library collections.	Select a style to edit and preview it. Copy styles into the script to assign them to lines, or copy script styles to the library for reuse.		styles/manage
+style.editor	Style Editor	Sets rendering defaults for the selected style.	Use the tabs for font, alignment, margins, and Mangetsu extensions. Enter a representative preview sample before applying.
+StyleImportDialog	Import Styles	Copies style definitions from another subtitle script.	Choose styles and resolve matching names. Check the resolution warning when moving styles between differently sized scripts.
+tool/font_manager	Font Manager	Browses installed families and fonts attached to the active script.	Filter by writing system or language and select a family to preview its faces. Use Favorites or collections to organize fonts.		tool/font_manager
+FontGroups	Font collections	Narrows the catalog to a collection or Favorites.	Use the collection controls to organize selected families. Removing a collection leaves the fonts available.
+FontFamilies	Font families	Lists families matching search and filters.	Select a family to see its faces. Use Ctrl or Shift to select several for organization.
+FontSearch	Font search	Finds a family by name, style or weight in the current filters.	If the font is missing, clear the search or select the full catalog before trying again.
+FontPreview	Font face preview	Shows the selected face with a sample.	Paste representative words into the sample field to compare actual shaping across faces.
+automation/manager	Automation Manager	Shows which scripts were loaded and where they were found.	Load a script, select it to inspect details, or reload after editing it. Available macros appear in the Automation menu.		automation/manager
+automation/paths	Automation search paths	Controls where Automation searches for scripts or includes.	Review the autoload and include directories before rescanning.
+automation/layout	Automation layout	Organizes macros in the Automation interface.	Put frequently used actions where you can reach them quickly. Use Automation Manager to investigate missing macros.
+automation/export	Export with Automation	Processes an output copy of the subtitles with export filters.	Choose the filters and their order, then select an output file.
+dialog.automation	Automation script dialog	Displays fields and actions defined by the current script.	Review the input values before confirming the operation.
+mangetsu/metadata	Mangetsu metadata	Stores override metadata for a style or actor.	Choose a target and edit the override block. Preview a line that uses that target to see the combined result.
+edit/mangetsu/alignment	Mangetsu text alignment	Controls paragraph alignment of subtitle text.	Select the text and choose the alignment, then inspect how multiple lines line up in the video preview.
+edit/mangetsu/gradient	Mangetsu gradient	Creates a gradient override for subtitle text.	Choose a paint channel and adjust the stops. Compare the result against the video.
+dialog.color	ASS color editor	Controls subtitle paint and opacity.	Choose a color or enter its ASS value. Check the preview before confirming.
+script-info/edit	Script Info	Edits ASS document metadata, including script resolution.	Check the authoring resolution before changing its values. Use Resample Resolution if existing subtitle geometry should follow the change.
+app/options	Settings	Controls preferences and shortcuts for your profile.	Find an option through the category list or search. Apply saves staged changes; OK also closes Settings.
+settings.hotkeys	Keyboard shortcuts	Edits bindings by command and context.	Choose a command and context, then add, replace, or remove a binding. Apply to publish the changes.	Plain F1 opens contextual help.
+settings.toggle		Turn this setting on or off. Apply or OK saves the change.
+settings.number		Enter a value or use the step buttons. Apply or OK saves the change.
+settings.choice		Open the list and choose a value. Apply or OK saves the change.
+settings.text		Enter or edit the value. Apply or OK saves the change.
+settings.font		Use the font browser to choose a family. Apply or OK saves the change.
+settings.reset	Reset this setting	Restores the default in the Settings draft.	Use Apply or OK to save the restored value.
+subtitle/new	New subtitle tab	Starts a separate subtitle document in this workspace.	Open a new tab to start another script while keeping the current document and its media open.
+subtitle/open	Open subtitles	Loads an existing subtitle file into the workspace.	Choose a script. Use Open with Character Set if text from a legacy file displays incorrectly.
+subtitle/save	Save subtitles	Writes the current script to disk.	Save periodically during editing. On first save, choose a destination.
+subtitle/save-as	Save As	Writes the current script to a different path.	Use a new name when saving a separate version.
+subtitle/close	Close subtitle tab	Closes this document and its editing session.	Yoake offers to save unsaved edits before closing.
+edit/undo	Undo	Reverses the last operation in the current document’s history.	Use after formatting, timing or a batch edit to restore the prior values.
+edit/redo	Redo	Reapplies the operation last undone in the active document.	Use after undoing to return to the newer edit.
+edit/find	Find / Replace	Searches or replaces event content.	Choose a field and scope, then use Find Next to review matches before replacing.
+tool/line/select	Select Lines	Builds a selection by matching ASS event fields.	Choose a field and match rule, for example all events for one actor before a batch edit.
+time/shift	Shift Times	Moves event timing by an offset.	Choose the rows and timing boundaries to shift. For example, move every event after a change to the video lead-in.
+grid/delete	Delete selected lines	Removes the selected events from the script.	Check the selection first. Undo restores the removed events.
+grid/duplicate	Duplicate lines	Creates copies of selected events.	Duplicate a line to create a variant with separate text or timing.
+grid/toggle-comment	Comment or uncomment lines	Toggles whether selected events are comments.	Use comments for notes or alternate lines you want to keep in the file without rendering them.
+KanjiTimingDialog	Kanji Timing Copier	Transfers karaoke timing from a timed line to corresponding text.	Choose source and destination lines, associate syllable groups, and apply the result.
+FontCollectorDialog	Fonts Collector	Inspects fonts used by the script and collects them for distribution.	Run a font check and review missing fonts or glyphs before exporting the files.	Check font redistribution terms before sharing them.
+AttachmentsDialog	ASS Attachments	Shows the fonts and graphics embedded in the active ASS file.	Use Import to attach a file or Extract to save a copy to disk.
+ResampleDialog	Resample Resolution	Adapts existing ASS geometry to a target script resolution.	Choose the dimensions and review the transformation options. Compare the result with the target video after applying.
+RecoveryDialog	Recover Subtitles	Lists saved editor snapshots.	Restore a snapshot in its own tab and inspect it before saving.
+TimingPostprocessDialog	Timing Postprocessor	Applies batch timing rules to a chosen set of lines.	Review the enabled rules and scope before applying. Check neighboring timings in the audio display afterward.
+SubtitleEncodingDialog	Character encoding	Decodes a file with a chosen character set.	Select the encoding the file was saved in and inspect non-Latin text after opening.
+PasteOverDialog	Paste Over	Copies selected fields over existing events.	Leave timing fields unchecked if you only want to replace text or styles.
+AudioTrackDialog	Audio streams	Chooses an audio stream for playback and timing.	Select the desired language or stream, confirm, and check the result in the waveform.
+SubtitleTrackDialog	Embedded subtitle streams	Loads subtitles stored in a media file.	Select the track you want to edit. Save it to a subtitle file when ready.
+MotionTrackingWindow	Motion Track	Tracks motion in the picture for application to subtitle events.	Choose a target, track its movement, and check the results before applying the motion data.
+ApplicationLogDialog	Application log	Shows startup and operation diagnostics.	Look for entries near the time of the operation you are investigating.
+toolbar	Main toolbar	Provides quick access to common file, timing and editing actions.	Hold F1 and click an individual action to see how to use it and its current bindings.
+menu.file	File menu	Opens, saves, imports and recovers subtitle documents.	Use New to start a tab. Check which tab is active before saving or replacing a document.
+audio/timing/options	Audio timing options	Sets the timing increments, thresholds and navigation behavior used during audio timing.	Review the values, then try the same timing adjustment again to see how the new settings behave.
+audio/karaoke	Toshiki K-Timing	Times individual syllables inside the active event.	Open audio and enter K-Timing. Split the text into slots, drag boundaries, then use Commit Timing to write the tags.		audio/commit,karaoke/cancel
+karaoke/cancel	Cancel pending karaoke edits	Discards the uncommitted timing plan.	Use to abandon the current slot changes. To keep them, commit timing first.
+audio/play/selection/begin	Play beginning of selection	Plays the first half second of the selection.	Use it to check the onset without replaying a lengthy line.
+audio/play/selection/end	Play end of selection	Plays the last half second of the selection.	Use it to check where speech ends without replaying the whole line.
+audio/play/to_end	Play to end of audio	Continues playback from the selection toward the end of the audio.	Use it to listen for the next cue.
+audio/stop	Stop audio	Stops the current audio audition.	Adjust the boundaries or seek elsewhere before starting playback again.
+audio/go_to	Go to selection	Brings the active timing range into view.	Use after panning away from the current subtitle’s audio.
+audio/zoom/*		Changes how much audio time fits on screen.	Zoom in to position boundaries precisely. Zoom out to see the surrounding dialogue.
+time/lead/*		Adds lead time at the applicable edge of an event.	Use after aligning the markers to speech, then review the margins around the event.
+time/snap/*		Aligns a timing boundary or range to a position in the video.	Seek to the reference frame before applying the command and check the resulting times in the grid.
+timing/jump-start	Jump to subtitle start	Seeks the video to the beginning of the active event.	Use to inspect the first visible frame while leaving its timing as written.
+timing/jump-end	Jump to subtitle end	Seeks the video to the active event’s end boundary.	Use to inspect a cut near the end of the subtitle.
+grid/fold/*		Changes how folded ranges are shown or organized in the subtitle grid.	Select a fold header for operations on selected folds. The All commands apply throughout the document.
+grid/sort/*		Reorders events by the chosen grid field.	Use the selected-block commands to limit sorting to selected ranges. Review neighboring lines before saving.
+video/vector/*		Changes how points and segments in the active vector clip are edited.	Choose the operation in the toolbar, then work on the path in the video preview.
+video/drawing/*		Changes how the active ASS drawing is edited.	Select a drawing event and choose the operation, then work on its points in the video preview.
+video/frame/*		Works with the displayed video frame or navigates to another frame.	Check the frame readout when you need to align an event with a shot cut.
+video/curve/*		Adjusts text set on a Mangetsu curve.	Select its event and compare the curve and glyph placement in the video preview.
+automation/load	Load Automation script	Adds a script to the current Automation session.	Choose a script file, then inspect its status in Automation Manager before running its macros.
+automation/reload	Reload Automation script	Reads the script again after changes to its file.	Select the script in Automation Manager and reload it, then check its status.
+automation/remove	Remove Automation script	Removes the selected script from its current loaded scope.	Check which entry is selected in Automation Manager before removing it.
+settings.AudioHorizontalZoom	Audio zoom default	Sets how much time the waveform displays by default.	Choose a value that fits the amount of dialogue you usually time, then inspect the result in the editor.
+settings.AudioDragNearestMarker	Adjust the nearest marker	Lets you start a timing drag outside the marker’s immediate grab area.	Enable it to adjust the nearest boundary with a left drag. Leave it off if you often click between the boundaries to seek.
+settings.DialogTimeChanger	Dialog Time Changer	Enables alternate boundary editing using Shift and a left drag.	Use it to trim, split, or move adjacent dialogue boundaries on the waveform. Check both affected events after the gesture.
+settings.UseFirstVideoResolution	Use first video’s resolution	Sets a new unsaved script’s PlayRes from the first video you open.	Enable it when starting scripts from the video’s dimensions. Disable it to start with your configured defaults.
+settings.BackupEnabled	Back up on save	Preserves a copy of the previous on-disk version before saving over it.	Set the backup directory in this page if you want those copies stored outside the current profile.
+OptionsApply	Apply settings	Publishes changes while leaving Settings open.	Use it to check how changed preferences affect the workspace before closing Settings.
+OptionsOk	Save and close Settings	Publishes staged changes and closes the dialog.	Use it once the settings and shortcuts are ready.
+OptionsCancel	Cancel Settings	Discards staged changes since the last successful Apply.	Use it to leave Settings without keeping the latest adjustments.
+OptionsSearch	Search settings	Finds preferences or hotkey commands by name or description.	Type a term, select a match, and make the adjustment on the corresponding page.
+video/open	Open video	Loads a video into the active subtitle tab.	Choose the media that the script targets. Once it is indexed, scrub to a frame to review subtitle placement.
+video/close	Close video	Detaches the video from the current subtitle tab.	Use before switching to another source or when working with the script and audio alone.
+audio/open	Open audio	Loads a sound source into the active subtitle tab.	Choose the file, then use the waveform to find and time speech. Use Open Audio from Video to time an embedded stream.
+audio/close	Close audio	Detaches the audio source from the current subtitle tab.	Use it when replacing the source. Commit or resolve pending timing before returning to the file for delivery.
+video/jump	Jump to frame or time	Seeks to a precise position in the video.	Enter an exact frame number or time, for example when revisiting a shot change.
+video/zoom/*		Changes how large the picture appears inside the editor.	Zoom in to place handles accurately and out to inspect the full composition.
+subtitle/select/visible	Select visible subtitles	Selects events displayed at the current video position.	Seek to a frame, then select visible lines to edit overlapping events together.
+time/frame/current	Shift to current frame	Moves timing so the active line aligns with the current video frame.	Seek to the target and select the lines to shift. Check how the shifted lines relate to neighboring events.
+subtitle/attachment	ASS Attachments	Manages embedded font and graphic files in the active script.	Use Import to embed a file and Extract to save a copy. Confirm any removal before saving the script.
+tool/font_collector	Fonts Collector	Finds required fonts and prepares copies for distribution.	Run a check, inspect missing fonts or glyphs, and choose an output option if you need to copy files.
+tool/resampleres	Resample Resolution	Adapts existing subtitle geometry to new script dimensions.	Choose the target resolution and preview the changes before applying, especially for signs with custom positioning.
+grid/tag/cycle_hiding	Grid tag display	Cycles how override blocks appear in the subtitle grid.	Use a compact view when comparing dialogue, or show the full tags to inspect formatting across rows.
+subtitle/open/autosave	Recover Subtitles	Opens the list of recoverable editing snapshots.	Restore the appropriate version in its own tab and review it before saving.
+subtitle/open/charset	Open with character set	Decodes a subtitle file with a chosen legacy encoding.	Select the encoding used by the source file, then inspect accented or complex-script text before editing.
+subtitle/open/video	Open subtitles from video	Imports an embedded subtitle track into the workspace.	Choose the video and select the track. Save the imported subtitles as a separate file when ready.
+video/tool/shift	Shift geometry	Moves ASS drawing or clip coordinates through the video preview.	Select the affected event and choose the geometry to shift before adjusting the preview.
+video/tool/distort	Distort	Adjusts the shape of a subtitle through visual geometry overrides.	Select a displayed event and adjust the controls while checking the result in the frame.
+edit/show-motion-data	Show motion data	Shows the contents of compacted motion blocks in the editor.	Enable this when editing or checking the underlying tracking overrides, then use Better View to return to ordinary authoring.
+grid/display/mangetsu-metadata	Show Mangetsu metadata	Changes the grid’s visibility for Mangetsu metadata rows.	Show them when inspecting inherited definitions and hide them during ordinary dialogue editing.
+tool/translation_assistant	Translation Assistant	Opens the guided translation editor.	Work through the source lines in order and review each edited line before advancing.

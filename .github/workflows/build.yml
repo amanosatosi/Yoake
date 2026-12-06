@@ -337,6 +337,27 @@ jobs:
         run: python ci/create_myanmar_font_fixtures.py artifacts/editor-fixtures
       - name: Configure desktop for default workspace verification
         run: .\ci\set_ui_verification_display.ps1
+      - name: Verify packaged F1 contextual help
+        if: ${{ !cancelled() && steps.portable_native.conclusion == 'success' }}
+        shell: pwsh
+        run: |
+          $output = New-Item -ItemType Directory -Force -Path artifacts/context-help-verification
+          $report = Join-Path $output.FullName 'verification.txt'
+          $profile = Join-Path $output.FullName 'profile'
+          $fixtures = (Resolve-Path artifacts/editor-fixtures).Path
+          $arguments = '--verify-ui-context-help "{0}" --profile-directory "{1}" --verification-media "{2}"' -f $report, $profile, $fixtures
+          $process = Start-Process -FilePath (Resolve-Path artifacts/Yoake/Yoake.exe).Path -ArgumentList $arguments -WindowStyle Hidden -PassThru
+          try {
+            if (-not $process.WaitForExit(60000)) { throw 'Packaged contextual help verification timed out.' }
+            if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
+            if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report) -or
+                (Get-Content -LiteralPath $report -Raw) -notmatch '(?m)^PASS:') {
+              throw "Packaged contextual help verification failed: $($process.ExitCode)"
+            }
+          } finally {
+            if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
+            $process.Dispose()
+          }
       - name: Verify packaged ASS folding, column layout, and font wheel
         if: ${{ !cancelled() && steps.portable_native.conclusion == 'success' }}
         shell: pwsh

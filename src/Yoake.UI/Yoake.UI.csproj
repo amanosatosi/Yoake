@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />
+    <EmbeddedResource Include="Help\Content\*.tsv" LogicalName="Yoake.Help.%(Filename).tsv" />
     <AvaloniaResource Include="..\..\assets\icons\app\aegisub-3.2.2.png" Link="Assets\aegisub-3.2.2.png" />
     <AvaloniaResource Include="..\..\assets\icons\app\yoake-logo.svg" Link="Assets\yoake-logo.svg" />
   </ItemGroup>
