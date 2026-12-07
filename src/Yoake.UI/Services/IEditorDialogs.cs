@@ -59,6 +59,8 @@ public interface IEditorDialogs
     Task<UnsavedChoice> ConfirmUnsavedAsync(string title);
     Task<bool> ConfirmRevertAsync();
     Task<bool> ConfirmLinkedFilesAsync(IReadOnlyList<string> paths,CancellationToken token) => Task.FromResult(false);
+    async Task<int> ChooseVideoResolutionAsync(string title, string message, string[] choices, int initial, CancellationToken token)
+        => await ConfirmVideoResolutionAsync(title, message, choices[Math.Clamp(initial, 0, choices.Length - 1)], token) ? Math.Clamp(initial, 0, choices.Length - 1) : -1;
     Task<bool> ConfirmVideoResolutionAsync(string title,string message,string accept,CancellationToken token) => Task.FromResult(false);
     Task<string?> ReadClipboardAsync();
     Task<PasteOverFields?> ShowPasteOverAsync(PasteOverFields initial,CancellationToken token=default)=>Task.FromResult<PasteOverFields?>(null);

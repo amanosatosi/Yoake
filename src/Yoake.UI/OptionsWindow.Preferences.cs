@@ -123,14 +123,14 @@ public sealed partial class OptionsWindow
         NumberPreference("Video/Visual Tools", "Shape handle size", "Visual handle diameter in logical pixels. The hit area grows with the handle.",
             "VisualHandleSize", 4, 24, p => p.VisualHandleSize, (p, value) => p with { VisualHandleSize = value });
         const string resolution = "Video/Resolution & Color Matrix";
-        TogglePreference(resolution, "Use the first video’s resolution for new scripts", "Set PlayRes when first opening video in an unsaved new document.",
+        TogglePreference(resolution, "Automatic script resolution", "Leave PlayRes unset in new scripts until video is opened.",
             "UseFirstVideoResolution", p => p.UseFirstVideoResolution, (p, value) => p with { UseFirstVideoResolution = value });
         NumberPreference(resolution, "Default script width", "PlayResX for new subtitle documents.", "DefaultScriptWidth",
             1, 16384, p => p.DefaultScriptWidth, (p, value) => p with { DefaultScriptWidth = value });
         NumberPreference(resolution, "Default script height", "PlayResY for new subtitle documents.", "DefaultScriptHeight",
             1, 16384, p => p.DefaultScriptHeight, (p, value) => p with { DefaultScriptHeight = value });
         ChoicePreference<ScriptResolutionMismatchMode>(resolution, "Script resolution mismatch", "Use the existing resampler to match PlayRes to the video dimensions.",
-            "ScriptResolutionMismatch", [(ScriptResolutionMismatchMode.Never, "Never"), (ScriptResolutionMismatchMode.Ask, "Ask"), (ScriptResolutionMismatchMode.Resample, "Always resample")],
+            "ScriptResolutionMismatch", [(ScriptResolutionMismatchMode.Never, "Never"), (ScriptResolutionMismatchMode.Ask, "Ask"), (ScriptResolutionMismatchMode.Resample, "Always resample (ask if aspect ratio changes)")],
             p => p.ScriptResolutionMismatch, (p, value) => p with { ScriptResolutionMismatch = value });
         ChoicePreference<MissingLayoutResolutionMode>(resolution, "Set missing layout resolution", "Supply LayoutRes when it is absent.",
             "MissingLayoutResolution", [(MissingLayoutResolutionMode.Never, "Never"), (MissingLayoutResolutionMode.Ask, "Ask"),

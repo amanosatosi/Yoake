@@ -883,6 +883,32 @@ public partial class MainWindow : Window, IEditorDialogs
         token.ThrowIfCancellationRequested();
         return result == 0;
     }
+    public async Task<int> ChooseVideoResolutionAsync(string title, string message, string[] choices, int initial, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var dialog = new Window { Title = title, Width = 460, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var panel = new StackPanel { Margin = new Thickness(18), Spacing = 10 };
+        panel.Children.Add(new TextBlock { Text = message, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        var selected = Math.Clamp(initial, 0, choices.Length - 1);
+        for (var i = 0; i < choices.Length; i++)
+        {
+            var index = i;
+            var radio = new RadioButton { Content = choices[i], GroupName = "VideoResolutionChoice", IsChecked = i == selected };
+            radio.IsCheckedChanged += (_, _) => { if (radio.IsChecked == true) selected = index; };
+            panel.Children.Add(radio);
+        }
+        var buttons = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right };
+        var ok = new Button { Content = "OK", IsDefault = true };
+        var cancel = new Button { Content = "Cancel", IsCancel = true };
+        ok.Click += (_, _) => dialog.Close(selected);
+        cancel.Click += (_, _) => dialog.Close(-1);
+        buttons.Children.Add(ok); buttons.Children.Add(cancel); panel.Children.Add(buttons);
+        dialog.Content = panel;
+        using var registration = token.Register(() => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (dialog.IsVisible) dialog.Close(-1); }));
+        var result = await dialog.ShowDialog<int?>(this) ?? -1;
+        token.ThrowIfCancellationRequested();
+        return result;
+    }
     public async Task<bool> ConfirmVideoResolutionAsync(string title, string message, string accept, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();

@@ -97,8 +97,8 @@ public sealed partial class MainWindowViewModel
     {
         warning = null;
         var preferences = UserPreferences;
-        var editor = new SubtitleEditor(AssDocument.CreateEmpty());
-        editor.SetScriptInfo(new Dictionary<string, string>
+        var editor = new SubtitleEditor(AssDocument.CreateEmpty(preferences.UseFirstVideoResolution));
+        if (!preferences.UseFirstVideoResolution) editor.SetScriptInfo(new Dictionary<string, string>
         {
             ["PlayResX"] = preferences.DefaultScriptWidth.ToString(CultureInfo.InvariantCulture),
             ["PlayResY"] = preferences.DefaultScriptHeight.ToString(CultureInfo.InvariantCulture)

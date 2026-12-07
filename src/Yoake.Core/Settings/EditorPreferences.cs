@@ -34,12 +34,12 @@ public sealed record EditorPreferences
     public string? ScreenshotDirectory { get; init; }
     public bool AutomaticBackup { get; init; }
     public string? BackupDirectory { get; init; }
-    public int DefaultScriptWidth { get; init; } = 1920;
-    public int DefaultScriptHeight { get; init; } = 1080;
-    public bool UseFirstVideoResolution { get; init; }
-    public ScriptResolutionMismatchMode ScriptResolutionMismatch { get; init; }
-    public MissingLayoutResolutionMode MissingLayoutResolution { get; init; }
-    public LayoutResolutionMismatchMode LayoutResolutionMismatch { get; init; }
+    public int DefaultScriptWidth { get; init; } = 1280;
+    public int DefaultScriptHeight { get; init; } = 720;
+    public bool UseFirstVideoResolution { get; init; } = true;
+    public ScriptResolutionMismatchMode ScriptResolutionMismatch { get; init; } = ScriptResolutionMismatchMode.Ask;
+    public MissingLayoutResolutionMode MissingLayoutResolution { get; init; } = MissingLayoutResolutionMode.Ask;
+    public LayoutResolutionMismatchMode LayoutResolutionMismatch { get; init; } = LayoutResolutionMismatchMode.AspectRatioChanges;
     public CharacterCounterPreferences CharacterCounter { get; init; } = new();
     public FontAreaPreferences EditFont { get; init; } = new();
     public FontAreaPreferences GridFont { get; init; } = new();
@@ -49,9 +49,9 @@ public sealed record EditorPreferences
     {
         LinkedFiles = Enum.IsDefined(LinkedFiles) ? LinkedFiles : LinkedFilePolicy.Always,
         StartupDocument = Enum.IsDefined(StartupDocument) ? StartupDocument : StartupDocumentMode.NewDocument,
-        ScriptResolutionMismatch = Enum.IsDefined(ScriptResolutionMismatch) ? ScriptResolutionMismatch : ScriptResolutionMismatchMode.Never,
-        MissingLayoutResolution = Enum.IsDefined(MissingLayoutResolution) ? MissingLayoutResolution : MissingLayoutResolutionMode.Never,
-        LayoutResolutionMismatch = Enum.IsDefined(LayoutResolutionMismatch) ? LayoutResolutionMismatch : LayoutResolutionMismatchMode.Never,
+        ScriptResolutionMismatch = Enum.IsDefined(ScriptResolutionMismatch) ? ScriptResolutionMismatch : ScriptResolutionMismatchMode.Ask,
+        MissingLayoutResolution = Enum.IsDefined(MissingLayoutResolution) ? MissingLayoutResolution : MissingLayoutResolutionMode.Ask,
+        LayoutResolutionMismatch = Enum.IsDefined(LayoutResolutionMismatch) ? LayoutResolutionMismatch : LayoutResolutionMismatchMode.AspectRatioChanges,
         RecentFilesLimit = Math.Clamp(RecentFilesLimit, 0, 100), FindReplaceHistoryLimit = Math.Clamp(FindReplaceHistoryLimit, 0, 100),
         UndoLimit = Math.Clamp(UndoLimit, 0, 10000),
         DefaultSubtitleStyle = string.IsNullOrWhiteSpace(DefaultSubtitleStyle) || DefaultSubtitleStyle.IndexOfAny([',','\r','\n']) >= 0
@@ -60,8 +60,8 @@ public sealed record EditorPreferences
         ScreenshotDirectory = Clean(ScreenshotDirectory), BackupDirectory = Clean(BackupDirectory),
         VisualHandleSize = VisualHandleSize is >=4 and <=24 ? VisualHandleSize : 8,
         ToolbarIconSize = ToolbarIconSize is >=12 and <=28 ? ToolbarIconSize : 16,
-        DefaultScriptWidth = DefaultScriptWidth is >=1 and <=16384 ? DefaultScriptWidth : 1920,
-        DefaultScriptHeight = DefaultScriptHeight is >=1 and <=16384 ? DefaultScriptHeight : 1080,
+        DefaultScriptWidth = DefaultScriptWidth is >=1 and <=16384 ? DefaultScriptWidth : 1280,
+        DefaultScriptHeight = DefaultScriptHeight is >=1 and <=16384 ? DefaultScriptHeight : 720,
         CharacterCounter = (CharacterCounter ?? new()).Normalize(), EditFont = (EditFont ?? new()).Normalize(),
         GridFont = (GridFont ?? new()).Normalize(), OriginalFont = (OriginalFont ?? new()).Normalize()
     };
