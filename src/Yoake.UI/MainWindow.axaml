@@ -743,9 +743,9 @@
 
           <Grid Name="LineTimingGroup" ColumnSpacing="2" Margin="0,0,3,0">
 <Grid.ColumnDefinitions><ColumnDefinition Width="{DynamicResource YoakeUiTimeFieldWidth}" /><ColumnDefinition Width="{DynamicResource YoakeUiTimeFieldWidth}" /><ColumnDefinition Width="{DynamicResource YoakeUiDurationFieldWidth}" /></Grid.ColumnDefinitions>
-<TextBox Name="LineStart" help:ContextHelp.Topic="editor.timing" Grid.Column="0" Text="{Binding EditorDraft.TimingStart, Mode=TwoWay}" Padding="3,0" ToolTip.Tip="Start time or first frame" />
-<TextBox Name="LineEnd" help:ContextHelp.Topic="editor.timing" Grid.Column="1" Text="{Binding EditorDraft.TimingEnd, Mode=TwoWay}" Padding="3,0" ToolTip.Tip="End time or last frame" />
-<TextBox Name="LineDuration" Grid.Column="2" Text="{Binding EditorDraft.TimingDuration, Mode=TwoWay}" Padding="3,0" ToolTip.Tip="Duration in time or inclusive frame count" />
+<controls:AssTimeBox Name="LineStart" TimeMode="{Binding !TimingByFrames}" help:ContextHelp.Topic="editor.timing" Grid.Column="0" Text="{Binding EditorDraft.TimingStart, Mode=TwoWay}" Padding="3,0" ToolTip.Tip="Start time or first frame" />
+<controls:AssTimeBox Name="LineEnd" TimeMode="{Binding !TimingByFrames}" help:ContextHelp.Topic="editor.timing" Grid.Column="1" Text="{Binding EditorDraft.TimingEnd, Mode=TwoWay}" Padding="3,0" ToolTip.Tip="End time or last frame" />
+<controls:AssTimeBox Name="LineDuration" TimeMode="{Binding !TimingByFrames}" Grid.Column="2" Text="{Binding EditorDraft.TimingDuration, Mode=TwoWay}" Padding="3,0" ToolTip.Tip="Duration in time or inclusive frame count" />
 </Grid>
 <Grid Name="StyleControls" Width="145" ColumnDefinitions="*,24" ColumnSpacing="2" Margin="0,0,3,0">
 <ComboBox Name="LineStyle" VerticalAlignment="Center" ItemsSource="{Binding LineStyleChoices}" SelectedItem="{Binding EditorDraft.Style, Mode=TwoWay}" HorizontalAlignment="Stretch" Padding="3,0" ToolTip.Tip="Style" MinHeight="{DynamicResource YoakeUiRowHeight}" />

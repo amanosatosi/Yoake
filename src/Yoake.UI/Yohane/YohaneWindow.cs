@@ -7,6 +7,7 @@ using Yoake.Core.Audio;
 using Yoake.Core.Subtitles;
 using Yoake.Core.Yohane;
 using Yoake.UI.ViewModels;
+using Yoake.UI.Controls;
 
 namespace Yoake.UI.Yohane;
 
@@ -40,8 +41,8 @@ internal sealed class YohaneWindow : YohaneDialog
         Name = "YohanePastedLyrics", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
         MinHeight = 58, MaxHeight = 110, Watermark = "Paste one Japanese lyric per line"
     }, "yohane/lyrics");
-    private readonly TextBox _start = Topic(new TextBox { Width = 95, Name = "YohaneAudioStart" }, "yohane/range");
-    private readonly TextBox _end = Topic(new TextBox { Width = 95, Name = "YohaneAudioEnd" }, "yohane/range");
+    private readonly AssTimeBox _start = Topic(new AssTimeBox { Width = 95, Name = "YohaneAudioStart" }, "yohane/range");
+    private readonly AssTimeBox _end = Topic(new AssTimeBox { Width = 95, Name = "YohaneAudioEnd" }, "yohane/range");
     private readonly StackPanel _form = new() { Spacing = 7 };
     private readonly StackPanel _readings = Topic(new StackPanel { Spacing = 5 }, "yohane/readings");
     private readonly TextBox _results = Topic(new TextBox

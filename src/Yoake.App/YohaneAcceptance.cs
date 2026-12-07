@@ -41,6 +41,18 @@ internal sealed class YohaneAcceptance(IClassicDesktopStyleApplicationLifetime d
         var dialog = await Until(() => window.OwnedWindows.SingleOrDefault(item => item.Name == "YohaneAutomaticKaraoke" && item.IsVisible));
         Require(!Directory.Exists(data), "Opening Automatic K-Timing must not install or download anything.");
 
+        // Exercise the real timestamp input, not only the ASS parser.
+        var start = dialog.GetVisualDescendants().OfType<TextBox>().Single(item => item.Name == "YohaneAudioStart");
+        start.Text = "0:01:05.00";
+        start.SelectionStart = start.SelectionEnd = start.CaretIndex = 2;
+        start.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Source = start, Text = "2" });
+        Require(start.Text == "0:21:05.00", "Typing a minute digit must overwrite rather than insert.");
+        start.SelectionStart = start.SelectionEnd = start.CaretIndex = 2;
+        start.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Source = start, Text = "9" });
+        Require(start.Text == "0:21:05.00", "Out-of-range minute tens must not produce invalid timestamps.");
+        start.SelectionStart = start.SelectionEnd = start.CaretIndex = 3;
+        start.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Source = start, Text = "3" });
+        Require(start.Text == "0:23:05.00", "Typing skips fixed separators.");
         Press(Button(dialog, "Model Setup…"));
         var setup = await Until(() => dialog.OwnedWindows.SingleOrDefault(item => item.Name == "YohaneModelSetup" && item.IsVisible));
         Require(!Directory.Exists(data), "Opening Model Setup must leave the profile untouched.");
