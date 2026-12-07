@@ -59,6 +59,10 @@ internal sealed class ContextHelpAcceptance(IClassicDesktopStyleApplicationLifet
         KeyEvent(button, Key.F1, up: true);
         Require(Release(button, Center(button)), "The left release must stay suppressed after F1 is released.");
         await Layout();
+        var card = window.OpenedPopups.Select(popup => popup.Child).OfType<Border>()
+            .Single(child => child.Name == "ContextHelpCard");
+        Require(card.IsEffectivelyVisible && card.Bounds.Width > 0 && card.Bounds.Height > 0 &&
+            card.GetVisualRoot() is not null, "Help must actually be laid out in a visible popup, not just registered.");
         var help = Help(window);
         Require(help.FirstOrDefault() == "New subtitle tab" && help.Any(text => text.Contains("Ctrl-Alt-K", StringComparison.Ordinal)) &&
             help.All(text => !text.Contains("Ctrl-N", StringComparison.Ordinal)) && model.Tabs.Count == count,

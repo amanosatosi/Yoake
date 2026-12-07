@@ -26,6 +26,7 @@ public sealed class ContextHelpController : IDisposable
     private Cursor? _cursor;
     private InputElement? _cursorTarget;
     private IDisposable? _cursorOverride;
+    private bool _nativeFallback;
 
     public ContextHelpController(Func<HotkeyProfile> hotkeys, Func<string, string> commandLabel)
     {
@@ -34,10 +35,10 @@ public sealed class ContextHelpController : IDisposable
         const RoutingStrategies tunnel = RoutingStrategies.Tunnel;
         _handlers =
         [
-            InputElement.KeyDownEvent.AddClassHandler<TopLevel>(KeyDown, tunnel),
-            InputElement.KeyUpEvent.AddClassHandler<TopLevel>(KeyUp, tunnel),
-            InputElement.PointerPressedEvent.AddClassHandler<TopLevel>(PointerPressed, tunnel),
-            InputElement.PointerReleasedEvent.AddClassHandler<TopLevel>(PointerReleased, tunnel),
+            InputElement.KeyDownEvent.AddClassHandler<TopLevel>(KeyDown, tunnel, handledEventsToo: true),
+            InputElement.KeyUpEvent.AddClassHandler<TopLevel>(KeyUp, tunnel, handledEventsToo: true),
+            InputElement.PointerPressedEvent.AddClassHandler<TopLevel>(PointerPressed, tunnel, handledEventsToo: true),
+            InputElement.PointerReleasedEvent.AddClassHandler<TopLevel>(PointerReleased, tunnel, handledEventsToo: true),
             InputElement.PointerMovedEvent.AddClassHandler<TopLevel>(PointerMoved, tunnel),
             InputElement.PointerExitedEvent.AddClassHandler<TopLevel>((root, _) =>
             {
@@ -56,7 +57,7 @@ public sealed class ContextHelpController : IDisposable
             ClosePopup();
             return;
         }
-        if (e.Key != Key.F1)
+        if (e.Key != Key.F1 && e.PhysicalKey != PhysicalKey.F1)
         {
             if (_gesture.IsHeld) _gesture.Use();
             return;
@@ -75,7 +76,8 @@ public sealed class ContextHelpController : IDisposable
 
     private void KeyUp(TopLevel root, KeyEventArgs e)
     {
-        if (e.Key != Key.F1 || !_gesture.IsHeld) return;
+        if ((e.Key != Key.F1 && e.PhysicalKey != PhysicalKey.F1) || !_gesture.IsHeld) return;
+        _nativeFallback = false;
         e.Handled = true;
         OverrideCursor(null);
         if (_gesture.ReleaseKey() && _owner is { } window)
@@ -84,7 +86,9 @@ public sealed class ContextHelpController : IDisposable
 
     private void PointerMoved(TopLevel root, PointerEventArgs e)
     {
-        if (_gesture.IsInspecting && e.Pointer.Type == PointerType.Mouse && e.Source is InputElement source)
+        if (e.Pointer.Type != PointerType.Mouse) return;
+        SynchronizeNativeKey(root);
+        if (_gesture.IsInspecting && e.Source is InputElement source)
             OverrideCursor(source);
     }
 
@@ -98,6 +102,7 @@ public sealed class ContextHelpController : IDisposable
 
         // A new down can follow a lost release (for example, after leaving the window).
         _suppressedPointer = null;
+        SynchronizeNativeKey(root);
         if (!_gesture.IsInspecting || _owner is null) return;
         e.Handled = true;
         _suppressedPointer = e.Pointer;
@@ -115,6 +120,24 @@ public sealed class ContextHelpController : IDisposable
             e.InitialPressMouseButton != MouseButton.Left) return;
         e.Handled = true;
         _suppressedPointer = null;
+    }
+
+    // F1 is not a modifier in Avalonia. If a native child, menu or keyboard
+    // binding consumes its key-down, recover the chord from the physical
+    // Windows key state at the actual mouse event. Never install a global hook.
+    private void SynchronizeNativeKey(TopLevel root)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var down = Yoake.Native.WindowsChrome.IsHelpKeyDown();
+        if (_nativeFallback && !down)
+        {
+            _nativeFallback = false;
+            _gesture.Reset();
+            OverrideCursor(null);
+        }
+        if (!down || _gesture.IsHeld || FindWindow(root) is not { IsActive: true } window) return;
+        SetOwner(window);
+        _nativeFallback = _gesture.PressKey();
     }
 
     private static Window? FindWindow(TopLevel root)
@@ -225,6 +248,7 @@ public sealed class ContextHelpController : IDisposable
     private void OwnerLost(object? sender, EventArgs e)
     {
         _gesture.Reset();
+        _nativeFallback = false;
         _suppressedPointer = null;
         OverrideCursor(null);
         ClosePopup();

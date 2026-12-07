@@ -12,6 +12,8 @@ public static partial class WindowsChrome
     }
     [StructLayout(LayoutKind.Sequential)] private struct Rect{public int Left,Top,Right,Bottom;}
     [LibraryImport("dwmapi.dll")] private static partial int DwmGetWindowAttribute(nint window,int attribute,out Rect rect,uint size);
+    public static bool IsHelpKeyDown() => OperatingSystem.IsWindows() && (GetAsyncKeyState(0x70) & 0x8000) != 0;
+    [LibraryImport("user32.dll")] private static partial short GetAsyncKeyState(int key);
     [LibraryImport("user32.dll")] private static partial uint GetDpiForWindow(nint window);
     [LibraryImport("user32.dll")] private static partial int GetSystemMetricsForDpi(int index,uint dpi);
 }
