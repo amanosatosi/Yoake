@@ -152,7 +152,7 @@ internal sealed class ContextHelpAcceptance(IClassicDesktopStyleApplicationLifet
         Require(card.IsEffectivelyVisible && card.Bounds.Width > 0 && card.Bounds.Height > 0 &&
             TopLevel.GetTopLevel(card) is not null,
             $"{name}: help must actually be laid out in a visible popup, not just registered. " +
-            $"Visible={card.IsEffectivelyVisible}; bounds={card.Bounds}; visual root={TopLevel.GetTopLevel(card)?.GetType().Name ?? \"none\"}.");
+            $"Visible={card.IsEffectivelyVisible}; bounds={card.Bounds}; visual root={TopLevel.GetTopLevel(card)?.GetType().Name ?? "none"}.");
         return popup;
     }
 
