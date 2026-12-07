@@ -46,6 +46,14 @@ internal sealed class MediaOwnershipUiAcceptanceVerification(IClassicDesktopStyl
                     var root = options.ProfileDirectory!;
                     _video = Path.Combine(root, "日本語 မြန်မာ video.avi"); _audio = Path.Combine(root, "独立 audio.avi");
                     var fixture = Path.Combine(options.VerificationMedia!, "av.avi"); File.Copy(fixture, _video); File.Copy(fixture, _audio);
+                    var stages = new List<(string Stage, double? Percent)>();
+                    using (var indexed = FfmsMediaSession.Open(fixture, tracks: MediaTracks.Video,
+                        progress: (stage, percent) => stages.Add((stage, percent))))
+                        Require(indexed.HasVideo, "Progress reporting must preserve the native video provider.");
+                    Require(stages.Any(item => item.Stage == "FFMS2 indexing" && item.Percent is >= 0 and <= 100),
+                        "Native FFMS2 progress must deliver a real percentage.");
+                    Require(stages.Any(item => item.Stage == "Preparing media decoders" && item.Percent is null),
+                        "Decoder creation must not pretend to have measured progress.");
                     VerifyNativeOwnership(fixture);
                     VerifyNativeAudioTracks(Path.Combine(options.VerificationMedia!, "subtitles.mkv"));
                     var subtitles = Path.Combine(root, "media-ownership.ass");

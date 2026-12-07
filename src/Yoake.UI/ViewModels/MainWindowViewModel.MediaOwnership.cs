@@ -110,6 +110,7 @@ public sealed partial class MainWindowViewModel
             : MediaTracks.Audio;
         DocumentMedia? candidate = null, prepared = null; FrameTiming? nativeTiming = null; WaveformData? peaks = null;
         MediaStatus = dummy is null ? "FFMS2 indexing " + Path.GetFileName(path) : "Preparing dummy video";
+        var loading = BeginMediaLoading(id, cancellation, dummy is null ? Path.GetFileName(path) : "Dummy video");
         try
         {
             if (video && dummy is null && path.StartsWith("?dummy:", StringComparison.Ordinal))
@@ -119,8 +120,9 @@ public sealed partial class MainWindowViewModel
             var full = dummy is null ? Path.GetFullPath(path) : "";
             var job = _jobs.Run(video ? "Open video" : "Open audio", ct =>
             {
-                candidate = dummy is null ? DocumentMedia.Open(full, ct, tracks, audioTrackIndex)
+                candidate = dummy is null ? DocumentMedia.Open(full, ct, tracks, audioTrackIndex, loading.Report)
                     : DocumentMedia.FromVideo(new DummyVideoProvider(dummy, ct));
+                loading.Report("Preparing media timing", null);
                 if (video && !candidate.HasVideo)
                     throw new InvalidOperationException("The selected file contains no video stream.");
                 if (video)
@@ -132,12 +134,12 @@ public sealed partial class MainWindowViewModel
                     // not already own independently selected audio. Preserve a
                     // separate audio source when replacing its video companion.
                     if (candidate.HasAudio && tracks.HasFlag(MediaTracks.Audio))
-                        peaks = candidate.BuildWaveform(ct);
+                    { loading.Report("Building audio waveform", null); peaks = candidate.BuildWaveform(ct); }
                 }
-                else peaks = candidate.BuildWaveform(ct);
+                else { loading.Report("Building audio waveform", null); peaks = candidate.BuildWaveform(ct); }
                 return Task.CompletedTask;
             }, token);
-            await job.Completion; token.ThrowIfCancellationRequested();
+            await job.Completion; EndMediaLoading(cancellation); token.ThrowIfCancellationRequested();
             if (_disposed || !_documents.TryGetValue(id, out var live) || !ReferenceEquals(state, live) ||
                 !ReferenceEquals(video ? state.VideoLoading : state.AudioLoading, cancellation)) return false;
             // A timecode/keyframe operation may finish while indexing. Never
@@ -214,6 +216,7 @@ public sealed partial class MainWindowViewModel
         }
         finally
         {
+            EndMediaLoading(cancellation);
             try { prepared?.Dispose(); } finally { candidate?.Dispose(); }
             if (video && ReferenceEquals(state.VideoLoading, cancellation)) state.VideoLoading = null;
             if (!video && ReferenceEquals(state.AudioLoading, cancellation)) state.AudioLoading = null;

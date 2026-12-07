@@ -590,6 +590,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             CancelGesture(); CancelVisualBounds(); StopPlayback(); Interlocked.Increment(ref _seekGeneration);
             if (_activeId is { } old && _documents.TryGetValue(old,out var previous)&&ReferenceEquals(previous.Editor.Document,_activeSubtitleDocument)) { CancelAttachmentWork(old);CancelFontWork(old);previous.RetainedDraft=Draft?.IsChanged==true?Draft:null;previous.Search.Cancellation?.Cancel();previous.Time=CurrentTimeSeconds; previous.Selected=SelectedEvent; }
             _activeId=id;
+            RefreshMediaLoadingProgress();
             var state=id is { } key && _documents.TryGetValue(key,out var found) ? found : null;
             _activeSubtitleDocument=state?.Editor.Document; _media=state?.Media;
             RefreshMetadataVisibility(orderChanged: true, notify: false);
@@ -619,10 +620,11 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         CancelGesture(); StopPlayback(); state.FrameExtraction?.Cancel(); ResetAudioAnalysis(state); state.AudioExport?.Cancel();state.Editing?.Cancel();state.TimecodeLoading?.Cancel();state.KeyframeLoading?.Cancel();state.VideoLoading?.Cancel();state.AudioLoading?.Cancel();state.Loading?.Cancel(); state.Loading?.Dispose(); var cts=new CancellationTokenSource(); state.Loading=cts; var token=cts.Token;
         MediaStatus=$"FFMS2 indexing {Path.GetFileName(path)}窶ｦ";
         DocumentMedia? opened=null;FrameTiming? frameTiming=null;Exception? boundaryError=null;
+        var loading=BeginMediaLoading(id,cts,Path.GetFileName(path));
         try
         {
             var external=state.ExternalTimecodes;
-            var job=_jobs.Run("Open media",async ct=> { opened=await Task.Run(()=>DocumentMedia.Open(path,ct,audioTrackIndex:audioTrackIndex),ct);if(opened.HasVideo){try{frameTiming=new(opened.FrameTimes,opened.Info.FramesPerSecond,ct);}catch(Exception exception)when(exception is ArgumentException or OverflowException){boundaryError=exception;}if(external is not null)opened.SetExternalTimecodes(external.ForVideoMap(opened.Info.FrameCount,ct));} },token); await job.Completion;
+            var job=_jobs.Run("Open media",async ct=> { opened=await Task.Run(()=>DocumentMedia.Open(path,ct,audioTrackIndex:audioTrackIndex,progress:loading.Report),ct);loading.Report("Preparing media timing",null);if(opened.HasVideo){try{frameTiming=new(opened.FrameTimes,opened.Info.FramesPerSecond,ct);}catch(Exception exception)when(exception is ArgumentException or OverflowException){boundaryError=exception;}if(external is not null)opened.SetExternalTimecodes(external.ForVideoMap(opened.Info.FrameCount,ct));} },token); await job.Completion;
             token.ThrowIfCancellationRequested();
             if(boundaryError is not null)_registry.ReportFailure("media/frame-boundaries",boundaryError);
             if (_disposed || !_documents.TryGetValue(id,out var owner) || !ReferenceEquals(owner,state)) { opened?.Dispose(); return false; }
@@ -640,6 +642,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             if (_activeId == id && state.Media.HasVideo)
                 await ReconcileVideoResolutionAsync(id, state, token);
             if(media is null)return true;
+            loading.Report("Building audio waveform",null);
             WaveformData? peaks=null;
             var analysis=_jobs.Run("Audio peaks",ct=> { peaks=media.BuildWaveform(cancellationToken:ct); return Task.CompletedTask; },token); await analysis.Completion;
             token.ThrowIfCancellationRequested(); if(!ReferenceEquals(state.Media?.AudioProvider,media))return false;state.Waveform=peaks;
@@ -648,7 +651,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         }
         catch(OperationCanceledException) { opened?.Dispose(); return false; }
         catch(Exception e) { opened?.Dispose(); if (_activeId==id) MediaStatus=e.Message; return false; }
-        finally {if(ReferenceEquals(state.Loading,cts))state.Loading=null;if(ReferenceEquals(state.AudioLoading,cts))state.AudioLoading=null;cts.Dispose();OnPropertyChanged(nameof(CanShiftByFrames));_registry.NotifyStateChanged();}
+        finally {EndMediaLoading(cts);if(ReferenceEquals(state.Loading,cts))state.Loading=null;if(ReferenceEquals(state.AudioLoading,cts))state.AudioLoading=null;cts.Dispose();OnPropertyChanged(nameof(CanShiftByFrames));_registry.NotifyStateChanged();}
     }
     private async Task RefreshVideoFrameAsync(double seconds,CancellationToken cancellationToken=default,bool allowGestureProgress=false)
     {

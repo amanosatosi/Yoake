@@ -98,7 +98,7 @@ public sealed unsafe partial class FfmsMediaSession : IVideoProvider
     public IReadOnlyList<AudioTrackInfo> AudioTracks { get; private set; } = Array.Empty<AudioTrackInfo>();
     public int? AudioTrackIndex { get; private set; }
 
-    public static FfmsMediaSession Open(string path, CancellationToken cancellationToken = default, MediaTracks tracks = MediaTracks.Both, int? audioTrackIndex = null)
+    public static FfmsMediaSession Open(string path, CancellationToken cancellationToken = default, MediaTracks tracks = MediaTracks.Both, int? audioTrackIndex = null, Action<string, double?>? progress = null)
     {
         if (tracks is not (MediaTracks.Video or MediaTracks.Audio or MediaTracks.Both)) throw new ArgumentOutOfRangeException(nameof(tracks));
         if (audioTrackIndex is < 0 || (audioTrackIndex is not null && !tracks.HasFlag(MediaTracks.Audio))) throw new ArgumentOutOfRangeException(nameof(audioTrackIndex));
@@ -109,6 +109,7 @@ public sealed unsafe partial class FfmsMediaSession : IVideoProvider
 
         cancellationToken.ThrowIfCancellationRequested();
         EnsureInitialized();
+        progress?.Invoke("Opening media", null);
 
         byte* errorBuffer = stackalloc byte[ErrorBufferSize];
         var error = CreateErrorInfo(errorBuffer);
@@ -137,7 +138,7 @@ public sealed unsafe partial class FfmsMediaSession : IVideoProvider
         }
         catch { Native.FFMS_CancelIndexing(indexer); throw; }
         ResetError(ref error, errorBuffer);
-        var cancellationHandle = GCHandle.Alloc(cancellationToken);
+        var cancellationHandle = GCHandle.Alloc(new IndexProgressState(cancellationToken, progress));
         nint index;
         try
         {
@@ -151,6 +152,8 @@ public sealed unsafe partial class FfmsMediaSession : IVideoProvider
         nint audioSource = 0;
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            progress?.Invoke("Preparing media decoders", null);
             ResetError(ref error, errorBuffer);
             var videoTrack = Native.FFMS_GetFirstIndexedTrackOfType(index, VideoTrackType, &error);
             ResetError(ref error, errorBuffer);
@@ -394,9 +397,27 @@ public sealed unsafe partial class FfmsMediaSession : IVideoProvider
         var times=FrameTimes;if(times.Count==0)return 0;
         return times[Math.Clamp(FrameNavigation.AtTime(times,seconds)+Math.Sign(direction),0,times.Count-1)];
     }
+    private sealed class IndexProgressState(CancellationToken token, Action<string, double?>? report)
+    {
+        public CancellationToken Token { get; } = token;
+        private int _lastPercent = -2;
+        public void Report(long current, long total)
+        {
+            var percent = total > 0 ? (int)Math.Clamp(100d * current / total, 0, 100) : -1;
+            if (percent == _lastPercent) return;
+            _lastPercent = percent;
+            report?.Invoke("FFMS2 indexing", percent < 0 ? null : percent);
+        }
+    }
     [UnmanagedCallersOnly]
     private static int IndexProgress(long current, long total, nint state)
-        => GCHandle.FromIntPtr(state).Target is CancellationToken token && token.IsCancellationRequested ? 1 : 0;
+    {
+        // Never let a managed exception cross the native callback boundary.
+        if (GCHandle.FromIntPtr(state).Target is not IndexProgressState progress) return 1;
+        if (progress.Token.IsCancellationRequested) return 1;
+        try { progress.Report(current, total); } catch { /* Reporting is optional. */ }
+        return progress.Token.IsCancellationRequested ? 1 : 0;
+    }
     [StructLayout(LayoutKind.Sequential)]
     private struct FfmsTimeBase { public long Num; public long Den; }
     [StructLayout(LayoutKind.Sequential)]

@@ -55,6 +55,7 @@ public partial class MainWindow : Window, IEditorDialogs
         SubtitleRows.AddHandler(PointerReleasedEvent,GridDragReleased,RoutingStrategies.Tunnel,handledEventsToo:true);
         SubtitleRows.AddHandler(PointerCaptureLostEvent,GridDragCaptureLost,RoutingStrategies.Bubble,handledEventsToo:true);
         ConfigureVideoReadouts();
+        _mediaProgressTimer.Tick += (_, _) => _model?.RefreshMediaLoadingProgress();
         DataContextChanged+=(_,_)=>AttachModel();
         AddHandler(KeyDownEvent,HandleKey,RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent,HandleFastActorKeyUp,RoutingStrategies.Tunnel);
@@ -115,7 +116,7 @@ public partial class MainWindow : Window, IEditorDialogs
         Closing+=HandleClosing;
         Deactivated+=VideoHostDeactivated;
         Deactivated+=(_,_)=>{ClearFastActorModifier();CancelAlignmentPicker();_alignmentRightAlt=false;};
-        Closed+=(_,_)=>{MoveVideoHost(false);if(_nativeVideoProbe is {} probe)probe.Model=null;AudioDisplay.Model=null;_model?.Dispose();};
+        Closed+=(_,_)=>{_mediaProgressTimer.Stop();MoveVideoHost(false);if(_nativeVideoProbe is {} probe)probe.Model=null;AudioDisplay.Model=null;_model?.Dispose();};
     }
     private void RememberTextSelection()
     {
@@ -217,12 +218,20 @@ public partial class MainWindow : Window, IEditorDialogs
     private async Task ShowDropErrorAsync(string message)
         => await AskAsync("File drop",message,["OK"]);
 
+    private readonly DispatcherTimer _mediaProgressTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private NativeVideoProbe? _nativeVideoProbe;
+    private void UpdateMediaProgressTimer()
+    {
+        if (_model?.MediaLoadingActive == true) _mediaProgressTimer.Start();
+        else _mediaProgressTimer.Stop();
+    }
+    private void CancelMediaLoadingClick(object? sender, RoutedEventArgs e) => _model?.CancelVisibleMediaLoading();
     private void AttachModel()
     {
         if(_model is not null){MoveVideoHost(false);_model.MotionBlockToggleRequested-=SubtitleText.ToggleMotionBlock;_model.VideoWindowZoomRequested-=ResizeDetachedVideo;_model.VideoSeekFocusRequested-=SeekFocusRequested;_model.FrameReady-=FrameReady;_model.TextFormattingApplied-=FormattingApplied;_model.SearchSelectionApplied-=SearchSelectionApplied;_model.PropertyChanged-=ModelChanged;_model.GridColumnContentChanged-=QueueGridColumnLayout;_model.WindowCloseRequested-=CloseRequested;if(_model.SelectedEvents is INotifyCollectionChanged old)old.CollectionChanged-=SelectionChanged;}
         SubtitleText.CloseFontWheel(accept: false, restore: false);
         _model=DataContext as MainWindowViewModel;
+        UpdateMediaProgressTimer();
         SubtitleText.LoadInlineFonts = _model is { } model ? model.LoadInlineFontsAsync : null;
         SubtitleText.BeginFontNavigation = _model is { } fontModel ? fontModel.BeginInlineFontNavigation : null;
         SubtitleText.CommitAtomicEdit = _model is { } editModel ? editModel.CommitInlineTextEdit : null;
@@ -473,6 +482,7 @@ public partial class MainWindow : Window, IEditorDialogs
     }
     private void ModelChanged(object? sender,PropertyChangedEventArgs e)
     {
+        if(e.PropertyName==nameof(MainWindowViewModel.MediaLoadingActive)) UpdateMediaProgressTimer();
         if(e.PropertyName is nameof(MainWindowViewModel.SelectedEvent) or nameof(MainWindowViewModel.ActiveDocumentId))CancelAlignmentPicker();
         if(e.PropertyName==nameof(MainWindowViewModel.Events)){RevealActiveDocumentTab();QueueGridColumnLayout();}
         if(e.PropertyName==nameof(MainWindowViewModel.GridEvents))
