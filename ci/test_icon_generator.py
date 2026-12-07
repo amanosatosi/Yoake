@@ -42,10 +42,6 @@ class EditorIconWiring(unittest.TestCase):
         controls = list(root.iter())
         # These pairs are easy to accidentally swap while preserving valid XAML.
         expected = {
-            "timing/jump-start": "VideoToStart",
-            "timing/jump-end": "VideoToEnd",
-            "time/snap/start_video": "StartToVideo",
-            "time/snap/end_video": "EndToVideo",
             "time/prev": "TimingPrevious",
             "time/next": "TimingNext",
             "audio/play/selection/before": "AudioPlayBefore",
@@ -68,6 +64,44 @@ class EditorIconWiring(unittest.TestCase):
                         for child in node.iter())
                     for node in buttons
                 ), geometry)
+
+    def test_video_boundary_toolbar_icons_and_order(self):
+        root = ET.parse(icons.ROOT / "src/Yoake.UI/MainWindow.axaml").getroot()
+        controls = list(root.iter())
+        # These commands deliberately use layered, two-color timeline glyphs
+        # instead of the older single-color reference catalog icons.
+        toolbar = next(node for node in controls if node.get("Name") == "VideoBoundaryButtons")
+        expected = [
+            ("VideoGoStart", "timing/jump-start", "VisualToolPrimaryBrush", False),
+            ("VideoSetStart", "time/snap/start_video", "VisualToolPrimaryBrush", True),
+            ("VideoSetEnd", "time/snap/end_video", "VisualToolDetailBrush", True),
+            ("VideoGoEnd", "timing/jump-end", "VisualToolDetailBrush", False),
+        ]
+        buttons = [node for node in toolbar if node.tag.rsplit("}", 1)[-1] == "Button"]
+        self.assertEqual([node.get("Name") for node in buttons], [item[0] for item in expected])
+        arrow_shapes = set()
+        for button, (name, command, brush, is_set) in zip(buttons, expected):
+            with self.subTest(command=command):
+                binding = "{Binding Actions[" + command + "]}"
+                self.assertEqual(button.get("Command"), binding)
+                self.assertTrue(button.get("ToolTip.Tip"))
+                self.assertTrue(button.get("AutomationProperties.Name"))
+                self.assertEqual(sum(node.tag.rsplit("}", 1)[-1] in ("Button", "ToggleButton")
+                    and node.get("Command") == binding for node in controls), 1)
+                paths = [node for node in button.iter() if node.tag.rsplit("}", 1)[-1] == "Path"]
+                self.assertEqual(len(paths), 4 if is_set else 3)
+                self.assertEqual(paths[1].get("Fill"), "{DynamicResource " + brush + "}")
+                self.assertEqual(paths[1].get("Data"), (
+                    "M3,5 H5 V21 H3 Z M3,5 H9 V7 H3 Z" if brush == "VisualToolPrimaryBrush"
+                    else "M19,5 H21 V21 H19 Z M15,5 H21 V7 H15 Z"))
+                if is_set:
+                    self.assertEqual(paths[2].get("Data"), "M11,3 H13 V19 H11 Z M8,3 H16 L12,8 Z")
+                    self.assertEqual(paths[2].get("Fill"), "{DynamicResource IconForegroundBrush}")
+                self.assertEqual(paths[-1].get("Stroke"), "{DynamicResource " +
+                    (brush if is_set else "IconForegroundBrush") + "}")
+                self.assertTrue(paths[-1].get("Data"))
+                arrow_shapes.add(paths[-1].get("Data"))
+        self.assertEqual(len(arrow_shapes), 4, "All four navigation/assignment arrows must be distinct")
 
     def test_start_and_end_timing_colors_follow_theme_resources(self):
         app = ET.parse(icons.ROOT / "src/Yoake.App/App.axaml").getroot()
