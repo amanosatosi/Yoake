@@ -53,6 +53,14 @@ public sealed class ResolutionResampleTests
     {var text=@"{\distort("+pins+@")\pos(10,20)}x";Assert.Equal(@"{\distort("+pins+@")\pos(20,40)}x",Text(text));}
     [Fact] public void BoxPaddingIsSplitForAnisotropicGeometryAndRadiusWarns()
     {var editor=Editor(@"{\boxp5\boxr3}x");var plan=Plan(editor,width:1280,height:720);Assert.Contains(plan.Warnings,w=>w.Tag=="\\boxr");editor.ApplyResample(plan);Assert.Equal(@"{\boxpx10\boxpy7.5\boxr3}x",editor.Document.Events[0].Text);}
+    [Fact] public void FuriganaMarginsScaleLocallyAndPreserveResetAndRelativeOperands()
+    {
+        var input=@"{\furim(-2.5,~+3)\t(0,100,\furim(0,-1))\furim()}<漢字|かんじ>";
+        Assert.Equal(@"{\furim(-5,~+6)\t(0,100,\furim(0,-2))\furim()}<漢字|かんじ>",Text(input));
+        var editor=Editor(input);var plan=Plan(editor,width:1280,height:720);
+        Assert.Contains(plan.Warnings,w=>w.Tag=="\\furim");
+        editor.ApplyResample(plan);Assert.Equal(input,editor.Document.Events[0].Text);
+    }
     [Fact] public void PositionedGradientScalesOnlyBounds()
     {Assert.Equal(@"{\1pgrd(20,40,60,80,45,&H112233&,0.5,&HAABBCC&)}x",Text(@"{\1pgrd(10,20,30,40,45,&H112233&,0.5,&HAABBCC&)}x"));}
     [Fact] public void AmbiguousGeometryAndMalformedVectorsArePreservedWithWarnings()

@@ -62,6 +62,22 @@ public sealed class StyleAuthoringTests
         Assert.Null(StyleDefaultProperties.Read(editor.Document,style.Name,"q"));
         Assert.Contains(@"\t(\q3)",editor.Document.Events[0].Text);
     }
+    [Fact] public void FuriganaMarginsAuthorNewTagWithoutRewritingLegacyOffsets()
+    {
+        var editor=new SubtitleEditor(AssDocument.CreateEmpty());var style=editor.Document.Styles[0];
+        editor.SetMangetsuMetadata(MangetsuMetadataKind.Style,style.Name,@"{\furipos(-2,3)\future(x)}");
+        var source=editor.Document.Serialize();
+        Assert.Contains(StyleDefaultProperties.Fields("Furigana"),f=>f.Tag=="furim");
+        Assert.DoesNotContain(StyleDefaultProperties.Fields("Furigana"),f=>f.Tag=="furipos");
+        Assert.Null(StyleDefaultProperties.Read(editor.Document,style.Name,"furim"));
+        editor.EditStyleDefaults(style,new Dictionary<string,string?>{{"furim","(0,0)"}});
+        Assert.Equal("(0,0)",StyleDefaultProperties.Read(editor.Document,style.Name,"furim"));
+        Assert.Equal("(-2,3)",StyleDefaultProperties.Read(editor.Document,style.Name,"furipos"));
+        editor.EditStyleDefaults(style,new Dictionary<string,string?>{{"furim",null}});
+        Assert.Null(StyleDefaultProperties.Read(editor.Document,style.Name,"furim"));
+        Assert.Contains(@"\furipos(-2,3)\future(x)",editor.Document.Events[0].Text);
+        editor.Undo.Undo();editor.Undo.Undo();Assert.Equal(source,editor.Document.Serialize());
+    }
     [Fact] public void LibraryCopiesArePersistentAndIndependent()
     {
         var root=Path.Combine(Path.GetTempPath(),"Yoake-library-"+Guid.NewGuid());var path=Path.Combine(root,"styles.json");

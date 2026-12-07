@@ -181,6 +181,13 @@ internal static class ResampleTags
             else if(tag.Name is "pos" or "org")changed=Tuple(1,[2],true);
             else if(tag.Name=="move")changed=Tuple(2,[4,6],true);
             else if(tag.Name=="clippos")changed=Tuple(1,[2],false);
+            else if(tag.Name=="furim")
+            {
+                if(parenthesized&&string.IsNullOrWhiteSpace(args))continue; // reset is not explicit zero
+                if(Math.Abs(geometry.X-geometry.Y)>1e-9)
+                {Warn(tag.Name,"Reading axes depend on resolved vertical layout; nonuniform margins preserved for review.");continue;}
+                changed=Tuple(1,[2],false);
+            }
             else if(tag.Name is "clip" or "iclip")
             {
                 var parts=Split(args);

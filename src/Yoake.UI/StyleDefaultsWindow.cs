@@ -20,6 +20,12 @@ internal sealed class StyleDefaultsWindow : Window
         var header=new StackPanel{Spacing=5};
         header.Children.Add(new TextBlock{Text=style.Name,FontWeight=FontWeight.SemiBold});
         header.Children.Add(new TextBlock{Text="Empty fields inherit. Existing relative values and unrelated tags are preserved.",TextWrapping=TextWrapping.Wrap});
+        if(page=="Furigana")
+        {
+            header.Children.Add(new TextBlock{Text="Reading margins: X follows the reading axis; positive Y moves away from the base. Negative Y allows overlap. (0,0) explicitly overrides legacy offsets.",TextWrapping=TextWrapping.Wrap});
+            if(StyleDefaultProperties.Read(editor.Document,style.Name,"furipos") is {} legacy)
+                header.Children.Add(new TextBlock{Text="Legacy furipos "+legacy+" is preserved. An explicit furim takes precedence; reset restores the legacy fallback.",TextWrapping=TextWrapping.Wrap});
+        }
         root.Children.Add(header);
         var fields=new StackPanel{Spacing=5};
         var scroll=new ScrollViewer{Content=fields};Grid.SetRow(scroll,1);root.Children.Add(scroll);

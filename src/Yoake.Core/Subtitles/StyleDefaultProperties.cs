@@ -12,7 +12,7 @@ public static class StyleDefaultProperties
     public static readonly string[] WrapChoices=["Inherit script","Smart","End-of-line","No automatic wrap","Alternative smart"];
     public static StyleDefaultProperty[] Fields(string page,int layer=1) => page switch
     {
-        "Furigana" => [new("furi","Furigana","",["Disabled","Enabled"]),new("furis","Reading scale (%)","Both axes"),new("furisx","Reading scale X (%)"),new("furisy","Reading scale Y (%)"),new("furifsp","Reading spacing"),new("furistyle","Reading style","",["Normal","Compatible normal","Manga X-fit"]),new("furipos","Reading offset","(x,y)"),new("furiap","Automatic reading gap","",["Disabled","Enabled"]),new("furiplaceauto","Outward placement","",["Disabled","Enabled"]),new("furichangepos","Reading clearance","",["Compact","Reserve block space","Strict interline"])],
+        "Furigana" => [new("furi","Furigana","",["Disabled","Enabled"]),new("furis","Reading scale (%)","Both axes"),new("furisx","Reading scale X (%)"),new("furisy","Reading scale Y (%)"),new("furifsp","Reading spacing"),new("furistyle","Reading style","",["Normal","Compatible normal","Manga X-fit"]),new("furim","Reading margins","(along, outward)"),new("furiap","Automatic reading gap","",["Disabled","Enabled"]),new("furiplaceauto","Outward placement","",["Disabled","Enabled"]),new("furichangepos","Reading clearance","",["Compact","Reserve block space","Strict interline"])],
         "Vertical" => [new("vert","Vertical layout","",["Disabled","Enabled"]),new("vtype","Unit policy","",["Automatic","CJK cells","Latin optical","Myanmar optical"]),new("vdir","Column direction","",["Automatic","Advance left","Advance right"]),new("vsp","Unit spacing"),new("vcolsp","Column spacing")],
         "Multi-border" => [new($"{layer}bs","Size (both axes)"),new($"{layer}bsx","Size X"),new($"{layer}bsy","Size Y"),new($"{layer}bc","Color","&HBBGGRR&"),new($"{layer}ba","Alpha","&HAA&"),new($"{layer}bblur","Blur (0–100)"),new($"{layer}bbe","Edge blur (0–127)"),new($"{layer}bsc","Waiting karaoke color","&HBBGGRR&")],
         "Text alignment" => [new("ta","Logical line alignment","ASS alignment 1–9")],
@@ -20,7 +20,7 @@ public static class StyleDefaultProperties
         "Gradient defaults" => [new("1grd","Primary color","(angle,colors...)"),new("2grd","Secondary color","(angle,colors...)"),new("3grd","Outline color","(angle,colors...)"),new("4grd","Shadow color","(angle,colors...)"),new("1gra","Primary alpha","(angle,alpha...)"),new("2gra","Secondary alpha","(angle,alpha...)"),new("3gra","Outline alpha","(angle,alpha...)"),new("4gra","Shadow alpha","(angle,alpha...)"),new($"{layer}bgrd","Border layer color","(angle,colors...)"),new($"{layer}bgra","Border layer alpha","(angle,alpha...)"),new("pgrd","Box color","(angle,colors...)")],
         _=>throw new ArgumentException("Unknown style defaults page.",nameof(page))
     };
-    private static readonly HashSet<string> Known=Pages.SelectMany(page=>Enumerable.Range(1,10).SelectMany(layer=>Fields(page,layer))).Select(p=>p.Tag).Concat(Enumerable.Range(1,4).SelectMany(i=>new[]{i+"vc",i+"va"})).Concat(new[]{"vc","va","grd"}).Append("q").ToHashSet(StringComparer.Ordinal);
+    private static readonly HashSet<string> Known=Pages.SelectMany(page=>Enumerable.Range(1,10).SelectMany(layer=>Fields(page,layer))).Select(p=>p.Tag).Concat(Enumerable.Range(1,4).SelectMany(i=>new[]{i+"vc",i+"va"})).Concat(new[]{"vc","va","grd"}).Append("q").Append("furipos").ToHashSet(StringComparer.Ordinal);
     private static bool Gradient(string tag)=>tag.EndsWith("grd",StringComparison.Ordinal)||tag.EndsWith("gra",StringComparison.Ordinal)||tag.EndsWith("vc",StringComparison.Ordinal)||tag.EndsWith("va",StringComparison.Ordinal);
     public static AssEvent[] Records(AssDocument doc,string style)=>MangetsuMetadata.Initial(doc)
         .Where(e=>MangetsuMetadata.Kind(e)==MangetsuMetadataKind.Style&&MangetsuMetadata.MatchesTarget(e,MangetsuMetadataKind.Style,style)).ToArray();
@@ -38,6 +38,7 @@ public static class StyleDefaultProperties
         var depth=0;foreach(var c in value){if(c=='(')depth++;else if(c==')'&&--depth<0)throw new ArgumentException("Unbalanced parameters for \\"+tag);}
         if(depth!=0)throw new ArgumentException("Unbalanced parameters for \\"+tag);
         if(Gradient(tag)&&!(value.StartsWith('(')&&value.EndsWith(')')))throw new ArgumentException("Gradient parameters must be enclosed in parentheses.");
+        if(tag=="furim"&&!(value.StartsWith('(')&&value.EndsWith(')')))throw new ArgumentException("Reading margins must use (along,outward) or ().");
         if(tag=="q"&&(!int.TryParse(value,out var wrap)||wrap is <0 or >3))throw new ArgumentException("Invalid wrap mode.");
         if(tag=="ta"&&(!int.TryParse(value,out var align)||align is <1 or >9))throw new ArgumentException("Alignment must be 1–9.");
     }
