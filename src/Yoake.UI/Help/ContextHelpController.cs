@@ -208,6 +208,11 @@ public sealed class ContextHelpController : IDisposable
             TakesFocusFromNativeControl = false,
             Child = body
         };
+        // PlacementTarget only establishes positioning. OverlayPopupHost inherits
+        // its Fluent theme through the Popup's logical parent, just as ToolTip
+        // and PopupFlyoutBase do in Avalonia. An orphaned popup can be registered
+        // as open without attaching or laying out its child.
+        ((ISetLogicalParent)_popup).SetParent(root);
         _popup.IsOpen = true;
         if (!position.HasValue)
         {
@@ -228,8 +233,12 @@ public sealed class ContextHelpController : IDisposable
             _timer = null;
         }
         if (_popup is null) return;
-        _popup.IsOpen = false;
+        var popup = _popup;
         _popup = null;
+        popup.IsOpen = false;
+        ((ISetLogicalParent)popup).SetParent(null);
+        popup.PlacementTarget = null;
+        popup.Child = null;
     }
 
     private void SetOwner(Window? window)

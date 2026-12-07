@@ -51,7 +51,11 @@ internal sealed class ContextHelpAcceptance(IClassicDesktopStyleApplicationLifet
             "F1 alone must show one introduction and restore the control cursor.");
         KeyEvent(button, Key.F1, up: true);
         Require(Help(window).Length == 1, "An unmatched key up must not create another notification.");
+        await Layout();
+        var introduction = RequireVisibleCard(window, "ContextHelpIntroduction");
         Require(KeyEvent(button, Key.Escape) && Help(window).Length == 0, "Escape must dismiss the introduction.");
+        Require(introduction.Parent is null && introduction.Child is null,
+            "Closing the introduction must release its logical parent and content.");
 
         model.HotkeyProfile.Set(HotkeyContext.Default, CommandIds.SubtitleNew, ["Ctrl-Alt-K"]);
         KeyEvent(button, Key.F1);
@@ -59,10 +63,7 @@ internal sealed class ContextHelpAcceptance(IClassicDesktopStyleApplicationLifet
         KeyEvent(button, Key.F1, up: true);
         Require(Release(button, Center(button)), "The left release must stay suppressed after F1 is released.");
         await Layout();
-        var card = window.OpenedPopups.Select(popup => popup.Child).OfType<Border>()
-            .Single(child => child.Name == "ContextHelpCard");
-        Require(card.IsEffectivelyVisible && card.Bounds.Width > 0 && card.Bounds.Height > 0 &&
-            TopLevel.GetTopLevel(card) is not null, "Help must actually be laid out in a visible popup, not just registered.");
+        var cardPopup = RequireVisibleCard(window, "ContextHelpCard");
         var help = Help(window);
         Require(help.FirstOrDefault() == "New subtitle tab" && help.Any(text => text.Contains("Ctrl-Alt-K", StringComparison.Ordinal)) &&
             help.All(text => !text.Contains("Ctrl-N", StringComparison.Ordinal)) && model.Tabs.Count == count,
@@ -71,6 +72,8 @@ internal sealed class ContextHelpAcceptance(IClassicDesktopStyleApplicationLifet
         var row = window.GetVisualDescendants().OfType<Grid>().First(element => Equals(element.Tag, "SubtitleRow") && element.Bounds.Width > 0);
         Click(row, new Point(row.ColumnDefinitions[0].ActualWidth + 12, row.Bounds.Height / 2));
         Require(Help(window).Length == 0, "An outside click must dismiss the card.");
+        Require(cardPopup.Parent is null && cardPopup.Child is null,
+            "Closing the contextual card must release its logical parent and content.");
         var layer = row.Children.OfType<Control>().Single(cell => Grid.GetColumn(cell) == 1);
         Inspect(layer, Center(layer), "Layer");
         var start = grid.Children.OfType<Control>().Single(cell => Grid.GetColumn(cell) == 2);
@@ -139,6 +142,18 @@ internal sealed class ContextHelpAcceptance(IClassicDesktopStyleApplicationLifet
         KeyEvent(target, Key.F1, up: true);
         var text = Help(TopLevel.GetTopLevel(target)!);
         Require(text.FirstOrDefault() == title, $"Expected help for {title}. Got {string.Join(" / ", text)}");
+    }
+
+    private static Avalonia.Controls.Primitives.Popup RequireVisibleCard(TopLevel root, string name)
+    {
+        var popup = root.OpenedPopups.Single(item => item.Child?.Name == name);
+        var card = (Border)popup.Child!;
+        Require(ReferenceEquals(popup.Parent, root), $"{name}: popup must have the active root as its logical parent.");
+        Require(card.IsEffectivelyVisible && card.Bounds.Width > 0 && card.Bounds.Height > 0 &&
+            TopLevel.GetTopLevel(card) is not null,
+            $"{name}: help must actually be laid out in a visible popup, not just registered. " +
+            $"Visible={card.IsEffectivelyVisible}; bounds={card.Bounds}; visual root={TopLevel.GetTopLevel(card)?.GetType().Name ?? \"none\"}.");
+        return popup;
     }
 
     private static string[] Help(TopLevel root) => root.OpenedPopups
