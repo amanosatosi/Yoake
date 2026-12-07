@@ -8,6 +8,7 @@
         x:Class="Yoake.UI.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="Yoake"
+        ShowInTaskbar="True"
         Width="1440" Height="900"
         MinWidth="1040" MinHeight="728"
         Background="{DynamicResource AppBackgroundBrush}">

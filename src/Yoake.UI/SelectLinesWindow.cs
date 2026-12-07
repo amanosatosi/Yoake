@@ -34,17 +34,18 @@ public sealed class SelectLinesWindow:Window
         Name="SelectLinesDialog";Title="Select Lines";Width=660;Height=450;MinWidth=600;MinHeight=430;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         var names=new NameScope();NameScope.SetNameScope(this,names);
         foreach(var control in new Control[]{_query,_field,_mode,_action,_case,_invert,_dialogue,_comments,_raw,_status})names.Register(control.Name!,control);
-        var root=new Grid{Margin=new Thickness(12),RowDefinitions=new("Auto,*,Auto,Auto"),RowSpacing=10};Content=root;
+        var root=new Grid{Margin=new Thickness(12),RowDefinitions=new("Auto,Auto,Auto,*"),RowSpacing=10};Content=root;
         var query=new StackPanel{Spacing=4};query.Children.Add(new TextBlock{Text="Match text"});query.Children.Add(_query);root.Children.Add(query);
         var criteria=new Grid{ColumnDefinitions=new("*,*"),ColumnSpacing=14};Grid.SetRow(criteria,1);root.Children.Add(criteria);
         var left=new StackPanel{Spacing=7};criteria.Children.Add(left);left.Children.Add(new TextBlock{Text="Field"});left.Children.Add(_field);left.Children.Add(new TextBlock{Text="Match mode"});left.Children.Add(_mode);left.Children.Add(_case);left.Children.Add(_invert);
         var right=new StackPanel{Spacing=7};Grid.SetColumn(right,1);criteria.Children.Add(right);right.Children.Add(new TextBlock{Text="Selection action"});right.Children.Add(_action);right.Children.Add(_dialogue);right.Children.Add(_comments);
         Grid.SetRow(_raw,2);root.Children.Add(_raw);
-        var footer=new StackPanel{Spacing=7};Grid.SetRow(footer,3);root.Children.Add(footer);footer.Children.Add(_status);
+        var footer=new StackPanel{Spacing=7,VerticalAlignment=VerticalAlignment.Bottom};Grid.SetRow(footer,3);root.Children.Add(footer);footer.Children.Add(_status);
         var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Spacing=8};footer.Children.Add(buttons);
         var select=new Button{Name="SelectConfirm",Content="Select and close",IsDefault=true,Command=new RegistryCommand(model.Registry,"selection/apply",()=>new(_document),parameterFactory:()=>ReadRequest(true))};
         var apply=new Button{Name="SelectApply",Content="Apply",Command=new RegistryCommand(model.Registry,"selection/apply",()=>new(_document),parameterFactory:()=>ReadRequest(false))};
         var cancel=new Button{Name="SelectCancel",Content="Cancel",IsCancel=true,Command=new RegistryCommand(model.Registry,"selection/close",()=>new(_document))};
+        select.Classes.Add("accent");
         foreach(var button in new[]{select,apply,cancel}){names.Register(button.Name!,button);buttons.Children.Add(button);}
         _mode.ItemTemplate=new FuncDataTemplate<object>((value,_)=>new TextBlock{Text=value switch{SubtitleSelectionMode.Exact=>"Exact match",SubtitleSelectionMode.RegularExpression=>"Regular expression",_=>"Contains"}});
         _action.ItemTemplate=new FuncDataTemplate<object>((value,_)=>new TextBlock{Text=value switch{SubtitleSelectionAction.Add=>"Add to selection",SubtitleSelectionAction.Subtract=>"Subtract from selection",SubtitleSelectionAction.Intersect=>"Intersect with selection",_=>"Replace selection"}});

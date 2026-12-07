@@ -38,6 +38,7 @@ internal static class VideoDialogInput
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         var ok = new Button { Name = prefix + "Confirm", Content = confirm, IsDefault = true };
         var cancel = new Button { Name = prefix + "Cancel", Content = "Cancel", IsCancel = true };
+        ok.Classes.Add("accent");
         ok.Click += (_, _) => accept(); cancel.Click += (_, _) => window.Close(null);
         row.Children.Add(ok); row.Children.Add(cancel); panel.Children.Add(row); Name(window, ok); Name(window, cancel);
     }

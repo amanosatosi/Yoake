@@ -68,6 +68,10 @@ internal sealed class TimingUiAcceptanceVerification(IClassicDesktopStyleApplica
                 case 1:
                     _shift=window.OwnedWindows.OfType<ShiftTimesWindow>().Single();
                     Require(_shift.IsVisible&&_shift.Bounds.Width>=640&&InShift<TextBox>("ShiftTime").IsKeyboardFocusWithin,"Ctrl-I must open a usable, focused actual shift dialog.");
+                    Require(window.ShowInTaskbar && !_shift.ShowInTaskbar,"Only the main window owns a taskbar entry.");
+                    var expectedSurface = _shift.ActualThemeVariant == Avalonia.Styling.ThemeVariant.Light ? "#F3F4F6" : "#17191D";
+                    Require(_shift.Background is Avalonia.Media.ISolidColorBrush surface && surface.Color == Avalonia.Media.Color.Parse(expectedSurface),
+                        "Shift Times must inherit the Yoake window surface, not Fluent's default background.");
                     Require(!InShift<CheckBox>("ShiftByFrames").IsEnabled,"Frame shift choice must be disabled before loading video.");
                     InShift<TextBox>("ShiftTime").Text="0:00:00.10";InShift<CheckBox>("ShiftByFrames").IsChecked=false;InShift<CheckBox>("ShiftBackward").IsChecked=false;
                     InShift<ComboBox>("ShiftScope").SelectedItem=SubtitleTimingScope.Selected;InShift<ComboBox>("ShiftFields").SelectedItem=SubtitleTimingFields.Both;

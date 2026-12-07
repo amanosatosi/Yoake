@@ -18,7 +18,7 @@ public sealed class AutomationExportWindow : Window
         Name = "AutomationExportDialog"; Title = "Export subtitles"; Width = 880; Height = 560;
         MinWidth = 680; MinHeight = 400; FontSize = 12; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var root = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,3*"), RowDefinitions = new RowDefinitions("*,Auto"), Margin = new Thickness(10), ColumnSpacing = 10, RowSpacing = 8 };
-        var left = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto,Auto"), RowSpacing = 6 };
+        var left = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 6 };
         left.Children.Add(new TextBlock { Text = "Apply checked filters in the listed order" });
         var list = new ListBox { Name = "AutomationExportFilters" };
         Grid.SetRow(list, 1); left.Children.Add(list);
@@ -28,10 +28,18 @@ public sealed class AutomationExportWindow : Window
         foreach (var button in new[] { up, down, all, none }) tools.Children.Add(button);
         Grid.SetRow(tools, 2); left.Children.Add(tools);
         var description = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 115 };
-        Grid.SetRow(description, 3); left.Children.Add(description); root.Children.Add(left);
+        root.Children.Add(left);
+        var filterName = new TextBlock { FontWeight = FontWeight.SemiBold };
+        var emptySettings = new TextBlock { Text = "Enable a filter to edit its options. Some filters have no additional settings.", TextWrapping = TextWrapping.Wrap };
         var settings = new StackPanel { Spacing = 8 };
         var settingsScroll = new ScrollViewer { Content = settings, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
-        Grid.SetColumn(settingsScroll, 1); root.Children.Add(settingsScroll);
+        var right = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*"), RowSpacing = 8 };
+        right.Children.Add(filterName);
+        Grid.SetRow(description, 1); right.Children.Add(description);
+        Grid.SetRow(emptySettings, 2); right.Children.Add(emptySettings);
+        Grid.SetRow(settingsScroll, 3); right.Children.Add(settingsScroll);
+        Grid.SetColumn(right, 1); root.Children.Add(right);
+        void UpdateEmptySettings() => emptySettings.IsVisible = !_rows.Any(row => row.Settings.IsVisible);
         var order = selected.Select(name => options.FirstOrDefault(o => o.Binding.Name == name)).Where(o => o is not null).Cast<AutomationExportOption>()
             .Concat(options.Where(o => !selected.Contains(o.Binding.Name))).Distinct().ToArray();
         foreach (var option in order)
@@ -48,7 +56,11 @@ public sealed class AutomationExportWindow : Window
             if (panel is not null) group.Children.Add(panel);
             settings.Children.Add(group);
             var row = new Row(option with { Error = error }, check, panel, group, item); _rows.Add(row);
-            check.IsCheckedChanged += (_, _) => group.IsVisible = check.IsChecked == true && panel is not null;
+            check.IsCheckedChanged += (_, _) =>
+            {
+                group.IsVisible = check.IsChecked == true && panel is not null;
+                UpdateEmptySettings();
+            };
         }
         void Refresh(int index)
         {
@@ -67,6 +79,7 @@ public sealed class AutomationExportWindow : Window
         {
             var index = list.SelectedIndex;
             up.IsEnabled = index > 0; down.IsEnabled = index >= 0 && index < _rows.Count - 1;
+            filterName.Text = index >= 0 ? _rows[index].Option.Binding.Name : "Filter options";
             description.Text = index >= 0 ? _rows[index].Option.Error ?? _rows[index].Option.Binding.Filter.Description : "";
         };
         up.Click += (_, _) => Move(-1); down.Click += (_, _) => Move(1);
@@ -97,7 +110,8 @@ public sealed class AutomationExportWindow : Window
             Close(new AutomationExportChoice(filters, (string)choice.SelectedItem!));
         };
         Grid.SetRow(footer, 1); Grid.SetColumnSpan(footer, 2); root.Children.Add(footer);
-        Content = root; Refresh(_rows.Count > 0 ? 0 : -1);
+        export.Classes.Add("accent");
+        Content = root; Refresh(_rows.Count > 0 ? 0 : -1); UpdateEmptySettings();
     }
 
     public async Task<AutomationExportChoice?> DisplayAsync(Window owner, CancellationToken token)

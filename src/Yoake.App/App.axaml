@@ -8,12 +8,21 @@
       <Setter Property="FontFamily" Value="{DynamicResource YoakeUiFontFamily}" />
       <Setter Property="FontSize" Value="{DynamicResource YoakeUiFontSize}" />
     </Style>
+    <!-- Keep ownership/modal behavior separate from appearance. Every secondary
+         window uses the same defaults; the main window explicitly opts in. -->
+    <Style Selector=":is(Window)">
+      <Setter Property="ShowInTaskbar" Value="False" />
+      <Setter Property="Background" Value="{DynamicResource AppBackgroundBrush}" />
+    </Style>
     <StyleInclude Source="avares://Yoake.UI/Controls/AssEditor.axaml" />
   </Application.Styles>
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
+          <ResourceDictionary.MergedDictionaries>
+            <ResourceInclude Source="avares://Yoake/Themes/DawnLight.axaml" />
+          </ResourceDictionary.MergedDictionaries>
           <SolidColorBrush x:Key="VisualToolPrimaryBrush">#B65B15</SolidColorBrush>
           <SolidColorBrush x:Key="VisualToolDetailBrush">#2379B3</SolidColorBrush>
           <SolidColorBrush x:Key="VisualToolWarningBrush">#C43D47</SolidColorBrush>
@@ -58,6 +67,9 @@
           <SolidColorBrush x:Key="IconAudioLineBrush">#A03749</SolidColorBrush>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
+          <ResourceDictionary.MergedDictionaries>
+            <ResourceInclude Source="avares://Yoake/Themes/DawnDark.axaml" />
+          </ResourceDictionary.MergedDictionaries>
           <SolidColorBrush x:Key="VisualToolPrimaryBrush">#F5AD62</SolidColorBrush>
           <SolidColorBrush x:Key="VisualToolDetailBrush">#62B5EF</SolidColorBrush>
           <SolidColorBrush x:Key="VisualToolWarningBrush">#EE7272</SolidColorBrush>

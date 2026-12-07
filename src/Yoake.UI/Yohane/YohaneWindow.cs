@@ -102,6 +102,7 @@ internal sealed class YohaneWindow : YohaneDialog
         }, () => _generation is not null, background: false);
         var close = new Button { Content = "Close", IsCancel = true };
         close.Click += (_, _) => Close();
+        generate.Classes.Add("accent");
         _form.Children.Add(Row(prepare, generate, _review));
 
         var tabs = new TabControl

@@ -21,7 +21,7 @@ public sealed class ShiftTimesWindow:Window
     private readonly MainWindowViewModel _model;
     private readonly Guid _document;
     private readonly AssEvent[] _selection;
-    private readonly TextBox _time=new(){Name="ShiftTime",PlaceholderText="h:mm:ss.cc"};
+    private readonly Yoake.UI.Controls.AssTimeBox _time=new(){Name="ShiftTime",PlaceholderText="h:mm:ss.cc"};
     private readonly TextBox _frames=new(){Name="ShiftFrames"};
     private readonly CheckBox _byFrames=new(){Name="ShiftByFrames",Content="Shift by frames"};
     private readonly CheckBox _backward=new(){Name="ShiftBackward",Content="Backward (earlier)"};
@@ -49,6 +49,7 @@ public sealed class ShiftTimesWindow:Window
         var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Spacing=8};Grid.SetRow(buttons,2);Grid.SetColumnSpan(buttons,2);root.Children.Add(buttons);
         var apply=new Button{Name="ShiftApply",Content="Apply shift",IsDefault=true,Command=new RegistryCommand(model.Registry,"time/shift/apply",()=>new(_document),parameterFactory:ReadRequest)};
         var cancel=new Button{Name="ShiftCancel",Content="Cancel",IsCancel=true,Command=new RegistryCommand(model.Registry,"time/shift/close",()=>new(_document))};
+        apply.Classes.Add("accent");
         foreach(var button in new[]{apply,cancel}){names.Register(button.Name!,button);buttons.Children.Add(button);}
         Restore(model.ShiftPreferences);_history.ItemsSource=model.ShiftHistory;
         _fields.ItemTemplate=new FuncDataTemplate<object>((value,_)=>new TextBlock{Text=value switch{SubtitleTimingFields.Start=>"Start only",SubtitleTimingFields.End=>"End only",_=>"Start and end"}});
