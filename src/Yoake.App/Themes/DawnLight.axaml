@@ -9,6 +9,8 @@
   <Thickness x:Key="ButtonPadding">8,4</Thickness>
   <Thickness x:Key="TextControlThemePadding">7,4</Thickness>
   <Thickness x:Key="ListBoxItemPadding">8,4</Thickness>
+  <Thickness x:Key="MenuFlyoutItemThemePadding">10,3,10,3</Thickness>
+  <Thickness x:Key="MenuFlyoutItemThemePaddingNarrow">10,2,10,3</Thickness>
   <SolidColorBrush x:Key="YoakeProgressBrush">#2379B3</SolidColorBrush>
   <SolidColorBrush x:Key="SystemRegionBrush">#F3F4F6</SolidColorBrush>
   <SolidColorBrush x:Key="TabControlBackground">#F3F4F6</SolidColorBrush>

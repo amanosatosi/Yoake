@@ -14,6 +14,12 @@
       <Setter Property="ShowInTaskbar" Value="False" />
       <Setter Property="Background" Value="{DynamicResource AppBackgroundBrush}" />
     </Style>
+    <!-- A submenu can retain logical selection while the pointer crosses
+         disabled entries. Only show hover for the actual pointer, open
+         submenu, or keyboard focus; leave navigation semantics intact. -->
+    <Style Selector="MenuItem:selected:not(:pointerover):not(:open):not(:focus-visible) /template/ Border#PART_LayoutRoot">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
     <StyleInclude Source="avares://Yoake.UI/Controls/AssEditor.axaml" />
   </Application.Styles>
   <Application.Resources>

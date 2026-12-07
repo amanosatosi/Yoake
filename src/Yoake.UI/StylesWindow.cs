@@ -278,9 +278,9 @@ public sealed class StylesWindow : Window
             IBrush B(string light,string night)=>new SolidColorBrush(Color.Parse(dark?night:light));
             var normal=B("#F6F7F9","#2C3037");var hover=B("#E7EAF0","#383E47");
             var pressed=B("#DCE1E8","#22262D");var border=B("#C8CDD6","#414650");
-            var text=B("#252A32","#D9DCE3");var muted=B("#535C68","#AEB5C0");
+            var text=B("#161616","#FFFFFF");
             var accent=B("#B65B15","#F3A15D");var selected=B("#FFF0DF","#4B3528");
-            var selectedHover=B("#FFE2C3","#593E2C");var selectedText=B("#43270F","#FFCC9E");
+            var selectedHover=B("#FFE2C3","#593E2C");
             void Set(IBrush brush,params string[] keys){foreach(var key in keys)resources[key]=brush;}
             Set(normal,"ButtonBackground","ToggleButtonBackground");
             Set(hover,"ButtonBackgroundPointerOver","ToggleButtonBackgroundPointerOver","SystemControlHighlightListLowBrush");
@@ -290,9 +290,10 @@ public sealed class StylesWindow : Window
             Set(text,"ButtonForeground","ButtonForegroundPointerOver","ToggleButtonForeground","SystemControlHighlightAltBaseHighBrush");
             Set(selected,"SystemControlHighlightListAccentLowBrush","TabItemHeaderBackgroundSelected","ToggleButtonBackgroundChecked","ToggleButtonBackgroundCheckedPressed","AccentButtonBackground");
             Set(selectedHover,"SystemControlHighlightListAccentMediumBrush","SystemControlHighlightListAccentHighBrush","TabItemHeaderBackgroundSelectedPointerOver","TabItemHeaderBackgroundSelectedPressed","ToggleButtonBackgroundCheckedPointerOver","AccentButtonBackgroundPointerOver");
-            Set(accent,"TabItemHeaderForegroundSelected","TabItemHeaderForegroundSelectedPointerOver","TabItemHeaderForegroundSelectedPressed","AccentButtonBorderBrush","AccentButtonBorderBrushPointerOver");
-            Set(selectedText,"ToggleButtonForegroundChecked","ToggleButtonForegroundCheckedPointerOver","ToggleButtonForegroundCheckedPressed","AccentButtonForeground","AccentButtonForegroundPointerOver");
-            Set(muted,"TabItemHeaderForegroundUnselected");
+            Set(accent,"AccentButtonBorderBrush","AccentButtonBorderBrushPointerOver");
+            Set(text,"TabItemHeaderForegroundSelected","TabItemHeaderForegroundSelectedPointerOver","TabItemHeaderForegroundSelectedPressed");
+            Set(text,"ToggleButtonForegroundChecked","ToggleButtonForegroundCheckedPointerOver","ToggleButtonForegroundCheckedPressed","AccentButtonForeground","AccentButtonForegroundPointerOver");
+            Set(text,"TabItemHeaderForegroundUnselected","TabItemHeaderForegroundUnselectedPointerOver","TabItemHeaderForegroundUnselectedPressed");
             Set(Brushes.Transparent,"TabItemHeaderBackgroundUnselected");
             Set(hover,"TabItemHeaderBackgroundUnselectedPointerOver");
             Set(pressed,"TabItemHeaderBackgroundUnselectedPressed");
@@ -613,7 +614,7 @@ public sealed class StylesWindow : Window
         var fields=Section(_fields,page);
         if(page=="Multi-border")
         {
-            var layers=new ComboBox{ItemsSource=Enumerable.Range(1,10).Select(n=>"Border layer "+n).ToArray(),SelectedIndex=_borderLayer-1,HorizontalAlignment=HorizontalAlignment.Stretch};
+            var layers=new ComboBox{ItemsSource=Enumerable.Range(1,10).Select(n=>"Border layer "+n).ToArray(),SelectedIndex=_borderLayer-1,HorizontalAlignment=HorizontalAlignment.Stretch,Padding=new Thickness(4,1),MinHeight=24};
             fields.Children.Add(layers);
             layers.SelectionChanged+=(_,_)=>{if(_buildingFields||!Commit())return;_borderLayer=Math.Max(1,layers.SelectedIndex+1);BuildFields();};
         }
@@ -623,25 +624,24 @@ public sealed class StylesWindow : Window
         foreach(var field in definitions)
         {
             var value=ReadDefault(field.Tag);
-            var row=new Grid{ColumnDefinitions=new("*,Auto"),ColumnSpacing=4};
-            var cell=new StackPanel{Spacing=2};row.Children.Add(cell);
-            cell.Children.Add(new TextBlock{Text=field.Label,FontSize=11,TextWrapping=TextWrapping.Wrap});
+            var row=new Grid{ColumnDefinitions=new("112,*,Auto"),ColumnSpacing=4};
+            row.Children.Add(new TextBlock{Text=field.Label,FontSize=11,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center});
             Control input;Action reset;
             if(field.Choices is {} choices&&(value is null||int.TryParse(value,out var index)&&index>=0&&index<choices.Length))
             {
-                var choice=new ComboBox{ItemsSource=choices.Prepend("Inherit").ToArray(),SelectedIndex=value is null?0:int.Parse(value)+1,HorizontalAlignment=HorizontalAlignment.Stretch,MinHeight=24};
+                var choice=new ComboBox{ItemsSource=choices.Prepend("Inherit").ToArray(),SelectedIndex=value is null?0:int.Parse(value)+1,HorizontalAlignment=HorizontalAlignment.Stretch,MinHeight=24,MinWidth=0,Padding=new Thickness(4,1)};
                 choice.SelectionChanged+=(_,_)=>SetDefault(field.Tag,choice.SelectedIndex<=0?null:(choice.SelectedIndex-1).ToString(CultureInfo.InvariantCulture));
                 input=choice;reset=()=>choice.SelectedIndex=0;
             }
             else
             {
-                var text=new TextBox{Text=value??"",PlaceholderText=string.IsNullOrEmpty(field.Hint)?"Inherit":field.Hint,MinHeight=24};
+                var text=new TextBox{Text=value??"",PlaceholderText=string.IsNullOrEmpty(field.Hint)?"Inherit":field.Hint,MinHeight=24,MinWidth=0,Padding=new Thickness(4,1)};
                 text.PropertyChanged+=(_,e)=>{if(e.Property==TextBox.TextProperty)SetDefault(field.Tag,string.IsNullOrWhiteSpace(text.Text)?null:text.Text.Trim());};
                 input=text;reset=()=>text.Text="";
             }
-            ToolTip.SetTip(input,"\\"+field.Tag+" · "+field.Hint);cell.Children.Add(input);
-            var clear=new Button{Content="Reset",VerticalAlignment=VerticalAlignment.Bottom,Padding=new Thickness(4,2)};
-            clear.Click+=(_,_)=>{reset();SetDefault(field.Tag,null);};Grid.SetColumn(clear,1);row.Children.Add(clear);fields.Children.Add(row);
+            ToolTip.SetTip(input,"\\"+field.Tag+" · "+field.Hint);Grid.SetColumn(input,1);row.Children.Add(input);
+            var clear=new Button{Content="Reset",VerticalAlignment=VerticalAlignment.Center,Padding=new Thickness(4,1),MinHeight=24,FontSize=11};
+            clear.Click+=(_,_)=>{reset();SetDefault(field.Tag,null);};Grid.SetColumn(clear,2);row.Children.Add(clear);fields.Children.Add(row);
         }
     }
     private static bool IsFontField(string field) => field.Equals("Fontname", StringComparison.OrdinalIgnoreCase) ||
