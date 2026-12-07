@@ -54,9 +54,11 @@ public sealed partial class EditorWorkflowTests
         const string before="subtitle/insert/before/videotime", after="subtitle/insert/after/videotime";
         var original=_model.SelectedEvent!;
         _model.Draft!.Text="日本語 {\\future(keep)}";_model.Draft.Actor="Existing actor";await Command(CommandIds.EditCommit);
-        var editor=_model.ActiveEditor!;var source=editor.Document.Serialize();
+        var editor=_model.ActiveEditor!;
         Assert.False(_model.Actions[before].CanExecute(null));Assert.False(_model.Actions[after].CanExecute(null));
-        await _model.OpenDummyVideoAsync(new(){Width=320,Height=180,FrameCount=40,FramesPerSecond=25});
+        Assert.True(await _model.OpenDummyVideoAsync(new(){Width=320,Height=180,FrameCount=40,FramesPerSecond=25}));
+        Assert.Equal((320,180),_model.ScriptResolution);
+        var source=editor.Document.Serialize();
         _model.CurrentTimeSeconds=.2;
         Assert.False(await _model.Registry.InvokeAsync(after,new(Guid.NewGuid())));
         await Command(after);var inserted=_model.SelectedEvent!;

@@ -440,8 +440,7 @@ public sealed partial class EditorWorkflowTests : IDisposable
         await Command(CommandIds.GridInsertAfter);
         await Command(CommandIds.GridSelectAll);
         _model.Draft!.Text = "committed"; await Command(CommandIds.EditCommit);
-        var editor=_model.ActiveEditor!; var draft=_model.Draft; var selected=_model.SelectedEvent;
-        var source=editor.Document.Serialize(); var undo=editor.Undo.NextUndoName;
+        var editor=_model.ActiveEditor!; var selected=_model.SelectedEvent;
         Assert.Equal(WorkspaceViewMode.Default,_model.ViewMode);
         foreach(var id in new[]{CommandIds.ViewAudio,CommandIds.ViewVideo,CommandIds.ViewAudioVideo})
         {
@@ -451,6 +450,10 @@ public sealed partial class EditorWorkflowTests : IDisposable
         Assert.True(_model.Actions[CommandIds.ViewDefault].CanExecute(null));
         Assert.False(_model.ShowVideo); Assert.False(_model.ShowAudio);
         Assert.True(await _model.OpenDummyVideoAsync(new(){Width=320,Height=180,FrameCount=10}));
+        Assert.Same(editor,_model.ActiveEditor);Assert.Same(selected,_model.SelectedEvent);
+        Assert.Equal("committed",_model.Draft!.Text);
+        Assert.Equal((320,180),_model.ScriptResolution);
+        var draft=_model.Draft; var source=editor.Document.Serialize(); var undo=editor.Undo.NextUndoName;
         Assert.Equal(WorkspaceViewMode.Video,_model.ViewMode);
         Assert.True(_model.Actions[CommandIds.ViewVideo].CanExecute(null));
         Assert.False(_model.Actions[CommandIds.ViewAudio].CanExecute(null));

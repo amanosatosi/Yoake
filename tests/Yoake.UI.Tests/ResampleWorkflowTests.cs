@@ -31,8 +31,11 @@ public sealed partial class EditorWorkflowTests
     [Fact] public async Task ResampleCanceledPreviewRetainsRawDraftAndCannotPublishToAnotherTab()
     {
         await Command(CommandIds.GridInsertAfter);var id=_model.ActiveDocumentId;var editor=_model.ActiveEditor!;_model.Draft!.Text="unique draft";
+        var playResX=editor.Document.GetScriptInfo("PlayResX");var playResY=editor.Document.GetScriptInfo("PlayResY");
+        var source=editor.Document.Serialize();
         await Command("resample/preview",new ResampleOptions(1920,1080,1280,720));await Command("resample/cancel");Assert.Null(_model.ResamplePreview);Assert.Equal("unique draft",_model.Draft.Text);
+        Assert.Equal(source,editor.Document.Serialize());
         await Command("resample/preview",new ResampleOptions(1920,1080,1280,720));await Command(CommandIds.SubtitleNew);var second=_model.ActiveEditor;
-        Assert.False(await _model.Registry.InvokeAsync("resample/apply",new(id)));Assert.Same(second,_model.ActiveEditor);Assert.Equal("1920",editor.Document.GetScriptInfo("PlayResX"));
+        Assert.False(await _model.Registry.InvokeAsync("resample/apply",new(id)));Assert.Same(second,_model.ActiveEditor);Assert.Equal(playResX,editor.Document.GetScriptInfo("PlayResX"));Assert.Equal(playResY,editor.Document.GetScriptInfo("PlayResY"));
     }
 }

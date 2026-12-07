@@ -11,7 +11,7 @@ namespace Yoake.UI.Tests;
 public sealed partial class EditorWorkflowTests
 {
     [Fact]
-    public async Task FirstVideoInitializesTheNewScriptsResolutionAndLayoutTogether()
+    public async Task FirstDummyVideoInitializesOnlyMissingPlayResAndUndoRestoresUnsetHeaders()
     {
         var baseline = _model.CaptureOptions();
         await _model.ApplyOptionsAsync(baseline, baseline with { EditorPreferences = baseline.EditorPreferences! with
@@ -19,20 +19,29 @@ public sealed partial class EditorWorkflowTests
             UseFirstVideoResolution = true, MissingLayoutResolution = MissingLayoutResolutionMode.SetFromVideo
         } });
         var document = _model.ActiveEditor!.Document;
+        Assert.Equal("", document.GetScriptInfo("PlayResX"));
+        Assert.Equal("", document.GetScriptInfo("PlayResY"));
         var original = document.Serialize();
         Assert.True(await _model.OpenDummyVideoAsync(new() { Width = 640, Height = 360, FrameCount = 12 }));
         Assert.Equal((640, 360), _model.ScriptResolution);
-        Assert.Equal("640", document.GetScriptInfo("LayoutResX"));
-        Assert.Equal("360", document.GetScriptInfo("LayoutResY"));
+        Assert.Equal("640", document.GetScriptInfo("PlayResX"));
+        Assert.Equal("360", document.GetScriptInfo("PlayResY"));
+        Assert.Equal("", document.GetScriptInfo("LayoutResX"));
+        Assert.Equal("", document.GetScriptInfo("LayoutResY"));
         await Command(CommandIds.EditUndo);
         Assert.Equal(original, document.Serialize());
         Assert.True(await _model.OpenDummyVideoAsync(new() { Width = 320, Height = 180, FrameCount = 12 }));
-        Assert.Equal((1920, 1080), _model.ScriptResolution);
-        Assert.Equal("320", document.GetScriptInfo("LayoutResX"));
+        Assert.Equal((320, 180), _model.ScriptResolution);
+        Assert.Equal("320", document.GetScriptInfo("PlayResX"));
+        Assert.Equal("180", document.GetScriptInfo("PlayResY"));
+        Assert.Equal("", document.GetScriptInfo("LayoutResX"));
+        Assert.Equal("", document.GetScriptInfo("LayoutResY"));
+        await Command(CommandIds.EditUndo);
+        Assert.Equal(original, document.Serialize());
     }
 
     [Fact]
-    public async Task ExistingSubtitleCanResampleOnVideoOpenAndPreservesLayoutWhenUnchanged()
+    public async Task ExistingSubtitleRetainsPlayResLayoutAndGeometryWhenOpeningDummyVideo()
     {
         var baseline = _model.CaptureOptions();
         await _model.ApplyOptionsAsync(baseline, baseline with { EditorPreferences = baseline.EditorPreferences! with
@@ -40,19 +49,22 @@ public sealed partial class EditorWorkflowTests
             ScriptResolutionMismatch = ScriptResolutionMismatchMode.Resample,
             MissingLayoutResolution = MissingLayoutResolutionMode.SetFromScript
         } });
-        var path = Path.Combine(_root, "resample-on-open.ass");
+        var path = Path.Combine(_root, "dummy-no-resample.ass");
         var source = AssDocument.CreateNew();
         var editor = new SubtitleEditor(source);
         editor.SetField(source.Events[0], "Text", @"{\pos(40,60)}日本語", "Test position");
+        editor.SetScriptInfo(new Dictionary<string, string> { ["PlayResX"] = "1920", ["PlayResY"] = "1080", ["LayoutResX"] = "1280", ["LayoutResY"] = "720" });
         source.Save(path);
         Assert.True(_model.OpenSubtitle(path));
         var original = _model.ActiveEditor!.Document.Serialize();
-        Assert.True(await _model.OpenDummyVideoAsync(new() { Width = 960, Height = 540, FrameCount = 12 }));
-        Assert.Equal((960, 540), _model.ScriptResolution);
-        Assert.Equal("960", _model.ActiveEditor.Document.GetScriptInfo("LayoutResX"));
-        Assert.Equal(@"{\pos(20,30)}日本語", Assert.Single(_model.Events).Text);
-        await Command(CommandIds.EditUndo);
+        var undo = _model.ActiveEditor.Undo.NextUndoName;
+        Assert.True(await _model.OpenDummyVideoAsync(new() { Width = 800, Height = 450, FrameCount = 12 }));
+        Assert.Equal((1920, 1080), _model.ScriptResolution);
+        Assert.Equal("1280", _model.ActiveEditor.Document.GetScriptInfo("LayoutResX"));
+        Assert.Equal("720", _model.ActiveEditor.Document.GetScriptInfo("LayoutResY"));
+        Assert.Equal(@"{\pos(40,60)}日本語", Assert.Single(_model.Events).Text);
         Assert.Equal(original, _model.ActiveEditor.Document.Serialize());
+        Assert.Equal(undo, _model.ActiveEditor.Undo.NextUndoName);
     }
 
     [Fact]
@@ -83,7 +95,7 @@ public sealed partial class EditorWorkflowTests
         var baseline = _model.CaptureOptions();
         var edited = baseline with { EditorPreferences = baseline.EditorPreferences! with
         {
-            NewDocumentStyleCatalog = collection.Id, DefaultScriptWidth = 1280, DefaultScriptHeight = 720,
+            NewDocumentStyleCatalog = collection.Id, UseFirstVideoResolution = false, DefaultScriptWidth = 1280, DefaultScriptHeight = 720,
             AutomaticBackup = true, BackupDirectory = "backups", RecentFilesLimit = 1
         } };
         var old = _model.ActiveEditor!.Document.Serialize();
