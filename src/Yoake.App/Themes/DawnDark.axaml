@@ -225,7 +225,7 @@
   <SolidColorBrush x:Key="TabItemHeaderSelectedPipeFill">#F5AD62</SolidColorBrush>
   <SolidColorBrush x:Key="MenuFlyoutItemBackground">Transparent</SolidColorBrush>
   <SolidColorBrush x:Key="MenuFlyoutItemForeground">#FFFFFF</SolidColorBrush>
-  <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver">#3A414C</SolidColorBrush>
+  <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver">#403126</SolidColorBrush>
   <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver">#FFFFFF</SolidColorBrush>
   <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed">#272C34</SolidColorBrush>
   <SolidColorBrush x:Key="MenuFlyoutItemForegroundPressed">#FFFFFF</SolidColorBrush>

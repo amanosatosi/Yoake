@@ -36,7 +36,13 @@ internal static class GridLayoutVerification
                 $"Header {labels[i]} visibility or position differs from the document.");
             foreach(var row in rows)
             {
-                var cell=row.Children.OfType<TextBlock>().Single(t=>Grid.GetColumn(t)==i);
+                // The fold toggle and row number now share a single number cell.
+                // Other cells remain direct TextBlocks (including SubtitleGridText).
+                Control cell=i==0
+                    ? row.Children.OfType<DockPanel>().Single(t=>Grid.GetColumn(t)==0)
+                    : row.Children.OfType<TextBlock>().Single(t=>Grid.GetColumn(t)==i);
+                if(i==0) Require(cell.GetVisualDescendants().OfType<TextBlock>().Single(t=>t.Classes.Contains("row-number")).IsEffectivelyVisible,
+                    "The number must remain visible in its fold gutter.");
                 var actual=row.ColumnDefinitions[i].ActualWidth;
                 Require(cell.IsVisible==visible[i]&&double.IsFinite(actual)&&(visible[i]?actual>0:actual==0),
                     $"Row cell {labels[i]} visibility/width differs from its header (width {actual}).");

@@ -212,12 +212,38 @@
 </MenuItem>
 <MenuItem Name="VideoMenu" Header="Video">
 <MenuItem Name="OpenVideoMenu" Header="Open video…" InputGesture="{Binding Actions[video/open].InputGesture}" Command="{Binding Actions[video/open]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoOpen}" /></MenuItem.Icon></MenuItem>
-<MenuItem Name="CloseVideoMenu" Header="Close video" InputGesture="{Binding Actions[video/close].InputGesture}" Command="{Binding Actions[video/close]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoClose}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Reload video" Command="{Binding Actions[video/reload]}" InputGesture="{Binding Actions[video/reload].InputGesture}" />
+<MenuItem Header="Open video/audio…" InputGesture="{Binding Actions[media/open].InputGesture}" Command="{Binding Actions[media/open]}" />
 <MenuItem Name="RecentVideoMenu" Header="Recent video" />
 <MenuItem Name="OpenDummyVideoMenu" Header="Use dummy video…" Command="{Binding Actions[video/open/dummy]}" InputGesture="{Binding Actions[video/open/dummy].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoDummy}" /></MenuItem.Icon></MenuItem>
-<MenuItem Name="VideoDetailsMenu" Header="Show video details" Command="{Binding Actions[video/details]}" InputGesture="{Binding Actions[video/details].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoDetails}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Track motion…" Command="{Binding Actions[video/motion-track]}" InputGesture="{Binding Actions[video/motion-track].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.MotionTrack}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Reload video" Command="{Binding Actions[video/reload]}" InputGesture="{Binding Actions[video/reload].InputGesture}" />
+<MenuItem Name="CloseVideoMenu" Header="Close video" InputGesture="{Binding Actions[video/close].InputGesture}" Command="{Binding Actions[video/close]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoClose}" /></MenuItem.Icon></MenuItem>
+<Separator />
+<MenuItem Header="Playback">
+<MenuItem Name="VideoPlayMenu" Header="Play / Pause" ToggleType="CheckBox" IsChecked="{Binding Actions[video/play].IsChecked, Mode=OneWay}" InputGesture="{Binding Actions[video/play].InputGesture}" Command="{Binding Actions[video/play]}" />
+<MenuItem Name="VideoPlayLineMenu" Header="Play current line" InputGesture="{Binding Actions[video/play/line].InputGesture}" Command="{Binding Actions[video/play/line]}" ><MenuItem.Icon><Viewbox Width="16" Height="16"><Canvas Width="24" Height="24" IsHitTestVisible="False"><Path Data="M2.25,5.25 H5.25 V6.75 H3.75 V17.25 H5.25 V18.75 H2.25 Z M18.75,5.25 H21.75 V18.75 H18.75 V17.25 H20.25 V6.75 H18.75 Z" Fill="{DynamicResource VisualToolPrimaryBrush}" /><Path Data="M9.75,6.75 L15.375,12 L9.75,17.25 Z" Fill="{DynamicResource VisualToolDetailBrush}" /></Canvas></Viewbox></MenuItem.Icon></MenuItem>
+<MenuItem Header="Stop" InputGesture="{Binding Actions[video/stop].InputGesture}" Command="{Binding Actions[video/stop]}"><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoPause}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Playback speed">
+  <MenuItem Header="Increase speed" Command="{Binding Actions[video/playback_speed/increase]}" InputGesture="{Binding Actions[video/playback_speed/increase].InputGesture}" />
+  <MenuItem Header="Decrease speed" Command="{Binding Actions[video/playback_speed/decrease]}" InputGesture="{Binding Actions[video/playback_speed/decrease].InputGesture}" />
+  <MenuItem Header="Reset to 1×" Command="{Binding Actions[video/playback_speed/reset]}" InputGesture="{Binding Actions[video/playback_speed/reset].InputGesture}" />
+</MenuItem>
+</MenuItem>
+<MenuItem Header="Navigate">
+<MenuItem Header="Previous keyframe" InputGesture="{Binding Actions[video/frame/previous-keyframe].InputGesture}" Command="{Binding Actions[video/frame/previous-keyframe]}" />
+<MenuItem Header="Next keyframe" InputGesture="{Binding Actions[video/frame/next-keyframe].InputGesture}" Command="{Binding Actions[video/frame/next-keyframe]}" />
+<MenuItem Header="Previous subtitle boundary" InputGesture="{Binding Actions[video/frame/prev/boundary].InputGesture}" Command="{Binding Actions[video/frame/prev/boundary]}" />
+<MenuItem Header="Next subtitle boundary" InputGesture="{Binding Actions[video/frame/next/boundary].InputGesture}" Command="{Binding Actions[video/frame/next/boundary]}" />
+<MenuItem Header="Fast jump backward" InputGesture="{Binding Actions[video/frame/prev/large].InputGesture}" Command="{Binding Actions[video/frame/prev/large]}" />
+<MenuItem Header="Fast jump forward" InputGesture="{Binding Actions[video/frame/next/large].InputGesture}" Command="{Binding Actions[video/frame/next/large]}" />
+<MenuItem Name="VideoJumpMenu" Header="Jump to frame or time…" InputGesture="{Binding Actions[video/jump].InputGesture}" Command="{Binding Actions[video/jump]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoJump}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Jump to subtitle start" InputGesture="{Binding Actions[timing/jump-start].InputGesture}" Command="{Binding Actions[timing/jump-start]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoToStart}" Foreground="{DynamicResource IconTimingStartBrush}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Jump to subtitle end" InputGesture="{Binding Actions[timing/jump-end].InputGesture}" Command="{Binding Actions[timing/jump-end]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoToEnd}" Foreground="{DynamicResource IconTimingEndBrush}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Previous frame" InputGesture="{Binding Actions[video/frame/previous].InputGesture}" Command="{Binding Actions[video/frame/previous]}" />
+<MenuItem Header="Next frame" InputGesture="{Binding Actions[video/frame/next].InputGesture}" Command="{Binding Actions[video/frame/next]}" />
+<MenuItem Header="Toggle seek focus" InputGesture="{Binding Actions[video/focus_seek].InputGesture}" Command="{Binding Actions[video/focus_seek]}" />
+</MenuItem>
+<MenuItem Name="VideoAutoSeekMenu" Header="Autoseek to selected line" ToggleType="CheckBox" IsChecked="{Binding Actions[video/autoseek].IsChecked, Mode=OneWay}" Command="{Binding Actions[video/autoseek]}" />
+<Separator />
 <MenuItem Name="VideoAspectMenu" Header="Aspect ratio">
 <MenuItem Name="VideoAspectdefaultMenu" Header="Default" ToggleType="Radio" IsChecked="{Binding Actions[video/aspect/default].IsChecked, Mode=OneWay}" Command="{Binding Actions[video/aspect/default]}" InputGesture="{Binding Actions[video/aspect/default].InputGesture}" />
 <MenuItem Name="VideoAspectfullMenu" Header="Fullscreen (4:3)" ToggleType="Radio" IsChecked="{Binding Actions[video/aspect/full].IsChecked, Mode=OneWay}" Command="{Binding Actions[video/aspect/full]}" InputGesture="{Binding Actions[video/aspect/full].InputGesture}" />
@@ -233,22 +259,9 @@
 <MenuItem Name="VideoZoomOutMenu" Header="Zoom Out" Command="{Binding Actions[video/zoom/out]}" InputGesture="{Binding Actions[video/zoom/out].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ZoomOut}" /></MenuItem.Icon></MenuItem>
 </MenuItem>
 <MenuItem Name="VideoResetPanMenu" Header="Reset Video Pan" Command="{Binding Actions[video/reset_pan]}" InputGesture="{Binding Actions[video/reset_pan].InputGesture}" />
-<MenuItem Header="Playback speed">
-  <MenuItem Header="Increase speed" Command="{Binding Actions[video/playback_speed/increase]}" InputGesture="{Binding Actions[video/playback_speed/increase].InputGesture}" />
-  <MenuItem Header="Decrease speed" Command="{Binding Actions[video/playback_speed/decrease]}" InputGesture="{Binding Actions[video/playback_speed/decrease].InputGesture}" />
-  <MenuItem Header="Reset to 1×" Command="{Binding Actions[video/playback_speed/reset]}" InputGesture="{Binding Actions[video/playback_speed/reset].InputGesture}" />
-</MenuItem>
 <MenuItem Name="VideoDetachMenu" Header="Detach Video" ToggleType="CheckBox" IsChecked="{Binding Actions[video/detach].IsChecked, Mode=OneWay}" Command="{Binding Actions[video/detach]}" InputGesture="{Binding Actions[video/detach].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoDetach}" /></MenuItem.Icon></MenuItem>
-<MenuItem Name="VideoFrameImageMenu" Header="Frame images">
-<MenuItem Name="FramecopyMenu" Header="copy: Full frame" Command="{Binding Actions[video/frame/copy]}" InputGesture="{Binding Actions[video/frame/copy].InputGesture}" />
-<MenuItem Name="FramecopyrawMenu" Header="copy: Video only" Command="{Binding Actions[video/frame/copy/raw]}" InputGesture="{Binding Actions[video/frame/copy/raw].InputGesture}" />
-<MenuItem Name="FramecopysubsMenu" Header="copy: Subtitles only (transparent)" Command="{Binding Actions[video/frame/copy/subs]}" InputGesture="{Binding Actions[video/frame/copy/subs].InputGesture}" />
-<MenuItem Name="FramesaveMenu" Header="save: Full frame" Command="{Binding Actions[video/frame/save]}" InputGesture="{Binding Actions[video/frame/save].InputGesture}" />
-<MenuItem Name="FramesaverawMenu" Header="save: Video only" Command="{Binding Actions[video/frame/save/raw]}" InputGesture="{Binding Actions[video/frame/save/raw].InputGesture}" />
-<MenuItem Name="FramesavesubsMenu" Header="save: Subtitles only (transparent)" Command="{Binding Actions[video/frame/save/subs]}" InputGesture="{Binding Actions[video/frame/save/subs].InputGesture}" />
-</MenuItem>
-<MenuItem Name="VideoCopyCoordinatesMenu" Header="Copy coordinates to clipboard" Command="{Binding Actions[video/copy_coordinates]}" InputGesture="{Binding Actions[video/copy_coordinates].InputGesture}" />
 <MenuItem Name="VideoOverscanMenu" Header="Show overscan mask" ToggleType="CheckBox" IsChecked="{Binding Actions[video/show_overscan].IsChecked, Mode=OneWay}" Command="{Binding Actions[video/show_overscan]}" InputGesture="{Binding Actions[video/show_overscan].InputGesture}" />
+<Separator />
 <MenuItem Name="TimecodesMenu" Header="Timecodes">
 <MenuItem Name="OpenTimecodesMenu" Header="Open timecodes…" Command="{Binding Actions[timecode/open]}" InputGesture="{Binding Actions[timecode/open].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.TimecodesOpen}" /></MenuItem.Icon></MenuItem>
 <MenuItem Name="SaveTimecodesMenu" Header="Save timecodes…" Command="{Binding Actions[timecode/save]}" InputGesture="{Binding Actions[timecode/save].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.TimecodesSave}" /></MenuItem.Icon></MenuItem>
@@ -261,25 +274,17 @@
 <MenuItem Name="CloseKeyframesMenu" Header="Close external keyframes" Command="{Binding Actions[keyframe/close]}" InputGesture="{Binding Actions[keyframe/close].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.KeyframesClose}" /></MenuItem.Icon></MenuItem>
 <MenuItem Name="RecentKeyframesMenu" Header="Recent keyframes" />
 </MenuItem>
-<MenuItem Name="VideoAutoSeekMenu" Header="Autoseek to selected line" ToggleType="CheckBox" IsChecked="{Binding Actions[video/autoseek].IsChecked, Mode=OneWay}" Command="{Binding Actions[video/autoseek]}" />
-<MenuItem Header="Open video/audio…" InputGesture="{Binding Actions[media/open].InputGesture}" Command="{Binding Actions[media/open]}" />
-<MenuItem Name="VideoPlayMenu" Header="Play / Pause" ToggleType="CheckBox" IsChecked="{Binding Actions[video/play].IsChecked, Mode=OneWay}" InputGesture="{Binding Actions[video/play].InputGesture}" Command="{Binding Actions[video/play]}" />
-<MenuItem Name="VideoPlayLineMenu" Header="Play current line" InputGesture="{Binding Actions[video/play/line].InputGesture}" Command="{Binding Actions[video/play/line]}" ><MenuItem.Icon><Viewbox Width="16" Height="16"><Canvas Width="24" Height="24" IsHitTestVisible="False"><Path Data="M2.25,5.25 H5.25 V6.75 H3.75 V17.25 H5.25 V18.75 H2.25 Z M18.75,5.25 H21.75 V18.75 H18.75 V17.25 H20.25 V6.75 H18.75 Z" Fill="{DynamicResource VisualToolPrimaryBrush}" /><Path Data="M9.75,6.75 L15.375,12 L9.75,17.25 Z" Fill="{DynamicResource VisualToolDetailBrush}" /></Canvas></Viewbox></MenuItem.Icon></MenuItem>
-<MenuItem Name="VideoJumpMenu" Header="Jump to frame or time…" InputGesture="{Binding Actions[video/jump].InputGesture}" Command="{Binding Actions[video/jump]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoJump}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Jump to subtitle start" InputGesture="{Binding Actions[timing/jump-start].InputGesture}" Command="{Binding Actions[timing/jump-start]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoToStart}" Foreground="{DynamicResource IconTimingStartBrush}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Jump to subtitle end" InputGesture="{Binding Actions[timing/jump-end].InputGesture}" Command="{Binding Actions[timing/jump-end]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoToEnd}" Foreground="{DynamicResource IconTimingEndBrush}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Toggle seek focus" InputGesture="{Binding Actions[video/focus_seek].InputGesture}" Command="{Binding Actions[video/focus_seek]}" />
-<MenuItem Header="Navigate">
-<MenuItem Header="Previous keyframe" InputGesture="{Binding Actions[video/frame/previous-keyframe].InputGesture}" Command="{Binding Actions[video/frame/previous-keyframe]}" />
-<MenuItem Header="Next keyframe" InputGesture="{Binding Actions[video/frame/next-keyframe].InputGesture}" Command="{Binding Actions[video/frame/next-keyframe]}" />
-<MenuItem Header="Previous subtitle boundary" InputGesture="{Binding Actions[video/frame/prev/boundary].InputGesture}" Command="{Binding Actions[video/frame/prev/boundary]}" />
-<MenuItem Header="Next subtitle boundary" InputGesture="{Binding Actions[video/frame/next/boundary].InputGesture}" Command="{Binding Actions[video/frame/next/boundary]}" />
-<MenuItem Header="Fast jump backward" InputGesture="{Binding Actions[video/frame/prev/large].InputGesture}" Command="{Binding Actions[video/frame/prev/large]}" />
-<MenuItem Header="Fast jump forward" InputGesture="{Binding Actions[video/frame/next/large].InputGesture}" Command="{Binding Actions[video/frame/next/large]}" />
+<Separator />
+<MenuItem Header="Track motion…" Command="{Binding Actions[video/motion-track]}" InputGesture="{Binding Actions[video/motion-track].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.MotionTrack}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="VideoFrameImageMenu" Header="Frame images">
+<MenuItem Name="FramecopyMenu" Header="copy: Full frame" Command="{Binding Actions[video/frame/copy]}" InputGesture="{Binding Actions[video/frame/copy].InputGesture}" />
+<MenuItem Name="FramecopyrawMenu" Header="copy: Video only" Command="{Binding Actions[video/frame/copy/raw]}" InputGesture="{Binding Actions[video/frame/copy/raw].InputGesture}" />
+<MenuItem Name="FramecopysubsMenu" Header="copy: Subtitles only (transparent)" Command="{Binding Actions[video/frame/copy/subs]}" InputGesture="{Binding Actions[video/frame/copy/subs].InputGesture}" />
+<MenuItem Name="FramesaveMenu" Header="save: Full frame" Command="{Binding Actions[video/frame/save]}" InputGesture="{Binding Actions[video/frame/save].InputGesture}" />
+<MenuItem Name="FramesaverawMenu" Header="save: Video only" Command="{Binding Actions[video/frame/save/raw]}" InputGesture="{Binding Actions[video/frame/save/raw].InputGesture}" />
+<MenuItem Name="FramesavesubsMenu" Header="save: Subtitles only (transparent)" Command="{Binding Actions[video/frame/save/subs]}" InputGesture="{Binding Actions[video/frame/save/subs].InputGesture}" />
 </MenuItem>
-<MenuItem Header="Stop" InputGesture="{Binding Actions[video/stop].InputGesture}" Command="{Binding Actions[video/stop]}"><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoPause}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Previous frame" InputGesture="{Binding Actions[video/frame/previous].InputGesture}" Command="{Binding Actions[video/frame/previous]}" />
-<MenuItem Header="Next frame" InputGesture="{Binding Actions[video/frame/next].InputGesture}" Command="{Binding Actions[video/frame/next]}" />
+<MenuItem Name="VideoCopyCoordinatesMenu" Header="Copy coordinates to clipboard" Command="{Binding Actions[video/copy_coordinates]}" InputGesture="{Binding Actions[video/copy_coordinates].InputGesture}" />
 <MenuItem Header="Visual tools">
 <MenuItem Name="VideoToolCrosshairMenu" Header="Crosshair" ToggleType="Radio" IsChecked="{Binding Actions[video/tool/crosshair].IsChecked, Mode=OneWay}" Command="{Binding Actions[video/tool/crosshair]}" InputGesture="{Binding Actions[video/tool/crosshair].InputGesture}" />
 <MenuItem Name="VideoToolPositionMenu" Header="Position" ToggleType="Radio" IsChecked="{Binding Actions[video/tool/position].IsChecked, Mode=OneWay}" Command="{Binding Actions[video/tool/position]}" InputGesture="{Binding Actions[video/tool/position].InputGesture}" />
@@ -299,6 +304,7 @@
 <MenuItem Name="VideoVectorSmoothMenu" Header="Smooth" ToggleType="Radio" IsChecked="{Binding Actions[video/vector/smooth].IsChecked, Mode=OneWay}" Command="{Binding Actions[video/vector/smooth]}" InputGesture="{Binding Actions[video/vector/smooth].InputGesture}" />
 </MenuItem>
 </MenuItem>
+<MenuItem Name="VideoDetailsMenu" Header="Show video details" Command="{Binding Actions[video/details]}" InputGesture="{Binding Actions[video/details].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoDetails}" /></MenuItem.Icon></MenuItem>
 </MenuItem>
 <MenuItem Name="AudioMenu" Header="Audio">
 <MenuItem Name="OpenAudioMenu" Header="Open audio…" InputGesture="{Binding Actions[audio/open].InputGesture}" Command="{Binding Actions[audio/open]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioOpen}" /></MenuItem.Icon></MenuItem>
@@ -419,10 +425,6 @@
 <Button Command="{Binding Actions[video/jump]}" Padding="4,2" ToolTip.Tip="Jump to frame or time"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.VideoJump}" /></Button>
 <Button Command="{Binding Actions[video/zoom/in]}" Padding="4,2" ToolTip.Tip="Zoom video in"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.ZoomIn}" /></Button>
 <Button Command="{Binding Actions[video/zoom/out]}" Padding="4,2" ToolTip.Tip="Zoom video out"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.ZoomOut}" /></Button>
-<Button Command="{Binding Actions[timing/jump-start]}" Padding="4,2" ToolTip.Tip="Jump to subtitle start"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.VideoToStart}" Foreground="{DynamicResource IconTimingStartBrush}" /></Button>
-<Button Command="{Binding Actions[timing/jump-end]}" Padding="4,2" ToolTip.Tip="Jump to subtitle end"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.VideoToEnd}" Foreground="{DynamicResource IconTimingEndBrush}" /></Button>
-<Button Command="{Binding Actions[time/snap/start_video]}" Padding="4,2" ToolTip.Tip="Snap subtitle start to video"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.StartToVideo}" Foreground="{DynamicResource IconTimingStartBrush}" /></Button>
-<Button Command="{Binding Actions[time/snap/end_video]}" Padding="4,2" ToolTip.Tip="Snap subtitle end to video"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.EndToVideo}" Foreground="{DynamicResource IconTimingEndBrush}" /></Button>
 <Button Command="{Binding Actions[subtitle/select/visible]}" Padding="4,2" ToolTip.Tip="Select visible lines"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.SelectVisible}" /></Button>
 <Button Command="{Binding Actions[time/snap/scene]}" Padding="4,2" ToolTip.Tip="Snap subtitles to scene"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.SnapScene}" /></Button>
 <Button Command="{Binding Actions[time/frame/current]}" Padding="4,2" ToolTip.Tip="Shift selection to current frame"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.ShiftToFrame}" /></Button>
@@ -445,7 +447,7 @@
       <Grid Name="VideoRegion" Margin="3" VerticalAlignment="Top" RowDefinitions="Auto,16,Auto,Auto" RowSpacing="1">
         <Border Name="VideoCanvasHost" help:ContextHelp.Topic="video.preview" Background="Black" ClipToBounds="True" HorizontalAlignment="Left" VerticalAlignment="Top"><Grid><controls:VideoPresentationControl Name="VideoImage" Model="{Binding}" /><controls:VisualOverlayControl Name="VisualOverlay" Model="{Binding}" /></Grid></Border>
         <controls:VideoFrameSlider Name="VideoSeekBar" help:ContextHelp.Topic="video.seek" Grid.Row="1" Model="{Binding}" />
-        <Grid Name="VideoPlaybackControls" help:ContextHelp.Topic="video.preview" Grid.Row="2" ColumnDefinitions="Auto,*,*,Auto,Auto,Auto" RowDefinitions="26,0" ColumnSpacing="3" RowSpacing="2">
+        <Grid Name="VideoPlaybackControls" help:ContextHelp.Topic="video.preview" Grid.Row="2" ColumnDefinitions="Auto,*,*,Auto,Auto,Auto,Auto" RowDefinitions="26,0,0" ColumnSpacing="3" RowSpacing="2">
           <Grid.Styles>
             <Style Selector="Border.video-position"><Setter Property="Background" Value="{DynamicResource AppBackgroundBrush}" /></Style>
             <Style Selector="Border.video-position.keyframe"><Setter Property="Background" Value="{DynamicResource VideoKeyframeReadoutBrush}" /></Style>
@@ -469,12 +471,18 @@
               <Button Name="VideoEndOffset" Grid.Column="1" Content="{Binding VideoEndOffsetDisplay}" FontSize="{DynamicResource YoakeUiFontSizeSmall}" Padding="2,0" BorderThickness="0" Background="Transparent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" MinWidth="0" MinHeight="0" FontWeight="Normal" FontFeatures="tnum" ToolTip.Tip="Milliseconds from subtitle end. Click to copy; right-click for fade out and insert." />
             </Grid>
           </Border>
-          <StackPanel Name="VideoUtilityButtons" Grid.Column="3" Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
+          <StackPanel Name="VideoBoundaryButtons" Grid.Column="3" Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
+            <Button Name="VideoGoStart" Classes="videoAction" Command="{Binding Actions[timing/jump-start]}" ToolTip.Tip="Go to subtitle start" AutomationProperties.Name="Go to subtitle start"><Viewbox Width="20" Height="20"><Canvas Width="24" Height="24" IsHitTestVisible="False"><Path Data="M4,19 H20 V20 H4 Z" Fill="{DynamicResource InactiveTabTextBrush}"/><Path Data="M3,5 H5 V21 H3 Z M3,5 H9 V7 H3 Z" Fill="{DynamicResource VisualToolPrimaryBrush}"/><Path Data="M18 10H6L10 6M6 10L10 14" Stroke="{DynamicResource IconForegroundBrush}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"/></Canvas></Viewbox></Button>
+            <Button Name="VideoSetStart" Classes="videoAction" Command="{Binding Actions[time/snap/start_video]}" ToolTip.Tip="Set subtitle start to current video frame" AutomationProperties.Name="Set subtitle start to current video frame"><Viewbox Width="20" Height="20"><Canvas Width="24" Height="24" IsHitTestVisible="False"><Path Data="M4,19 H20 V20 H4 Z" Fill="{DynamicResource InactiveTabTextBrush}"/><Path Data="M3,5 H5 V21 H3 Z M3,5 H9 V7 H3 Z" Fill="{DynamicResource VisualToolPrimaryBrush}"/><Path Data="M11,3 H13 V19 H11 Z M8,3 H16 L12,8 Z" Fill="{DynamicResource IconForegroundBrush}"/><Path Data="M4 12H10L7 9M10 12L7 15" Stroke="{DynamicResource VisualToolPrimaryBrush}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"/></Canvas></Viewbox></Button>
+            <Button Name="VideoSetEnd" Classes="videoAction" Command="{Binding Actions[time/snap/end_video]}" ToolTip.Tip="Set subtitle end to current video frame" AutomationProperties.Name="Set subtitle end to current video frame"><Viewbox Width="20" Height="20"><Canvas Width="24" Height="24" IsHitTestVisible="False"><Path Data="M4,19 H20 V20 H4 Z" Fill="{DynamicResource InactiveTabTextBrush}"/><Path Data="M19,5 H21 V21 H19 Z M15,5 H21 V7 H15 Z" Fill="{DynamicResource VisualToolDetailBrush}"/><Path Data="M11,3 H13 V19 H11 Z M8,3 H16 L12,8 Z" Fill="{DynamicResource IconForegroundBrush}"/><Path Data="M20 12H14L17 9M14 12L17 15" Stroke="{DynamicResource VisualToolDetailBrush}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"/></Canvas></Viewbox></Button>
+            <Button Name="VideoGoEnd" Classes="videoAction" Command="{Binding Actions[timing/jump-end]}" ToolTip.Tip="Go to subtitle end" AutomationProperties.Name="Go to subtitle end"><Viewbox Width="20" Height="20"><Canvas Width="24" Height="24" IsHitTestVisible="False"><Path Data="M4,19 H20 V20 H4 Z" Fill="{DynamicResource InactiveTabTextBrush}"/><Path Data="M19,5 H21 V21 H19 Z M15,5 H21 V7 H15 Z" Fill="{DynamicResource VisualToolDetailBrush}"/><Path Data="M6 10H18L14 6M18 10L14 14" Stroke="{DynamicResource IconForegroundBrush}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"/></Canvas></Viewbox></Button>
+          </StackPanel>
+          <StackPanel Name="VideoUtilityButtons" Grid.Column="4" Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
             <Button Name="VisualMotionTrack" Classes="videoAction" Command="{Binding Actions[video/motion-track]}" ToolTip.Tip="Motion track" AutomationProperties.Name="Motion track"><controls:VisualToolbarGlyph Width="20" Height="20" Glyph="Track" Accent="{DynamicResource VisualToolPrimaryBrush}" Detail="{DynamicResource VisualToolDetailBrush}" Outline="{DynamicResource AppBackgroundBrush}" /></Button>
             <ToggleButton Name="VideoVisualLock" Classes="videoAction authoring" Command="{Binding Actions[video/visual/lock]}" IsChecked="{Binding Actions[video/visual/lock].IsChecked, Mode=OneWay}" ToolTip.Tip="Toggle LOCK for selected lines. Preserves other Effect values." AutomationProperties.Name="Lock selected lines for visual tools"><Grid Width="20" Height="20"><Grid IsVisible="{Binding !Actions[video/visual/lock].IsChecked}"><controls:VisualToolbarGlyph Width="20" Height="20" Glyph="Unlock" Accent="{DynamicResource VisualToolPrimaryBrush}" Detail="{DynamicResource VisualToolDetailBrush}" Outline="{DynamicResource AppBackgroundBrush}" /></Grid><Grid IsVisible="{Binding Actions[video/visual/lock].IsChecked}"><controls:VisualToolbarGlyph Width="20" Height="20" Glyph="Lock" Accent="{DynamicResource VisualToolPrimaryBrush}" Detail="{DynamicResource VisualToolDetailBrush}" Outline="{DynamicResource AppBackgroundBrush}" /></Grid></Grid></ToggleButton>
           </StackPanel>
-          <ComboBox Name="VideoPlaybackSpeed" Grid.Column="4" Width="68" Height="26" MinHeight="0" Padding="3,0" FontWeight="Normal" VerticalContentAlignment="Center" FontSize="{DynamicResource YoakeUiFontSizeSmall}" ItemsSource="{Binding VideoPlaybackSpeedChoices}" SelectedItem="{Binding VideoPlaybackSpeedText, Mode=TwoWay}" ToolTip.Tip="Video playback speed (audio pitch changes)" />
-          <controls:VideoZoomControl Name="VideoZoom" Grid.Column="5" VerticalAlignment="Center" />
+          <ComboBox Name="VideoPlaybackSpeed" Grid.Column="5" Width="68" Height="26" MinHeight="0" Padding="3,0" FontWeight="Normal" VerticalContentAlignment="Center" FontSize="{DynamicResource YoakeUiFontSizeSmall}" ItemsSource="{Binding VideoPlaybackSpeedChoices}" SelectedItem="{Binding VideoPlaybackSpeedText, Mode=TwoWay}" ToolTip.Tip="Video playback speed (audio pitch changes)" />
+          <controls:VideoZoomControl Name="VideoZoom" Grid.Column="6" VerticalAlignment="Center" />
         </Grid>
 
     <Border Grid.Row="3" Name="VisualToolsBar" ToolTip.Tip="{Binding VisualHint}">

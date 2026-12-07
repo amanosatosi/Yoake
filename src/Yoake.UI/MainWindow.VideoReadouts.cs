@@ -15,13 +15,21 @@ public partial class MainWindow
 
     private void UpdateVideoReadoutLayout()
     {
-        var compact=VideoPlaybackControls.Bounds.Width<600;
+        var width=VideoPlaybackControls.Bounds.Width;
+        // Keep a six-digit frame number and two signed five-digit offsets
+        // readable, rather than spending all available width on the buttons.
+        var compact=width<710;
+        var narrow=width<450;
         var columns=VideoPlaybackControls.ColumnDefinitions;
         columns[1].Width=new GridLength(1,GridUnitType.Star);
         columns[2].Width=compact?new GridLength(0):new GridLength(1,GridUnitType.Star);
-        VideoPlaybackControls.RowDefinitions[1].Height=compact?GridLength.Auto:new GridLength(0);
+        VideoPlaybackControls.RowDefinitions[1].Height=compact?new GridLength(26):new GridLength(0);
+        VideoPlaybackControls.RowDefinitions[2].Height=narrow?new GridLength(26):new GridLength(0);
         Grid.SetRow(VideoPositionBox,compact?1:0);Grid.SetColumn(VideoPositionBox,compact?0:1);Grid.SetColumnSpan(VideoPositionBox,compact?2:1);
-        Grid.SetRow(VideoOffsetBox,compact?1:0);Grid.SetColumn(VideoOffsetBox,2);Grid.SetColumnSpan(VideoOffsetBox,compact?4:1);
+        Grid.SetRow(VideoOffsetBox,compact?1:0);Grid.SetColumn(VideoOffsetBox,2);Grid.SetColumnSpan(VideoOffsetBox,compact?5:1);
+        Grid.SetRow(VideoBoundaryButtons,narrow?2:0);
+        Grid.SetColumn(VideoBoundaryButtons,narrow?0:3);
+        Grid.SetColumnSpan(VideoBoundaryButtons,narrow?7:1);
     }
 
     private void ConfigureVideoReadouts()

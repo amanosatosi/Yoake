@@ -112,6 +112,12 @@ internal sealed class VideoNavigationUiAcceptanceVerification(IClassicDesktopSty
                     var speed=window.FindControl<ComboBox>("VideoPlaybackSpeed")!;
                     Require(utility.Children.SequenceEqual(new Control[]{motion,visualLock})&&Avalonia.Controls.Grid.GetColumn(utility)+1==Avalonia.Controls.Grid.GetColumn(speed),"Motion tracking and LOCK must be immediately left of playback speed.");
                     Require(ReferenceEquals(motion.Command,model.Actions["video/motion-track"])&&ReferenceEquals(visualLock.Command,model.Actions["video/visual/lock"]),"Video utility controls must invoke the real commands.");
+                    var boundary=window.FindControl<StackPanel>("VideoBoundaryButtons")!;
+                    var expectedBoundary=new[]{"timing/jump-start","time/snap/start_video","time/snap/end_video","timing/jump-end"};
+                    Require(boundary.Children.OfType<Button>().Select(button=>button.Command).SequenceEqual(expectedBoundary.Select(id=>model.Actions[id])),
+                        "Boundary actions must appear in go-start, set-start, set-end, go-end order.");
+                    foreach(var button in boundary.Children.OfType<Button>()) Require(button.IsEffectivelyVisible && button.Bounds.Width>=24,
+                        "All boundary buttons must remain visible in the actual video layout.");
                     var row=window.FindControl<Grid>("VideoPlaybackControls")!;
                     var aligned=new Control[]{transport,motion,visualLock,speed,window.FindControl<VideoZoomControl>("VideoZoom")!};
                     var center=aligned[0].TranslatePoint(new Point(0,aligned[0].Bounds.Height/2),row)!.Value.Y;
