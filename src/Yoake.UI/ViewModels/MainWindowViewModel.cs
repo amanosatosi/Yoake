@@ -319,6 +319,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         RegisterAudioTimingCommands();
         RegisterKaraokeCommands();
         RegisterAutomaticKaraokeCommands();
+        RegisterDrawingCommands();
         RegisterMediaOwnershipCommands();
         RegisterVideoUtilityCommands();
         RegisterVideoPresentationCommands();
@@ -546,13 +547,14 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         if(closingActive){CancelGesture();if(!CommitDraft())return false;}
         try
         {
-            if(state.Editor.IsDirty||state.UnsavedSource||(!closingActive&&state.RetainedDraft?.IsChanged==true)||state.Karaoke.Values.Any(e=>e.Plan.Changed))
+            if(state.Editor.IsDirty||state.UnsavedSource||(!closingActive&&state.RetainedDraft?.IsChanged==true)||state.Karaoke.Values.Any(e=>e.Plan.Changed)||HasDrawingDraft?.Invoke(id)==true)
             {
                 var title=_workspace.Documents.First(s=>s.Id==id).Title;
                 var choice=Dialogs is null ? UnsavedChoice.Cancel : await Dialogs.ConfirmUnsavedAsync(title);
                 if(choice==UnsavedChoice.Cancel)return false;
                 if(choice==UnsavedChoice.Save)
                 {
+                    if(HasDrawingDraft?.Invoke(id)==true){SubtitleStatus="Apply or revert the drawing workspace drafts before saving and closing this document.";return false;}
                     if(state.Karaoke.Values.Any(e=>e.Plan.Changed)){SubtitleStatus="Commit or cancel pending karaoke slots before saving and closing this document.";return false;}
                     if(!closingActive){CancelGesture();if(!CommitDraft()||!_workspace.Activate(id))return false;}
                     if(!await SaveAsync())return false;
@@ -564,6 +566,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             CancelFontWork(id);state.FrameExtraction?.Cancel(); ResetAudioAnalysis(state); state.AudioExport?.Cancel();state.Editing?.Cancel();state.TimecodeLoading?.Cancel();state.KeyframeLoading?.Cancel();state.VideoLoading?.Cancel();state.AudioLoading?.Cancel();state.Loading?.Cancel(); state.Loading?.Dispose();
             var media=state.Media; state.Media=null; if (media is not null) _=Task.Run(media.Dispose);
             SearchWindowCloseRequested?.Invoke(this,new(id));
+            DrawingDocumentClosed?.Invoke(id);
             CloseAutomationDocument(id); _documents.Remove(id); _workspace.Close(id);
             if(_workspace.Documents.Count==0)CreateNewDocument();
             return true;

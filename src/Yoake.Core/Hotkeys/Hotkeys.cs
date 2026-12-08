@@ -23,6 +23,7 @@ public enum HotkeyContext
     Mode39,
     Translation,
     Styling,
+    Drawing,
 }
 
 public readonly record struct HotkeyGesture(string Key, KeyModifiers Modifiers = KeyModifiers.None)
@@ -128,8 +129,8 @@ public sealed class HotkeyResolver
         bool Matches(HotkeyBinding binding) => binding.Gesture.NormalizedKey == gesture.NormalizedKey && binding.Gesture.Modifiers == gesture.Modifiers;
         // Exclusive input modes resolve only their explicit bindings. They must
         // never inherit ordinary editor commands or Medusa keypad overrides.
-        var exclusive = activeContexts.LastOrDefault(context => context is HotkeyContext.Mode39 or HotkeyContext.KTiming);
-        if (exclusive is HotkeyContext.Mode39 or HotkeyContext.KTiming)
+        var exclusive = activeContexts.LastOrDefault(context => context is HotkeyContext.Mode39 or HotkeyContext.KTiming or HotkeyContext.Drawing);
+        if (exclusive is HotkeyContext.Mode39 or HotkeyContext.KTiming or HotkeyContext.Drawing)
             return _bindings.FirstOrDefault(binding => binding.Context == exclusive && Matches(binding));
         if (globalTimingOverrides)
         {

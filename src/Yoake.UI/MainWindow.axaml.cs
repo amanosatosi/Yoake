@@ -228,6 +228,7 @@ public partial class MainWindow : Window, IEditorDialogs
     private void CancelMediaLoadingClick(object? sender, RoutedEventArgs e) => _model?.CancelVisibleMediaLoading();
     private void AttachModel()
     {
+        DetachDrawingWorkspace();
         if(_model is not null){MoveVideoHost(false);_model.MotionBlockToggleRequested-=SubtitleText.ToggleMotionBlock;_model.VideoWindowZoomRequested-=ResizeDetachedVideo;_model.VideoSeekFocusRequested-=SeekFocusRequested;_model.FrameReady-=FrameReady;_model.TextFormattingApplied-=FormattingApplied;_model.SearchSelectionApplied-=SearchSelectionApplied;_model.PropertyChanged-=ModelChanged;_model.GridColumnContentChanged-=QueueGridColumnLayout;_model.WindowCloseRequested-=CloseRequested;if(_model.SelectedEvents is INotifyCollectionChanged old)old.CollectionChanged-=SelectionChanged;}
         SubtitleText.CloseFontWheel(accept: false, restore: false);
         _model=DataContext as MainWindowViewModel;
@@ -249,6 +250,7 @@ public partial class MainWindow : Window, IEditorDialogs
             UpdateWorkspaceView();UpdateEmbeddedVideoHost();
             _model.PropertyChanged+=ModelChanged;_model.WindowCloseRequested+=CloseRequested;if(_model.SelectedEvents is INotifyCollectionChanged collection)collection.CollectionChanged+=SelectionChanged;
             Dispatcher.UIThread.Post(SyncSelection);
+            AttachDrawingWorkspace(_model);
             RefreshAutomationMenu(); StartupDiagnostics.Checkpoint("MainWindow model attached; grid layout queued");}
     }
     private int _resizeColumn=-1;
@@ -698,6 +700,19 @@ public partial class MainWindow : Window, IEditorDialogs
         if(e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Meta))modifiers|=Yoake.Core.Hotkeys.KeyModifiers.Meta;
         // Enter in metadata commits, without advancing while a dropdown is open.
         var gesture=new HotkeyGesture(Yoake.UI.Commands.EditorKeyNames.FromEvent(e),modifiers);
+        var insideDrawing = _drawingWorkspace is { IsVisible: true } drawing && ancestors.Contains(drawing);
+        if (insideDrawing)
+        {
+            var inField = ancestors.Any(input => input is TextBox or AutoCompleteBox or NumericUpDown or ComboBox);
+            var scoped = _model.Hotkeys.Resolve(gesture, [HotkeyContext.Drawing], globalTimingOverrides: false);
+            if ((!inField || e.Key == Key.Escape) && scoped?.CommandId is { } drawingCommand &&
+                drawingCommand.StartsWith("drawing/", StringComparison.Ordinal))
+            {
+                e.Handled = true;
+                await _model.Registry.InvokeAsync(drawingCommand, new(_model.ActiveDocumentId, FocusContext: HotkeyContext.Drawing.ToString()));
+            }
+            return;
+        }
         var binding=_model.Hotkeys.Resolve(gesture,[HotkeyContext.Default,context],_model.GlobalTimingHotkeys);
         var alignmentArrow=binding?.CommandId.StartsWith("subtitle/alignment/picker/",StringComparison.Ordinal)==true;
         var alignmentShortcut=alignmentArrow||binding?.CommandId.StartsWith("subtitle/set_alignment/an",StringComparison.Ordinal)==true;

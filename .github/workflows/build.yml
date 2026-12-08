@@ -2,7 +2,7 @@ name: Build, test, NativeAOT, package
 
 on:
   push:
-    branches: [main, csharp-ban, automation-4-layer, yohane-test, "codex/**", "sol/**"]
+    branches: [main, csharp-ban, automation-4-layer, yohane, yohane-test, "codex/**", "sol/**"]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -381,6 +381,36 @@ jobs:
             if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
             $process.Dispose()
           }
+      - name: Verify and benchmark the packaged vector drawing workspace
+        if: ${{ !cancelled() && steps.portable_native.conclusion == 'success' }}
+        shell: pwsh
+        run: |
+          $output = New-Item -ItemType Directory -Force -Path artifacts/drawing-verification
+          $report = Join-Path $output.FullName 'verification.txt'
+          $profile = Join-Path $output.FullName 'profile'
+          $arguments = '--verify-ui-drawing "{0}" --profile-directory "{1}"' -f $report, $profile
+          $process = Start-Process -FilePath (Resolve-Path artifacts/Yoake/Yoake.exe).Path -ArgumentList $arguments -WindowStyle Hidden -PassThru
+          try {
+            if (-not $process.WaitForExit(110000)) { throw 'Packaged drawing verification timed out.' }
+            if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
+            if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report) -or
+                (Get-Content -LiteralPath $report -Raw) -notmatch '(?m)^PASS:') {
+              throw "Packaged drawing verification failed: $($process.ExitCode)"
+            }
+            Get-Content (Join-Path $output.FullName 'drawing-benchmarks.csv')
+          } finally {
+            if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
+            $process.Dispose()
+          }
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: Yoake-Windows-drawing-verification
+          path: |
+            artifacts/drawing-verification/verification.txt
+            artifacts/drawing-verification/drawing-benchmarks.csv
+            artifacts/drawing-verification/drawing-workspace-*.png
+          if-no-files-found: ignore
       - name: Verify packaged ASS folding, column layout, and font wheel
         if: ${{ !cancelled() && steps.portable_native.conclusion == 'success' }}
         shell: pwsh

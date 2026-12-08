@@ -81,6 +81,9 @@ public sealed record AppSettings
     public double? PlaybackVolume {get;init;}
     public bool PlaybackMuted {get;init;}
     public double? AudioDisplayHeight {get;init;}
+    public bool DrawingWorkspaceVisible { get; init; }
+    public double DrawingWorkspaceWidth { get; init; } = 650;
+    public double DrawingWorkspaceHeight { get; init; } = 330;
     public double? AudioIntensity {get;init;}
     public double? AudioWindowSeconds {get;init;}
     public bool AudioVolumeLinked {get;init;}
@@ -178,6 +181,8 @@ public sealed record AppSettings
             StylePaneWeights=StylePaneWeights is {Length:3} panes&&panes.All(w=>double.IsFinite(w)&&w>0)?panes.Select(w=>Math.Clamp(w,0.1,10)).ToArray():null,
             PlaybackVolume=PlaybackVolume is {} volume&&double.IsFinite(volume)?Math.Clamp(volume,0,1):0.8,
             AudioDisplayHeight=AudioDisplayHeight is {} audioHeight&&double.IsFinite(audioHeight)?Math.Clamp(audioHeight,160,1000):180,
+            DrawingWorkspaceWidth=double.IsFinite(DrawingWorkspaceWidth)?Math.Clamp(DrawingWorkspaceWidth,280,2400):650,
+            DrawingWorkspaceHeight=double.IsFinite(DrawingWorkspaceHeight)?Math.Clamp(DrawingWorkspaceHeight,190,1800):330,
             AudioIntensity=AudioIntensity is {} intensity&&double.IsFinite(intensity)?Math.Clamp(intensity,0.008,8):1,
             AudioWindowSeconds=AudioWindowSeconds is {} audioSpan&&double.IsFinite(audioSpan)?Math.Clamp(audioSpan,0.02,3600):20,
             AudioSpectrum=AudioSpectrum??false,AudioAutoScroll=AudioAutoScroll??true,

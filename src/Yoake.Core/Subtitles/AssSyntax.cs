@@ -13,7 +13,7 @@ public static class AssTagCatalog
 {
     private const string Standard = "b i u s fn fs fscx fscy fsp fr frx fry frz fax fay fe r a an pos move org fad fade bord xbord ybord shad xshad yshad blur be c 1c 2c 3c 4c alpha 1a 2a 3a 4a clip iclip t p pbo q";
     private const string Karaoke = "k K kf ko kO kt";
-    private const string Mangetsu = "readmark readtime vert vtype vdir vcolsp vsp ctan wtan ctx cty ct colsp colan col rnds rndx rndy rndz rnd distort mpersp xblur yblur scale fsc furiplaceauto furichangepos furipos furim furifsp furistyle furisx furisy furis furiap furi fsvp fshp movevc mover moves3 moves4 frs z ortho tan ta jitter0 blend clippos clips img 1img 2img 3img 4img vc 1vc 2vc 3vc 4vc va 1va 2va 3va 4va 5c 5a msg msgleft msgright msgtitle msgm msgshowname msgstartcount msgtime msganim msgtitlegbc msgtitlec bubbc bubba bubbs bubc buba bc ba bs bbs bbc bba boxpx boxpy boxp boxr box grd 1grd 2grd 3grd 4grd 5grd 1gra 2gra 3gra 4gra 5gra pgrd 1pgrd 2pgrd 3pgrd 4pgrd 5pgrd pgrdalpha grds grdsd grdsoff cyc polc pols scroll scrollsl scrollt 3sc 3svc 3sgrd";
+    private const string Mangetsu = "draw readmark readtime vert vtype vdir vcolsp vsp ctan wtan ctx cty ct colsp colan col rnds rndx rndy rndz rnd distort mpersp xblur yblur scale fsc furiplaceauto furichangepos furipos furim furifsp furistyle furisx furisy furis furiap furi fsvp fshp movevc mover moves3 moves4 frs z ortho tan ta jitter0 blend clippos clips img 1img 2img 3img 4img vc 1vc 2vc 3vc 4vc va 1va 2va 3va 4va 5c 5a msg msgleft msgright msgtitle msgm msgshowname msgstartcount msgtime msganim msgtitlegbc msgtitlec bubbc bubba bubbs bubc buba bc ba bs bbs bbc bba boxpx boxpy boxp boxr box grd 1grd 2grd 3grd 4grd 5grd 1gra 2gra 3gra 4gra 5gra pgrd 1pgrd 2pgrd 3pgrd 4pgrd 5pgrd pgrdalpha grds grdsd grdsoff cyc polc pols scroll scrollsl scrollt 3sc 3svc 3sgrd";
     private static readonly Dictionary<string, AssSyntaxKind> Entries = Build();
     private static readonly string[] Names = Entries.Keys.OrderByDescending(n => n.Length).ToArray();
     private static Dictionary<string, AssSyntaxKind> Build()
@@ -63,7 +63,7 @@ public static class AssSyntax
     public static IReadOnlyList<AssSyntaxToken> Tokenize(string source)
     {
         List<AssSyntaxToken> tokens = [];
-        var block = false; var depth = 0; var drawing = false; var furi = true; var vertical = false;
+        var block = false; var depth = 0; var drawing = false; var modernDrawing = false; var furi = true; var vertical = false;
         var tag = ""; var furiganaEnd = -1; var literalEnd = -1; int[] pipes = [];
         void Add(int start, int length, AssSyntaxKind kind, bool coalesce = true)
         {
@@ -91,8 +91,17 @@ public static class AssSyntax
                 {
                     var end = i; while (end < source.Length && source[end] is not '\\' and not '}') end++;
                     var value = source.AsSpan(i, end - i).Trim();
-                    if (tag == "p" && int.TryParse(value, out var scale)) drawing = scale > 0;
-                    if (tag == "r") { drawing = false; furi = true; vertical = false; }
+                    if (tag == "p" && int.TryParse(value, out var scale))
+                    {
+                        if (scale > 0) { drawing = true; modernDrawing = false; }
+                        else if (!modernDrawing) drawing = false;
+                    }
+                    if (tag == "draw" && int.TryParse(value, out var modeDrawing))
+                    {
+                        if (modeDrawing == 1) drawing = modernDrawing = true;
+                        else if (modeDrawing == 0 && modernDrawing) drawing = modernDrawing = false;
+                    }
+                    if (tag == "r") { drawing = modernDrawing; furi = true; vertical = false; }
                     if (tag == "furi" && int.TryParse(value, out var enabled)) furi = enabled != 0;
                     if (tag == "vert" && int.TryParse(value, out var mode)) vertical = mode != 0;
                 }
@@ -126,7 +135,7 @@ public static class AssSyntax
                 if (candidate.Valid) { furiganaEnd = candidate.End; pipes = candidate.Pipes; }
             }
             var kind = block ? AssSyntaxKind.Parameter : AssSyntaxKind.Text;
-            if (drawing || block && tag is "clip" or "iclip" && depth > 0 && "mnlbspc".Contains(c)) kind = AssSyntaxKind.Drawing;
+            if (!block && drawing || block && tag is "clip" or "iclip" && depth > 0 && "mnlbqaspc".Contains(c)) kind = AssSyntaxKind.Drawing;
             if (!block && i < furiganaEnd && (c is '<' or '>' || pipes.Contains(i) || pipes.Length > 0 && i > pipes[0])) kind = AssSyntaxKind.Furigana;
             Add(i++, 1, kind);
         }

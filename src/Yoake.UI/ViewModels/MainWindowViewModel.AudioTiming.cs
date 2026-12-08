@@ -48,11 +48,11 @@ public sealed partial class MainWindowViewModel
     {
         if(SelectedEvent is not {} line)return null;
         var values=_gesture is null&&Draft?.IsChanged==true?Draft.Values:null;
-        if(AudioTiming?.Get(line) is not {} pending)return KaraokePreviewValues(values);
+        if(AudioTiming?.Get(line) is not {} pending)return WithDrawingPreview(line, KaraokePreviewValues(values));
         var merged=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         if(values is not null){foreach(var pair in values)merged[pair.Key]=pair.Value;}
         else{foreach(var name in line.FieldNames)merged[name]=line.Get(name);}
-        merged["Start"]=AssTime.Format(pending.StartMilliseconds);merged["End"]=AssTime.Format(pending.EndMilliseconds);return KaraokePreviewValues(merged);
+        merged["Start"]=AssTime.Format(pending.StartMilliseconds);merged["End"]=AssTime.Format(pending.EndMilliseconds);return WithDrawingPreview(line, KaraokePreviewValues(merged));
     }
     private void AudioTimingChanged()
     {

@@ -92,6 +92,14 @@ public static partial class AegisubHotkeyDefaults
         Add("video/stop", HotkeyContext.Audio, "Escape");
         Add("audio/zoom/in", HotkeyContext.Audio, "OemPlus");
         Add("audio/zoom/out", HotkeyContext.Audio, "OemMinus");
+        Add("drawing/workspace", HotkeyContext.Default, "Ctrl-Shift-F10");
+        foreach (var (command, key) in new (string, string)[]
+        {
+            ("object", "V"), ("node", "N"), ("line", "L"), ("cubic", "B"), ("quadratic", "Q"),
+            ("arc", "A"), ("spline", "S"), ("pan", "Space"), ("fit", "F"), ("delete", "Delete"),
+            ("duplicate", "Ctrl-D"), ("undo", "Ctrl-Z"), ("redo", "Ctrl-Shift-Z"), ("apply", "Enter"),
+            ("cancel", "Escape"), ("snap", "G"), ("zoom-in", "OemPlus"), ("zoom-out", "OemMinus")
+        }) Add("drawing/" + command, HotkeyContext.Drawing, key);
         return bindings.AsReadOnly();
     }
 }
