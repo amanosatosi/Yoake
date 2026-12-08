@@ -120,7 +120,7 @@ internal abstract class YohaneDialog : Window
         return await dialog.ShowDialog<bool>(owner);
     }
 
-    private async Task RunOperation(string id, Func<CancellationToken, Task> run)
+    protected async Task RunOperation(string id, Func<CancellationToken, Task> run)
     {
         if (Busy || _closed) return;
         using var operation = CancellationTokenSource.CreateLinkedTokenSource(_parent);

@@ -20,6 +20,8 @@ public interface IEditorDialogs
     Task ShowOptionsAsync(Yoake.UI.ViewModels.MainWindowViewModel model) => throw new NotSupportedException("Options are unavailable.");
     Task ShowAutomaticKaraokeAsync(Yoake.UI.ViewModels.MainWindowViewModel model, CancellationToken token) =>
         throw new NotSupportedException("Automatic K-Timing is unavailable.");
+    Task ShowSelectedAutomaticKaraokeAsync(Yoake.UI.ViewModels.MainWindowViewModel model, CancellationToken token) =>
+        throw new NotSupportedException("Selected-line Automatic K-Timing is unavailable.");
     Task ShowLogAsync(string path)=>throw new NotSupportedException("Log window is unavailable.");
     Task<string?> OpenAutomationScriptAsync() => Task.FromResult<string?>(null);
     Task ShowAutomationManagerAsync(Yoake.UI.ViewModels.MainWindowViewModel model) => Task.CompletedTask;

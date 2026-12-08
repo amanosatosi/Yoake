@@ -59,11 +59,12 @@ internal sealed class YohaneWindow : YohaneDialog
     private bool UseEvents => _source.SelectedIndex == 0;
     private bool Refine => UseEvents && _mode.SelectedIndex == 0;
 
-    public YohaneWindow(MainWindowViewModel model, CancellationToken token) : base(model, token)
+    public YohaneWindow(MainWindowViewModel model, CancellationToken token, bool quick = false) : base(model, token)
     {
         _model = model;
         _session = model.CaptureYohaneSession();
         _runtime = model.CreateYohaneRuntime();
+        _device.SelectedIndex = model.PreferredYohaneDevice == YohaneDevice.NvidiaCuda ? 1 : 0;
         Name = "YohaneAutomaticKaraoke";
         Title = "Automatic Japanese K-Timing";
         Width = 800;
@@ -128,7 +129,12 @@ internal sealed class YohaneWindow : YohaneDialog
         _start.TextChanged += (_, _) => InvalidateResult();
         _end.TextChanged += (_, _) => InvalidateResult();
         _replace.IsCheckedChanged += (_, _) => InvalidateResult();
-        _device.SelectionChanged += (_, _) => Refresh();
+        _device.SelectionChanged += (_, _) =>
+        {
+            try { _model.SaveYohaneDevice(Device); }
+            catch (Exception error) { _model.Registry.ReportFailure("yohane/device", error); Status.Text = error.Message; }
+            Refresh();
+        };
         GeneratePreview = text =>
         {
             _results.Text = text;
@@ -138,7 +144,72 @@ internal sealed class YohaneWindow : YohaneDialog
         Status.Text = _session.ExportAudio is null
             ? "Open audio or a video with an audio track before generating timings. Setup is available now."
             : "Prepare readings, verify how the lyrics should be sung, then generate timings.";
+
+        if (quick)
+        {
+            Topic(this, "audio/karaoke/automatic/selected");
+            _form.IsVisible = tabs.IsVisible = false;
+            MinWidth = 420;
+            MinHeight = 180;
+            Width = 510;
+            Height = 220;
+            Status.Text = "Preparing selected lyrics for automatic K-timing…";
+            var started = false;
+            Opened += async (_, _) =>
+            {
+                if (started) return;
+                started = true;
+                await RunOperation("audio/karaoke/automatic/selected", QuickAlignAsync);
+                if (Finished) return;
+                MinWidth = 665;
+                MinHeight = 490;
+                Width = 800;
+                Height = 610;
+                _form.IsVisible = tabs.IsVisible = true;
+            };
+        }
     }
+
+    private async Task QuickAlignAsync(CancellationToken token)
+    {
+        if (!Refine || _session.Lines.Length == 0 || _session.ExportAudio is null)
+        {
+            Status.Text = "Select timed Japanese dialogue events and open their audio first.";
+            return;
+        }
+        MainWindowViewModel.GetYohaneIntervals(_session, true, default);
+        if (!_runtime.IsInstalled(Device))
+        {
+            Status.Text = "Install the local runtime for the selected device first.";
+            return;
+        }
+        Status.Text = "Preparing Japanese readings…";
+        await PrepareAsync(token);
+        if (_prepared!.Any(line => line.HasExistingTiming))
+        {
+            Status.Text = "Some selected lines already have karaoke timing. Choose Replace existing karaoke tags only if you want to overwrite it.";
+            return;
+        }
+        var readings = CaptureReadings();
+        for (var i = 0; i < _prepared.Length; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            try { _prepared[i].Map(readings[i]); }
+            catch (ArgumentException error)
+            {
+                Status.Text = $"Line {i + 1}: {error.Message} Correct the reading, then Generate Timings.";
+                return;
+            }
+        }
+        await GenerateAsync(token);
+        token.ThrowIfCancellationRequested();
+        if (_generation is null) return;
+        _model.ReviewYohane(_session, _generation, token);
+        CompleteAndClose();
+    }
+
+    private YohaneReading[][] CaptureReadings() => _editableReadings!.Select(line =>
+        line.Select(field => field.Reading with { Text = field.Editor.Text ?? "" }).ToArray()).ToArray();
 
     private Action<string> GeneratePreview { get; }
 
@@ -259,7 +330,6 @@ internal sealed class YohaneWindow : YohaneDialog
     private async Task GenerateAsync(CancellationToken token)
     {
         var prepared = _prepared ?? throw new InvalidOperationException("Prepare readings before generating.");
-        var editors = _editableReadings!;
         var device = Device;
         var modelPath = _model.YohaneModelDirectory;
         var refine = Refine;
@@ -282,7 +352,7 @@ internal sealed class YohaneWindow : YohaneDialog
             Status.Text = "Install the local runtime for the selected device first.";
             return;
         }
-        var readings = editors.Select(line => line.Select(field => field.Reading with { Text = field.Editor.Text ?? "" }).ToArray()).ToArray();
+        var readings = CaptureReadings();
         var progress = new Progress<string>(message => { if (Busy && !Finished) Status.Text = message; });
         var watch = System.Diagnostics.Stopwatch.StartNew();
         _generation = await _model.GenerateYohaneAsync(_session, _files, _runtime, device, modelPath,

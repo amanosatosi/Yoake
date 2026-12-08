@@ -81,6 +81,15 @@ internal sealed class YohaneAcceptance(IClassicDesktopStyleApplicationLifetime d
             "Dialogue: 0,0:00:00.70,0:00:01.35,Default,,0,0,0,,きゃん\n");
         Require(model.OpenSubtitle(script), "Open the contextual lyric fixture.");
         Require(await model.OpenMediaAsync(Path.Combine(options.VerificationMedia!, "av.avi")), "Open the packaged media fixture.");
+        model.SetSelectedEvents(model.ActiveEditor!.Document.Events);
+        var original = model.ActiveEditor.Document.Serialize();
+        var quick = model.Registry.InvokeAsync("audio/karaoke/automatic/selected", new(model.ActiveDocumentId)).AsTask();
+        var quickDialog = await Until(() => window.OwnedWindows.SingleOrDefault(item => item.Name == "YohaneAutomaticKaraoke" && item.IsVisible));
+        await Until(() => Status(quickDialog).Contains("Install the local runtime", StringComparison.Ordinal) ? quickDialog : null);
+        Require(!Directory.Exists(Path.Combine(data, "runtime-1")) && model.ActiveEditor.Document.Serialize() == original,
+            "Quick alignment with missing runtime must fall back without downloading or editing the script.");
+        quickDialog.Close();
+        Require(await quick, "Quick alignment must close cleanly.");
         await window.VerifyAutomaticKaraokeReviewAsync();
         VerifyPixels();
     }

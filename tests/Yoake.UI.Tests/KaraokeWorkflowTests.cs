@@ -9,6 +9,9 @@ public sealed partial class EditorWorkflowTests
     [Fact] public async Task KaraokeRequiresAudioAndRejectsForeignContextWithoutChangingDraft()
     {
         await Command(CommandIds.GridInsertAfter);_model.Draft!.Text="<病|やまい>";var draft=_model.Draft;var source=_model.ActiveEditor!.Document.Serialize();
+        Assert.False(_model.Actions["audio/karaoke/automatic/selected"].CanExecute(null));
+        Assert.False(await _model.Registry.InvokeAsync("audio/karaoke/automatic/selected",new()));
+        Assert.False(await _model.Registry.InvokeAsync("audio/karaoke/automatic/selected",new(Guid.NewGuid())));
         Assert.False(_model.Actions["audio/karaoke"].CanExecute(null));Assert.False(await _model.Registry.InvokeAsync("audio/karaoke",new(Guid.NewGuid())));
         foreach(var id in new[]{"karaoke/commit","karaoke/split","karaoke/join","karaoke/tag","karaoke/pointer/begin"})Assert.False(await _model.Registry.InvokeAsync(id,new()));
         Assert.False(_model.IsKaraokeMode);Assert.Same(draft,_model.Draft);Assert.Equal(source,_model.ActiveEditor.Document.Serialize());

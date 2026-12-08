@@ -816,6 +816,7 @@
   <Style Selector="Button.fold-toggle.closed"><Setter Property="Background" Value="{DynamicResource SubtitleGridClosedFoldBrush}" /></Style>
 </ListBox.Styles>
 <ListBox.ContextMenu><ContextMenu>
+<MenuItem Header="Automatic K-Timing" Command="{Binding Actions[audio/karaoke/automatic/selected]}" InputGesture="{Binding Actions[audio/karaoke/automatic/selected].InputGesture}" />
 <MenuItem Header="Save selected-line audio clip…" Command="{Binding Actions[audio/save/clip]}" InputGesture="{Binding Actions[audio/save/clip].InputGesture}" />
 <MenuItem Name="SelectLinesContextMenu" Header="Select Lines…" InputGesture="{Binding Actions[tool/line/select].InputGesture}" Command="{Binding Actions[tool/line/select]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.SelectLines}" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Select visible lines" InputGesture="{Binding Actions[subtitle/select/visible].InputGesture}" Command="{Binding Actions[subtitle/select/visible]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.SelectVisible}" /></MenuItem.Icon></MenuItem>

@@ -16,6 +16,14 @@ public sealed partial class MainWindowViewModel
 {
     private string YohaneDataDirectory => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_settingsStore.Path))!, "yohane");
     internal string YohaneModelDirectory => _settings.YohaneModelDirectory ?? Path.Combine(YohaneDataDirectory, "model");
+    internal YohaneDevice PreferredYohaneDevice => _settings.YohaneUseCuda ? YohaneDevice.NvidiaCuda : YohaneDevice.Cpu;
+    internal void SaveYohaneDevice(YohaneDevice device)
+    {
+        if (device == PreferredYohaneDevice) return;
+        var settings = _settings with { YohaneUseCuda = device == YohaneDevice.NvidiaCuda };
+        _settingsStore.Save(settings);
+        _settings = settings;
+    }
     internal YohaneRuntime CreateYohaneRuntime() =>
         new(YohaneDataDirectory, Path.Combine(AppContext.BaseDirectory, "yohane", "worker.py"));
 
@@ -45,6 +53,11 @@ public sealed partial class MainWindowViewModel
         {
             if (Dialogs is { } dialogs) await dialogs.ShowAutomaticKaraokeAsync(this, token);
         }, () => Dialogs is not null);
+        Register("audio/karaoke/automatic/selected", "Automatic K-Timing", async token =>
+        {
+            if (Dialogs is { } dialogs) await dialogs.ShowSelectedAutomaticKaraokeAsync(this, token);
+        }, () => Dialogs is not null && HasAudio && Draft?.IsChanged != true && !HasAutomaticKaraoke &&
+            (SelectedEvents.Any(line => !line.IsComment) || SelectedEvents.Count == 0 && SelectedEvent is { IsComment: false }));
         Register("karaoke/automatic/apply", "Commit Automatic K-Timing", token =>
         {
             CommitAutomaticKaraoke(token);
@@ -103,15 +116,7 @@ public sealed partial class MainWindowViewModel
         if (existingRows && !replace && lyrics.Any(line => line.HasExistingTiming))
             throw new ArgumentException("Some events already have karaoke timing. Select Replace existing karaoke to change them.");
 
-        var intervals = refine ? session.Lines.Select(line => new AudioClipInterval(
-            line.Start ?? -1, line.End ?? -1)).ToArray() : [range];
-        if (intervals.Any(interval => interval.StartMilliseconds < 0 ||
-            interval.EndMilliseconds <= interval.StartMilliseconds || interval.EndMilliseconds > session.AudioDuration))
-            throw new ArgumentException("Choose valid audio bounds within the loaded source. Untimed lines need Generate line and syllable timing.");
-        if (intervals.Any(interval => interval.EndMilliseconds - interval.StartMilliseconds > 180000))
-            throw new ArgumentException(refine
-                ? "A selected event is longer than three minutes. Shorten its timing or choose a smaller lyric range."
-                : "The selected audio range is longer than three minutes. Set Start and End to the song section you want to align. For lyrics with existing line timings, use Refine within existing event times.");
+        var intervals = GetYohaneIntervals(session, refine, range);
 
         var generated = await Task.Run(async () =>
         {
@@ -159,6 +164,20 @@ public sealed partial class MainWindowViewModel
         token.ThrowIfCancellationRequested();
         CheckYohaneSession(session, existingRows, requireCleanDraft: false);
         return generated;
+    }
+
+    internal static AudioClipInterval[] GetYohaneIntervals(YohaneEditorSession session, bool refine, AudioClipInterval range)
+    {
+        var intervals = refine ? session.Lines.Select(line => new AudioClipInterval(
+            line.Start ?? -1, line.End ?? -1)).ToArray() : [range];
+        if (intervals.Any(interval => interval.StartMilliseconds < 0 ||
+            interval.EndMilliseconds <= interval.StartMilliseconds || interval.EndMilliseconds > session.AudioDuration))
+            throw new ArgumentException("Choose valid audio bounds within the loaded source. Untimed lines need Generate line and syllable timing.");
+        if (intervals.Any(interval => interval.EndMilliseconds - interval.StartMilliseconds > 180000))
+            throw new ArgumentException(refine
+                ? "A selected event is longer than three minutes. Shorten its timing or choose a smaller lyric range."
+                : "The selected audio range is longer than three minutes. Set Start and End to the song section you want to align. For lyrics with existing line timings, use Refine within existing event times.");
+        return intervals;
     }
 
     private void CheckYohaneSession(YohaneEditorSession session, bool existingRows, bool requireCleanDraft)

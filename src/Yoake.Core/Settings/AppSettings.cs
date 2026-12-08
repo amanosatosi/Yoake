@@ -40,6 +40,7 @@ public sealed record AppSettings
     public double? UiFontSize { get; init; }
     public bool? KaraokeAutoCut { get; init; }
     public string? YohaneModelDirectory { get; init; }
+    public bool YohaneUseCuda { get; init; }
     public double[] GridColumnWidths { get; init; } = [40,65,48,92,92,110,100,90];
     public string[] RecentFiles { get; init; } = [];
     public string[]? RecentKeyframes {get;init;}

@@ -1,5 +1,6 @@
 using Yoake.Core.Subtitles;
 using Yoake.Core.Yohane;
+using Yoake.UI.ViewModels;
 
 namespace Yoake.UI;
 
@@ -15,6 +16,15 @@ public partial class MainWindow
         var session = model.CaptureYohaneSession();
         if (session.Lines.Length != 2) throw new InvalidOperationException("Expected two selected fixture events.");
         var original = editor.Document.Serialize();
+        if (!model.Actions["audio/karaoke/automatic/selected"].CanExecute(null) ||
+            await model.Registry.InvokeAsync("audio/karaoke/automatic/selected", new(Guid.NewGuid())))
+            throw new InvalidOperationException("Quick alignment must be available for timed selected dialogue, but reject a foreign tab.");
+        var longSong = session with { AudioDuration = 400000, Lines = [
+            session.Lines[0] with { Start = 0, End = 3000 },
+            session.Lines[1] with { Start = 397000, End = 400000 }] };
+        var intervals = MainWindowViewModel.GetYohaneIntervals(longSong, true, default);
+        if (intervals.Length != 2 || intervals[0].EndMilliseconds != 3000 || intervals[1].StartMilliseconds != 397000)
+            throw new InvalidOperationException("Quick alignment must bound each line rather than the song.");
         var lines = session.Lines.Select(line =>
         {
             var lyric = new YohaneLyrics(line.Text);
