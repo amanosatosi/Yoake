@@ -903,6 +903,14 @@ internal sealed class DrawingWorkspace : Border
         return row;
     }
     private static Control Labeled(string label, Control control) => new StackPanel { Spacing = 2, Children = { new TextBlock { Text = label }, control } };
+    private static string FormatLabel(DrawingFormat format) => format switch
+    {
+        DrawingFormat.Legacy => "Legacy ASS drawing",
+        DrawingFormat.Modern => "Mangetsu modern drawing",
+        DrawingFormat.Clip => "Vector clip",
+        DrawingFormat.InverseClip => "Inverse vector clip",
+        _ => format.ToString()
+    };
     private static ScrollViewer Scroll(Control child) => new() { Content = child, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
     private static void AddColumn(Grid parent, Control child, int column) { Grid.SetColumn(child, column); parent.Children.Add(child); }
     private static void AddRow(Grid parent, Control child, int row) { Grid.SetRow(child, row); parent.Children.Add(child); }
