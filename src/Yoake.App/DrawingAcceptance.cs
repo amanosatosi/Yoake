@@ -88,6 +88,7 @@ internal sealed class DrawingAcceptance(IClassicDesktopStyleApplicationLifetime 
 
         await Run("reset");
         await Run("node");
+        var beforeInitialDrag = model.PreviewRevision;
         Drag(canvas, new Point(26, 28), new Point(37, 38), null);
         Require(source.Text!.StartsWith("m 11 10", StringComparison.Ordinal), "Dragging an anchor must update ASS coordinates.");
         var moved = source.Text;
@@ -96,6 +97,9 @@ internal sealed class DrawingAcceptance(IClassicDesktopStyleApplicationLifetime 
         await Run("redo");
         Require(source.Text == moved, "Redo restores the final pointer position.");
         _stage = "waiting for the live Mangetsu preview";
+        // The preceding local history checks run on one UI tick. Allow their
+        // coalesced final state to render before beginning the timed trials.
+        await AwaitVideo(beforeInitialDrag, @"\shad0\c&H0000FF&}m 11 10");
         var preview = new List<double>();
         for (var sample = 0; sample < 5; sample++)
         {
@@ -168,7 +172,9 @@ internal sealed class DrawingAcceptance(IClassicDesktopStyleApplicationLifetime 
                 model.DisplayedPreviewRevision == revision && model.VideoFrame is not null) return;
             await Task.Delay(8);
         }
-        throw new InvalidOperationException("Mangetsu did not display the current drawing preview.");
+        throw new InvalidOperationException($"Mangetsu did not display the current drawing preview. " +
+            $"Previous revision {previousRevision}, requested {model.PreviewRevision}, displayed {model.DisplayedPreviewRevision}. " +
+            $"Expected {source}, match: {model.PreviewSource()?.Contains(source, StringComparison.Ordinal)}, frame: {model.VideoFrame is not null}.");
     }
 
     private async Task Run(string id) => Require(await model.Registry.InvokeAsync("drawing/" + id, new(model.ActiveDocumentId)),
