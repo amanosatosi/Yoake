@@ -19,6 +19,8 @@ internal sealed class DrawingWorkspace : Border
     {
         public VectorDrawing Drawing = drawing;
         public string Source = source;
+        public string LastValidSource = source;
+        public bool HasValidGeometry;
         public string OriginalSource { get; } = source;
         public DrawingFormat OriginalFormat { get; } = drawing.Format;
         public EventDrawingTarget? Target { get; } = target;
@@ -348,7 +350,7 @@ internal sealed class DrawingWorkspace : Border
             try
             {
                 var drawing = VectorDrawingSource.Parse(path, target.Format, target.Scale);
-                session.Drafts.Add(session.Selected, draft = new Draft(drawing, path, target, 0));
+                session.Drafts.Add(session.Selected, draft = new Draft(drawing, path, target, 0) { HasValidGeometry = true });
             }
             catch (DrawingSyntaxException error)
             {
@@ -370,6 +372,8 @@ internal sealed class DrawingWorkspace : Border
         if (draft is not null) _format.SelectedIndex = (int)draft.Drawing.Format;
         _sync = false;
         _canvas.SetDrawing(draft?.Drawing);
+        var (width, height) = _model.ScriptResolution;
+        _canvas.ScriptFrame = new Size(width, height);
         _canvas.CanEdit = draft is { Error: null };
         RefreshSelection();
         Status(draft?.Error ?? (_event is null ? "Select a subtitle event to edit its drawings." :
@@ -385,7 +389,7 @@ internal sealed class DrawingWorkspace : Border
         var position = Math.Clamp(_model.TextCursor, 0, session.Text.Length);
         EventDrawingSource.Insert(session.Text, position, drawing);
         if (!session.Drafts.TryGetValue(index, out var draft))
-            session.Drafts[index] = draft = new Draft(drawing, "", null, position);
+            session.Drafts[index] = draft = new Draft(drawing, "", null, position) { HasValidGeometry = true };
         session.Selected = index;
         _sync = true; _targets.SelectedIndex = index; _sync = false;
         Load(draft);
@@ -430,7 +434,7 @@ internal sealed class DrawingWorkspace : Border
         var boundary = result.Length;
         foreach (var (draft, start, end) in drafts)
         {
-            if (draft.Error is not null && (!includeInProgress || draft.Undo.Count == 0)) continue;
+            if (!draft.HasValidGeometry) continue;
             if (end > boundary) throw new InvalidOperationException("The edited drawing groups overlap. Apply the owning drawing before editing a nested clip.");
             boundary = start;
             result = draft.Target is { } target ? EventDrawingSource.Replace(result, target, draft.Drawing)
@@ -462,7 +466,7 @@ internal sealed class DrawingWorkspace : Border
     {
         _sourceTimer.Stop();
         if (_draft is not { } draft || draft.Source == _source.Text) return;
-        var previous = new Snapshot(draft.Drawing.Copy(), draft.Source);
+        var previous = new Snapshot(draft.Drawing.Copy(), draft.LastValidSource);
         draft.Source = _source.Text ?? "";
         try
         {
@@ -475,6 +479,8 @@ internal sealed class DrawingWorkspace : Border
             }
             draft.Drawing = parsed;
             draft.Error = null;
+            draft.LastValidSource = draft.Source;
+            draft.HasValidGeometry = true;
             _canvas.CanEdit = true;
             Push(draft.Undo, previous);
             draft.Redo.Clear();
@@ -513,6 +519,7 @@ internal sealed class DrawingWorkspace : Border
         {
             Push(draft.Undo, previous); draft.Redo.Clear();
             draft.Source = source;
+            draft.LastValidSource = source;
             _sync = true; _source.Text = source; _sync = false;
             Status("Drawing draft updated.");
         }
@@ -533,7 +540,7 @@ internal sealed class DrawingWorkspace : Border
         if (draft.Error is not null)
         {
             if (!undo) return;
-            Restore(new(draft.Drawing, VectorDrawingSource.Serialize(draft.Drawing)));
+            if (draft.HasValidGeometry) Restore(new(draft.Drawing, draft.LastValidSource));
             return;
         }
         var history = undo ? draft.Undo : draft.Redo;
@@ -548,6 +555,8 @@ internal sealed class DrawingWorkspace : Border
         if (_draft is not { } draft) return;
         draft.Drawing = snapshot.Drawing;
         draft.Source = snapshot.Source;
+        draft.LastValidSource = snapshot.Source;
+        draft.HasValidGeometry = true;
         draft.Error = null;
         Load(draft);
     }

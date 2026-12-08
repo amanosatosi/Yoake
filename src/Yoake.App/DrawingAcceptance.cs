@@ -42,13 +42,17 @@ internal sealed class DrawingAcceptance(IClassicDesktopStyleApplicationLifetime 
     {
         await Layout();
         var output = Path.GetDirectoryName(options.VerificationReport!)!;
+        using var process = Process.GetCurrentProcess();
+        Record("process_start_to_first_closed_overlay_layout", [(DateTime.UtcNow - process.StartTime.ToUniversalTime()).TotalMilliseconds], null);
         Directory.CreateDirectory(output);
         var fixture = Path.Combine(output, "drawing.ass");
         var other = Path.Combine(output, "other.ass");
-        File.WriteAllText(fixture, Script(Paint));
-        File.WriteAllText(other, Script("Other subtitle"));
+        File.WriteAllText(fixture, Script(Paint, 160, 90));
+        File.WriteAllText(other, Script("Other subtitle", 160, 90));
         Require(model.OpenSubtitle(fixture), "Open the modern drawing fixture.");
         model.SelectedEvent = model.ActiveEditor!.Document.Events[0];
+        Require(await model.OpenMediaAsync(Path.Combine(options.VerificationMedia!, "av.avi")) && model.VideoFrame is not null,
+            "Open the packaged video fixture and its Mangetsu preview.");
         await Layout();
         var regions = new[] { "SubtitleGridRegion", "VideoCanvasHost", "AudioRegion", "EventEditorRegion" };
         Rect[] LayoutBounds() => regions.Select(region =>
@@ -88,6 +92,18 @@ internal sealed class DrawingAcceptance(IClassicDesktopStyleApplicationLifetime 
         Require(source.Text!.StartsWith(InitialPath, StringComparison.Ordinal), "One drawing undo must revert a complete drag.");
         await Run("redo");
         Require(source.Text == moved, "Redo restores the final pointer position.");
+        var preview = new List<double>();
+        for (var sample = 0; sample < 5; sample++)
+        {
+            await Run("undo");
+            await AwaitVideo("m 0 0 l 110 0");
+            var watch = Stopwatch.StartNew();
+            Drag(canvas, new Point(26, 28), new Point(37, 38), null);
+            watch.Restart(); // Final pointer position, including the scheduled preview and frame publication.
+            await AwaitVideo("m 11 10");
+            preview.Add(watch.Elapsed.TotalMilliseconds);
+        }
+        Record("final_pointer_to_mangetsu_video_160x90", preview, null);
         source.Text = "m 0";
         await Task.Delay(240);
         Require(model.ActiveEditor.Document.Serialize() == original, "Incomplete ASS must leave the event untouched.");
@@ -132,6 +148,19 @@ internal sealed class DrawingAcceptance(IClassicDesktopStyleApplicationLifetime 
         VerifyPixels();
         await Task.Run(MeasureNativePreview);
         File.WriteAllLines(Path.Combine(output, "drawing-benchmarks.csv"), _measurements);
+    }
+
+    private async Task AwaitVideo(string source)
+    {
+        var deadline = Stopwatch.StartNew();
+        while (deadline.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            var revision = model.PreviewRevision;
+            if (model.PreviewSource()?.Contains(source, StringComparison.Ordinal) == true &&
+                model.DisplayedPreviewRevision == revision && model.VideoFrame is not null) return;
+            await Task.Delay(8);
+        }
+        throw new InvalidOperationException("Mangetsu did not display the current drawing preview.");
     }
 
     private async Task Run(string id) => Require(await model.Registry.InvokeAsync("drawing/" + id, new(model.ActiveDocumentId)),
@@ -191,14 +220,14 @@ internal sealed class DrawingAcceptance(IClassicDesktopStyleApplicationLifetime 
     {
         foreach (var (width, height) in new[] { (1920, 1080), (3840, 2160) })
         {
-            using var renderer = new MangetsuSubtitleRenderer(Script(Paint, width, height), width, height);
+            using var renderer = new MangetsuSubtitleRenderer(Script(Paint), width, height);
             renderer.RenderSubtitles(width, height, .5);
             var measures = new List<double>();
             var allocated = GC.GetAllocatedBytesForCurrentThread();
             for (var i = 0; i < 12; i++)
             {
                 var timer = Stopwatch.StartNew();
-                renderer.UpdateTrack(Script(Paint.Replace("110 90", $"{110 + i} 90", StringComparison.Ordinal), width, height));
+                renderer.UpdateTrack(Script(Paint.Replace("110 90", $"{110 + i} 90", StringComparison.Ordinal)));
                 renderer.RenderSubtitles(width, height, .5);
                 measures.Add(timer.Elapsed.TotalMilliseconds);
             }

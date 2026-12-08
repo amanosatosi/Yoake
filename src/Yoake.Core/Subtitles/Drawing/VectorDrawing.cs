@@ -127,7 +127,15 @@ public static class VectorDrawingSource
             var component = drawing.Components[i];
             var geometry = SerializePath(component);
             output.Append(i > 0 && component.Overrides.Length == 0 ? "{}" : component.Overrides);
-            output.Append(geometry == component.OriginalGeometry ? component.OriginalPath : geometry);
+            var original = component.OriginalPath;
+            if (geometry == component.OriginalGeometry) output.Append(original);
+            else if (original is not null && original.AsSpan().Trim().Length > 0)
+            {
+                output.Append(original.AsSpan(0, original.Length - original.AsSpan().TrimStart().Length));
+                output.Append(geometry);
+                output.Append(original.AsSpan(original.AsSpan().TrimEnd().Length));
+            }
+            else output.Append(geometry);
         }
         return output.ToString();
     }

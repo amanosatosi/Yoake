@@ -108,7 +108,7 @@ public static class EventDrawingSource
 
     public static string Replace(string original, EventDrawingTarget target, VectorDrawing drawing)
     {
-        var path = VectorDrawingSource.Serialize(drawing);
+        var path = VectorDrawingSource.Serialize(drawing).ReplaceLineEndings(" ");
         if (target.Format == drawing.Format) return original[..target.Start] + path + original[target.End..];
         if (target.StartMode is not { } start || target.EndMode is not { } end)
             throw new InvalidOperationException("Conversion requires an explicit opening and closing tag around this drawing.");
@@ -128,7 +128,7 @@ public static class EventDrawingSource
             token.Kind == AssSyntaxKind.Escape && position != token.Start ||
             Find(original).Any(target => !target.Format.IsVectorClip() && target.Start <= position && position <= target.End))
             throw new InvalidOperationException("Place the text caret in ordinary dialogue outside an existing drawing or override.");
-        var source = VectorDrawingSource.Serialize(drawing);
+        var source = VectorDrawingSource.Serialize(drawing).ReplaceLineEndings(" ");
         var insertion = drawing.Format switch
         {
             DrawingFormat.Modern => "{\\draw1}" + source + "{\\draw0}",

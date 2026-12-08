@@ -225,7 +225,10 @@ drawing/new	Insert drawing	Starts a new draft at the text editor’s caret.	Plac
 drawing/snap	Drawing grid and snapping	Shows regularly spaced guides in script coordinates.	Set the spacing in Properties. Toggle Snap to place moved or new points on the guides.
 drawing/apply	Apply drawing	Writes the current event’s valid staged drawing changes as one document undo entry.	Inspect the preview and source first. If the subtitle was edited outside the workspace, revert and reopen the target before applying.
 drawing/revert	Revert drawing draft	Drops drawing edits for the current event and reloads its source.	Use it to discard pending model and source edits without touching the document undo history.
-drawing/split	Split segment	Divides a line, quadratic or cubic without changing its path.	Select the segment endpoint or a control handle, then split it at its midpoint.
+drawing/split	Split segment	Divides a line, quadratic, cubic or elliptical arc while retaining its segment type.	Select the segment endpoint or a control handle, then split it halfway through its curve parameter.
+drawing/gradient	Fill gradient	Uses Yoake’s gradient picker to edit the selected modern component’s fill.	Adjust the angle and stops while watching the video preview. Confirm to keep the changes or cancel to restore the existing paint.
+drawing/spline/extend	Extend B-spline	Adds another control to the active B-spline.	Select the spline’s contour, choose Extend spline, then place additional controls on the canvas.
+drawing/spline/close	Close B-spline	Closes the active spline using its initial controls.	Select the contour and close the spline after placing its last control.
 drawing/reverse	Reverse contour	Reverses path order and arc sweep directions.	Select a contour made of line, Bézier or arc segments.
 drawing/join	Join contours	Joins the selected contour to the next contour of the same operation.	Reorder paths in Source if the intended contours are not adjacent. A straight connecting segment is inserted when the endpoints differ.
 drawing/separate	Separate contour	Starts a new contour after the selected segment.	Select a node at a complete segment boundary. A new move keeps the preceding outline open within the same operation.

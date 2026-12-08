@@ -388,7 +388,8 @@ jobs:
           $output = New-Item -ItemType Directory -Force -Path artifacts/drawing-verification
           $report = Join-Path $output.FullName 'verification.txt'
           $profile = Join-Path $output.FullName 'profile'
-          $arguments = '--verify-ui-drawing "{0}" --profile-directory "{1}"' -f $report, $profile
+          $fixtures = (Resolve-Path artifacts/editor-fixtures).Path
+          $arguments = '--verify-ui-drawing "{0}" --profile-directory "{1}" --verification-media "{2}"' -f $report, $profile, $fixtures
           $process = Start-Process -FilePath (Resolve-Path artifacts/Yoake/Yoake.exe).Path -ArgumentList $arguments -WindowStyle Hidden -PassThru
           try {
             if (-not $process.WaitForExit(110000)) { throw 'Packaged drawing verification timed out.' }

@@ -58,7 +58,7 @@ public static class VectorGeometry
     {
         var original = contour.Segments[index];
         var start = index == 0 ? contour.Start : contour.Segments[index - 1].Points.LastOrDefault();
-        if (original.Kind is not (VectorSegmentKind.Line or VectorSegmentKind.Quadratic or VectorSegmentKind.Cubic) ||
+        if (original.Kind is not (VectorSegmentKind.Line or VectorSegmentKind.Quadratic or VectorSegmentKind.Cubic or VectorSegmentKind.Arc) ||
             index > 0 && contour.Segments[index - 1].Kind is VectorSegmentKind.Spline or VectorSegmentKind.ExtendSpline or VectorSegmentKind.CloseSpline)
             return false;
         var end = original.Points[^1];
@@ -67,6 +67,11 @@ public static class VectorGeometry
         VectorSegment right;
         switch (original.Kind)
         {
+            case VectorSegmentKind.Arc:
+                if (!SplitArc(start, end, original.Arc, out var arcPoint, out var arc)) return false;
+                left = new(original.Kind, arcPoint) { Arc = arc };
+                right = new(original.Kind, end) { Arc = arc };
+                break;
             case VectorSegmentKind.Cubic:
                 var b = VectorPoint.Mix(original.Points[0], original.Points[1], .5);
                 var c = VectorPoint.Mix(original.Points[1], end, .5);
@@ -89,6 +94,46 @@ public static class VectorGeometry
         contour.Segments[index] = left;
         contour.Segments.Insert(index + 1, right);
         return true;
+    }
+
+    private static bool SplitArc(VectorPoint start, VectorPoint end, VectorArc input, out VectorPoint midpoint, out VectorArc arc)
+    {
+        midpoint = VectorPoint.Mix(start, end, .5);
+        arc = input with { LargeArc = false };
+        var rx = Math.Abs(input.RadiusX);
+        var ry = Math.Abs(input.RadiusY);
+        if (start == end) return false;
+        if (rx == 0 || ry == 0) return true;
+        // SVG endpoint to center conversion, also used by Mangetsu's arc reader.
+        var angle = input.Rotation * Math.PI / 180;
+        var cosine = Math.Cos(angle);
+        var sine = Math.Sin(angle);
+        var half = (start - end) * .5;
+        var x = cosine * half.X + sine * half.Y;
+        var y = -sine * half.X + cosine * half.Y;
+        var normalized = x * x / (rx * rx) + y * y / (ry * ry);
+        if (normalized <= double.Epsilon) return false;
+        if (normalized > 1)
+        {
+            var stretch = Math.Sqrt(normalized);
+            rx *= stretch;
+            ry *= stretch;
+            normalized = 1;
+        }
+        var offset = Math.Sqrt(Math.Max(0, 1 / normalized - 1)) * (input.LargeArc == input.Sweep ? -1 : 1);
+        var cx = offset * rx * y / ry;
+        var cy = -offset * ry * x / rx;
+        var first = Math.Atan2((y - cy) / ry, (x - cx) / rx);
+        var last = Math.Atan2((-y - cy) / ry, (-x - cx) / rx);
+        var sweep = last - first;
+        if (input.Sweep && sweep < 0) sweep += 2 * Math.PI;
+        if (!input.Sweep && sweep > 0) sweep -= 2 * Math.PI;
+        var middleAngle = first + sweep / 2;
+        var px = cx + rx * Math.Cos(middleAngle);
+        var py = cy + ry * Math.Sin(middleAngle);
+        midpoint += new VectorPoint(cosine * px - sine * py, sine * px + cosine * py);
+        arc = arc with { RadiusX = rx, RadiusY = ry };
+        return double.IsFinite(midpoint.X) && double.IsFinite(midpoint.Y);
     }
 
     public static bool Reverse(VectorContour contour)

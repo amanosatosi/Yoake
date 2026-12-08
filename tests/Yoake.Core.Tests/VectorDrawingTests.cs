@@ -38,7 +38,7 @@ public sealed class VectorDrawingTests
         Assert.Equal(original, EventDrawingSource.Replace(original, target, drawing));
         drawing.Components[0].Contours[0].Segments[0].Points[0] = new(44, -12.75);
         var edited = EventDrawingSource.Replace(original, target, drawing);
-        Assert.Equal(original.Replace("l 25 5 ", "l 44 -12.75", StringComparison.Ordinal), edited);
+        Assert.Equal(original.Replace("l 25 5 ", "l 44 -12.75 ", StringComparison.Ordinal), edited);
         var clip = targets[1];
         Assert.Equal(DrawingFormat.InverseClip, clip.Format);
         Assert.Equal(3, clip.Scale);
@@ -100,6 +100,25 @@ public sealed class VectorDrawingTests
         Assert.Equal(new VectorPoint(70, 0), contour.Start);
         Assert.Equal(new VectorPoint(60, 10), contour.Segments[0].Points[0]);
         Assert.Equal(new VectorPoint(0, 0), contour.Pen);
+    }
+
+    [Fact]
+    public void ArcSplittingKeepsTwoNativeArcsAndTheCircleMidpoint()
+    {
+        var contour = VectorDrawingSource.Parse("m 0 0 a 10 10 0 0 1 20 0", DrawingFormat.Modern).Components[0].Contours[0];
+        Assert.True(VectorGeometry.Split(contour, 0));
+        Assert.All(contour.Segments, segment => Assert.Equal(VectorSegmentKind.Arc, segment.Kind));
+        Assert.Equal(10, contour.Segments[0].Points[0].X, 8);
+        Assert.Equal(-10, contour.Segments[0].Points[0].Y, 8);
+        Assert.Equal(new VectorPoint(20, 0), contour.Pen);
+    }
+
+    [Fact]
+    public void MultilineSourcePublishesOneAssEventLine()
+    {
+        var drawing = VectorDrawingSource.Parse("m 0 0\r\nl 12 20", DrawingFormat.Modern);
+        Assert.Equal("m 0 0\r\nl 12 20", VectorDrawingSource.Serialize(drawing));
+        Assert.Equal(@"A{\draw1}m 0 0 l 12 20{\draw0}B", EventDrawingSource.Insert("AB", 1, drawing));
     }
 
     [Fact]

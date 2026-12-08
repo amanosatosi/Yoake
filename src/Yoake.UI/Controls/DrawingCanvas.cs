@@ -52,6 +52,7 @@ internal sealed class DrawingCanvas : Control
     public bool ShowGrid { get; set; } = true;
     public bool Snap { get; set; }
     public bool CanEdit { get; set; } = true;
+    public Size? ScriptFrame { get; set; }
     public bool NewContour { get; set; }
     public bool ClosePrevious { get; set; } = true;
     public ContourOperation Operation { get; set; }
@@ -115,6 +116,12 @@ internal sealed class DrawingCanvas : Control
     public void Fit()
     {
         if (Drawing is null) return;
+        if (Drawing.IsClip && ScriptFrame is { } frame)
+        {
+            var scale = Drawing.ScriptScale;
+            FitBounds(new Rect(0, 0, frame.Width / scale, frame.Height / scale));
+            return;
+        }
         Rect bounds = default;
         var first = true;
         foreach (var contour in Drawing.Components.Where(component => !component.Hidden).SelectMany(component => component.Contours))
@@ -124,8 +131,13 @@ internal sealed class DrawingCanvas : Control
             first = false;
         }
         if (first) { Reset(); return; }
+        FitBounds(bounds);
+    }
+
+    private void FitBounds(Rect bounds)
+    {
         _zoom = Math.Clamp(Math.Min(Math.Max(1, Bounds.Width - 40) / Math.Max(1, bounds.Width),
-            Math.Max(1, Bounds.Height - 40) / Math.Max(1, bounds.Height)) / Drawing.ScriptScale, .01, 100);
+            Math.Max(1, Bounds.Height - 40) / Math.Max(1, bounds.Height)) / (Drawing?.ScriptScale ?? 1), .01, 100);
         _origin = new(Bounds.Width / 2 - bounds.Center.X * Unit, Bounds.Height / 2 - bounds.Center.Y * Unit);
         InvalidateVisual();
         PositionChanged?.Invoke();
@@ -224,6 +236,8 @@ internal sealed class DrawingCanvas : Control
             context.DrawLine(axis, new(0, _origin.Y), new(Bounds.Width, _origin.Y));
         }
         if (Drawing is null) return;
+        if (Drawing.IsClip && ScriptFrame is { } frame)
+            context.DrawRectangle(null, axis, new Rect(_origin, new Size(frame.Width * _zoom, frame.Height * _zoom)));
         var selectedInk = Accent ?? Brushes.Orange;
         var width = 1.5 / Unit;
         var ordinary = new Pen(Ink ?? Brushes.White, width);
@@ -308,6 +322,23 @@ internal sealed class DrawingCanvas : Control
                     if (distance > best || distance == best && result?.Item1 == Component && component != Component) continue;
                     best = distance;
                     result = (component, contour, node);
+                }
+            }
+        }
+        if (result is null && Tool is DrawingTool.Contour or DrawingTool.Object)
+        {
+            var world = ToPoint(World(point, snap: false));
+            var pen = new Pen(Brushes.White, 14 / Unit);
+            for (var i = Drawing.Components.Count - 1; i >= 0; i--)
+            {
+                var component = Drawing.Components[i];
+                if (component.Hidden || component.Locked) continue;
+                for (var j = component.Contours.Count - 1; j >= 0; j--)
+                {
+                    var contour = component.Contours[j];
+                    var geometry = Geometry(contour);
+                    if (geometry.Bounds.Inflate(7 / Unit).Contains(world) && geometry.StrokeContains(pen, world))
+                        return (component, contour, new(contour, -1, -1));
                 }
             }
         }
