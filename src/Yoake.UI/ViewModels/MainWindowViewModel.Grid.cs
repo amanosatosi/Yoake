@@ -15,21 +15,34 @@ public sealed partial class MainWindowViewModel
     public bool GridCompactMotion => BetterView && CompactMotionData && !ShowMotionData;
     public bool FoldEditorTags => _settings.FoldEditorTags;
     public bool BetterView=>_settings.BetterView??true;
+    public string[] EditorDisplayModes { get; } = ["Raw","Balanced","Simplified"];
+    public string EditorDisplayMode
+    {
+        get => !BetterView ? "Raw" : FoldEditorTags ? "Simplified" : "Balanced";
+        set { if (value is "Raw" or "Balanced" or "Simplified" && value != EditorDisplayMode) Actions["edit/display-mode"].Execute(value); }
+    }
+    public double[]? StyleWindowSize => _settings.StyleWindowSize;
+    private void SetEditorDisplayMode(string mode)
+    {
+        _settings=_settings with { BetterView=mode!="Raw", FoldEditorTags=mode=="Simplified" };
+        OnPropertyChanged(nameof(BetterView)); OnPropertyChanged(nameof(FoldEditorTags)); OnPropertyChanged(nameof(EditorDisplayMode)); OnPropertyChanged(nameof(GridCompactMotion));
+        _settingsStore.Save(_settings); _registry.NotifyStateChanged();
+    }
     public bool ShowMotionData=>_activeId is {} id&&_documents.TryGetValue(id,out var state)&&state.ShowMotionData;
     private void RegisterGridCommands()
     {
         bool Applies(CommandContext context)=>context.DocumentId is null||context.DocumentId==_activeId;
+        _registry.Register(new(new("edit/display-mode","Editor display mode","Raw, Balanced or Simplified","Edit"),
+            (i,_)=>{if(i.Parameter is string mode && EditorDisplayModes.Contains(mode))SetEditorDisplayMode(mode);return ValueTask.CompletedTask;}));
+        Actions["edit/display-mode"]=new RegistryCommand(_registry,"edit/display-mode",CurrentContext,hotkeys:()=>HotkeyProfile);
         _registry.Register(new(new("edit/better-view","Better View","Show line breaks and compact motion data in the edit box","Edit"),
-            (_,_)=>{_settings=_settings with{BetterView=!BetterView};OnPropertyChanged(nameof(BetterView));OnPropertyChanged(nameof(GridCompactMotion));_settingsStore.Save(_settings);_registry.NotifyStateChanged();return ValueTask.CompletedTask;},isChecked:_=>BetterView));
+            (_,_)=>{SetEditorDisplayMode(BetterView?"Raw":"Balanced");return ValueTask.CompletedTask;},isChecked:_=>BetterView));
         Actions["edit/better-view"]=new RegistryCommand(_registry,"edit/better-view",CurrentContext,hotkeys:()=>HotkeyProfile);
         const string foldTags = "edit/fold-ass-tags";
         _registry.Register(new(new(foldTags, "Fold ASS Tags", "Show compact override markers in the subtitle edit box", "Edit"),
             (_, _) =>
             {
-                _settings = _settings with { FoldEditorTags = !FoldEditorTags };
-                OnPropertyChanged(nameof(FoldEditorTags));
-                _settingsStore.Save(_settings);
-                _registry.NotifyStateChanged();
+                SetEditorDisplayMode(FoldEditorTags?"Balanced":"Simplified");
                 return ValueTask.CompletedTask;
             }, isChecked: _ => FoldEditorTags));
         Actions[foldTags] = new RegistryCommand(_registry, foldTags, CurrentContext, hotkeys: () => HotkeyProfile);

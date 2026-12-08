@@ -50,7 +50,7 @@ internal sealed class KaraokeUiAcceptanceVerification(IClassicDesktopStyleApplic
                     Require(model.IsKaraokeMode&&model.Actions["audio/karaoke"].IsChecked&&model.KaraokeSlots.Length==3,"Actual menu activates checked Toshiki and song-sane slots.");return;
                 case 3:
                     var slots=window.FindControl<KaraokeSlotsControl>("KaraokeSlots")!;
-                    Require(slots.IsEffectivelyVisible&&slots.Bounds.Height>=40&&Audio.Bounds.Height>40,"Karaoke and waveform are usable above the text editor.");
+                    Require(slots.IsEffectivelyVisible&&slots.Bounds.Height>=22&&slots.Bounds.Height<=44&&Audio.Bounds.Height>40,"Karaoke and waveform are usable above the text editor.");
                     slots.GetVisualDescendants().OfType<ComboBox>().Single().SetCurrentValue(SelectingItemsControl.SelectedItemProperty,"kf");
                     var cuts=slots.Cuts;var width=new FormattedText("さま",System.Globalization.CultureInfo.CurrentCulture,FlowDirection.LeftToRight,Typeface.Default,12,Brushes.White).Width;
                     var first=new FormattedText("よ",System.Globalization.CultureInfo.CurrentCulture,FlowDirection.LeftToRight,Typeface.Default,12,Brushes.White).Width;

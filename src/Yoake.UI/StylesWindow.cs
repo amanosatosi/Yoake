@@ -49,9 +49,9 @@ public sealed class StylesWindow : Window
     private SubtitleEditor? _target=>_session.Editor;
     private StyleDraft? _draft=>_session.Draft;
     public CommandRegistry Registry=>_commands;
-    private bool _refreshing,_applying,_applyOk=true;
+    private bool _refreshing,_applying,_applyOk=true,_cancelClosing;
     public StylePreviewControl Preview {get;}=new();
-    public StylesWindow(SubtitleEditor editor,string? libraryPath=null,AssEvent? currentLine=null,double[]? splitWeights=null,Action<double[]>? saveLayout=null, FontCatalogService? fontCatalog=null, Action<string>? recordFontUse=null)
+    public StylesWindow(SubtitleEditor editor,string? libraryPath=null,AssEvent? currentLine=null,double[]? splitWeights=null,Action<double[]>? saveLayout=null, FontCatalogService? fontCatalog=null, Action<string>? recordFontUse=null,double[]? windowSize=null,Action<double[]>? saveWindowSize=null)
     {
         _script=editor;_currentLine=currentLine;_fontCatalog=fontCatalog??FontCatalogService.Default;_recordFontUse=recordFontUse;
         var fontSections = editor.Document.CaptureFontSectionLines();
@@ -60,6 +60,7 @@ public sealed class StylesWindow : Window
         _library=new(libraryFile);_recentColorsPath=Path.Combine(Path.GetDirectoryName(libraryFile)!,"recent-colors.txt");
         if(_library.Collections.Count==0)_library.Create("Personal");
         Title="Style Manager";FontWeight=FontWeight.Normal;FontSize=12;ShowInTaskbar=false;Width=1320;Height=740;MinWidth=940;MinHeight=570;WindowStartupLocation=WindowStartupLocation.CenterOwner;
+        if(windowSize is {Length:2}&&windowSize.All(v=>double.IsFinite(v)&&v>0)){Width=Math.Max(MinWidth,windowSize[0]);Height=Math.Max(MinHeight,windowSize[1]);}
         this.Bind(BackgroundProperty,this.GetResourceObservable("AppBackgroundBrush"));
         ConfigureAppearance();
         // The dividers redistribute only their two adjacent panes. Explicit
@@ -102,7 +103,7 @@ public sealed class StylesWindow : Window
             Publish(result);
         }
         PropertyChanged+=(_,e)=>{if(e.Property==ClientSizeProperty)FitPanes();};
-        Opened+=(_,_)=>FitPanes();
+        Opened+=(_,_)=>{if(Screens.ScreenFromWindow(this) is {} screen){Width=Math.Min(Width,Math.Max(MinWidth,screen.WorkingArea.Width/screen.Scaling));Height=Math.Min(Height,Math.Max(MinHeight,screen.WorkingArea.Height/screen.Scaling));}FitPanes();};
         FitPanes();
         void Adjust(int index,double[] baseline,double delta)
         {
@@ -151,7 +152,7 @@ public sealed class StylesWindow : Window
             };
             Grid.SetColumn(splitter,index==0?1:4);Grid.SetRow(splitter,index==0?2:0);Grid.SetRowSpan(splitter,index==0?3:5);root.Children.Add(splitter);
         }
-        Closed+=(_,_)=>{try{if(layoutChanged)saveLayout?.Invoke(weights);}catch(Exception e){_commands.ReportFailure("styles/layout",e);}};
+        Closed+=(_,_)=>{try{if(layoutChanged)saveLayout?.Invoke(weights);if(WindowState==WindowState.Normal&&ClientSize.Width>0&&ClientSize.Height>0)saveWindowSize?.Invoke([ClientSize.Width,ClientSize.Height]);}catch(Exception e){_commands.ReportFailure("styles/layout",e);}};
         void Place(Control control,int column,int row){Grid.SetColumn(control,column);At(root,control,row);}
         var catalog=new Grid{Name="StyleCatalog",ColumnDefinitions=new("*,Auto"),ColumnSpacing=6};
         catalog.Children.Add(_collections);
@@ -178,7 +179,7 @@ public sealed class StylesWindow : Window
             Setters={new Setter(TabStripItem.FontSizeProperty,12d),new Setter(TabStripItem.FontWeightProperty,FontWeight.Normal),new Setter(TabStripItem.PaddingProperty,new Thickness(8,3)),new Setter(TabStripItem.MinWidthProperty,0d),new Setter(TabStripItem.MinHeightProperty,0d)}
         });
         var form=new Grid{Name="StyleEditorForm",ColumnDefinitions=new("*,1.25*"),RowDefinitions=new("*"),ColumnSpacing=7};
-        form.ColumnDefinitions[0].MinWidth=300;form.ColumnDefinitions[0].MaxWidth=340;
+        form.ColumnDefinitions[0].MinWidth=270;form.ColumnDefinitions[0].MaxWidth=300;
         var properties=new ScrollViewer{Name="StyleProperties",Content=_fields,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         var rightProperties=new ScrollViewer{Name="StyleRightProperties",Content=_rightFields,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=300};
         var rightEditor=new Grid{RowDefinitions=new("Auto,*"),RowSpacing=4};
@@ -194,10 +195,15 @@ public sealed class StylesWindow : Window
         // The preview is never inside a scrollable property surface.
         form.SizeChanged+=(_,_)=>rightProperties.MaxHeight=Math.Max(80,form.Bounds.Height-215);
         _commands.CommandFailed+=(_,e)=>{_applyOk=false;_status.Text=e.Exception.Message;};
-        Register("styles/apply","Apply",editBar,()=>{var previousName=_selected?.Name;Apply();RefreshLists(previousName);});
         Register("styles/undo","Undo",editBar,()=>{if(!Commit())return;_target?.Undo.Undo();SaveLibrary();Reload();});
         Register("styles/redo","Redo",editBar,()=>{if(!Commit())return;_target?.Undo.Redo();SaveLibrary();Reload();});
-        Register("styles/close","Close",editBar,()=>{if(Commit())Close();});
+        editBar.Children.Add(new Border{Width=12});
+        Register("styles/close","OK",editBar,()=>{if(Commit())Close();});
+        Register("styles/cancel","Cancel",editBar,()=>{_cancelClosing=true;Close();});
+        Register("styles/apply","Apply",editBar,()=>{var previousName=_selected?.Name;Apply();RefreshLists(previousName);});
+        foreach(var button in editBar.Children.OfType<Button>()){button.MinWidth=74;button.MinHeight=28;button.HorizontalContentAlignment=HorizontalAlignment.Center;button.FontSize=12;}
+        editBar.Children.OfType<Button>().Single(b=>Equals(b.Tag,"styles/close")).IsDefault=true;
+        editBar.Children.OfType<Button>().Single(b=>Equals(b.Tag,"styles/cancel")).IsCancel=true;
         RegisterAsync("library/create","New",catalogBar,async()=>
         {
             if(!Commit())return;
@@ -243,7 +249,7 @@ public sealed class StylesWindow : Window
         _scriptList.SelectionChanged+=(_,_)=>Select(false);_libraryList.SelectionChanged+=(_,_)=>Select(true);
         SelectOnFocus(_scriptList,false);SelectOnFocus(_libraryList,true);
         _sample.PropertyChanged+=(_,e)=>{if(e.Property==TextBox.TextProperty)RequestPreview();};_previewMode.SelectionChanged+=(_,_)=>RequestPreview();
-        Closing+=(_,e)=>{if(!Commit())e.Cancel=true;};Closed+=(_,_)=>{_libraryBorderBinding?.Dispose();_scriptBorderBinding?.Dispose();Preview.Dispose();};
+        Closing+=(_,e)=>{if(!_cancelClosing&&!Commit())e.Cancel=true;};Closed+=(_,_)=>{_libraryBorderBinding?.Dispose();_scriptBorderBinding?.Dispose();Preview.Dispose();};
         AddHandler(KeyDownEvent,(_,e)=>
         {
             if(e.KeyModifiers==KeyModifiers.Control&&e.Key is Key.Z or Key.Y){Invoke(e.Key==Key.Z?"styles/undo":"styles/redo");e.Handled=true;}
@@ -584,7 +590,16 @@ public sealed class StylesWindow : Window
             }
             var transform=Section(_rightFields,"Transformation");_fieldTarget=transform;
             Numbers(("ScaleX","Scale X",0.01m,100000,1),("ScaleY","Scale Y",0.01m,100000,1),("Angle","Rotation",-360000,360000,1),("Spacing","Spacing",-10000,10000,0.1m));
-            Number("Encoding","Encoding",int.MinValue,int.MaxValue,1);
+            if(_draft.Has("Encoding"))
+            {
+                var raw=_draft.Get("Encoding");
+                var choices=new List<string>{"-1 - Auto-detect base direction (libass only)","0 - ANSI","1 - Default","2 - Symbol","77 - Mac","128 - Shift_JIS","129 - Hangeul","130 - Johab","134 - GB2312","136 - Chinese BIG5","161 - Greek","162 - Turkish","163 - Vietnamese","177 - Hebrew","178 - Arabic","186 - Baltic","204 - Russian","222 - Thai","238 - East European","255 - OEM"};
+                var index=choices.FindIndex(c=>c.StartsWith(raw+" - ",StringComparison.Ordinal));
+                if(index<0){index=choices.Count;choices.Add(raw+" - Custom source value");}
+                var encoding=new ComboBox{Name="StyleEncoding",ItemsSource=choices,SelectedIndex=index,HorizontalAlignment=HorizontalAlignment.Stretch,MinWidth=0,MinHeight=24,Padding=new Thickness(4,1)};
+                encoding.SelectionChanged+=(_,_)=>{if(encoding.SelectedItem is string choice)Changed("Encoding",choice.Split(" - ",2,StringSplitOptions.None)[0]);};
+                transform.Children.Add(Row("Encoding",encoding,60));FinishOnBlur(encoding);
+            }
             var standard=AssDocument.StyleFormat.ToHashSet(StringComparer.OrdinalIgnoreCase);
             var unknown=_selected!.FieldNames.Where(n=>!standard.Contains(n)).ToArray();
             if(unknown.Length>0)
@@ -692,7 +707,7 @@ public sealed class StylesWindow : Window
         var style=_selected;
         input.LostFocus+=(_,_)=>Dispatcher.UIThread.Post(()=>
         {
-            if(ReferenceEquals(style,_selected)&&!input.IsKeyboardFocusWithin)Invoke("styles/apply");
+            if(!_cancelClosing&&IsVisible&&ReferenceEquals(style,_selected)&&!input.IsKeyboardFocusWithin)Invoke("styles/apply");
         });
     }
     private void Changed(string field,string value)

@@ -15,11 +15,11 @@ public sealed class AssAlignmentPicker : UserControl
     public int Value {get=>_value;set{if(value is <1 or >9)throw new ArgumentOutOfRangeException(nameof(value));_value=value;for(var i=0;i<9;i++)_buttons[i].IsChecked=i+1==value;}}
     public AssAlignmentPicker()
     {
-        var grid=new Grid{ColumnDefinitions=new("36,36,36"),RowDefinitions=new("28,28,28"),ColumnSpacing=2,RowSpacing=2};
+        var grid=new Grid{ColumnDefinitions=new("25,25,25"),RowDefinitions=new("25,25,25"),ColumnSpacing=2,RowSpacing=2};
         foreach(var value in new[]{7,8,9,4,5,6,1,2,3})
         {
             var column=(value-1)%3;var row=2-(value-1)/3;
-            var button=new ToggleButton{Content=value.ToString(),Padding=new Thickness(5,1),HorizontalContentAlignment=column==0?HorizontalAlignment.Left:column==1?HorizontalAlignment.Center:HorizontalAlignment.Right,VerticalContentAlignment=row==0?VerticalAlignment.Top:row==1?VerticalAlignment.Center:VerticalAlignment.Bottom};
+            var button=new ToggleButton{Content=value.ToString(),Padding=new Thickness(0),MinWidth=0,MinHeight=0,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch};
             button.Classes.Add("authoring");_buttons[value-1]=button;Grid.SetColumn(button,column);Grid.SetRow(button,row);grid.Children.Add(button);
             var description=$"{new[]{"Top","Middle","Bottom"}[row]} {new[]{"left","center","right"}[column]} · ASS {value}";
             ToolTip.SetTip(button,description);AutomationProperties.SetName(button,description);

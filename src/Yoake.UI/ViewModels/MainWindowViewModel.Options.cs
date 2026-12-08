@@ -171,7 +171,7 @@ public sealed partial class MainWindowViewModel
         Changed(previous.UiFontFamily, candidate.UiFontFamily, nameof(UiFontFamily));
         Changed(previous.UiFontSize, candidate.UiFontSize, nameof(UiFontSize));
         Changed(previous.ToolbarVisible, candidate.ToolbarVisible, nameof(ToolbarVisible), nameof(ToolbarRowHeight));
-        Changed(previous.BetterView, candidate.BetterView, nameof(BetterView), nameof(GridCompactMotion));
+        Changed(previous.BetterView, candidate.BetterView, nameof(BetterView), nameof(GridCompactMotion), nameof(EditorDisplayMode));
         Changed(previous.ShowOriginal, candidate.ShowOriginal, nameof(ShowOriginal));
         Changed(previous.GridTagDisplay, candidate.GridTagDisplay, nameof(GridTagDisplay));
         Changed(previous.GridShowLineBreaks, candidate.GridShowLineBreaks, nameof(GridShowLineBreaks));

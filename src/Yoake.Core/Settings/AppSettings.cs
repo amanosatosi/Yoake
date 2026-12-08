@@ -123,6 +123,7 @@ public sealed record AppSettings
     public int? AudioLeadOut {get;init;}
     public double[]? StyleSplitWeights {get;init;}
     public double[]? StylePaneWeights {get;init;}
+    public double[]? StyleWindowSize {get;init;}
     public string[]? AutomationAutoloadDirectories { get; init; }
     public string[]? AutomationIncludeDirectories { get; init; }
     public Yoake.Core.Automation.AutomationWorkspacePreferences? AutomationWorkspace { get; init; }
@@ -178,6 +179,7 @@ public sealed record AppSettings
             AutomationWorkspace=AutomationWorkspace?.Normalize(),
             CompactGridColumnWidths=CompactGridColumnWidths is {Length:7} compact&&compact.All(w=>double.IsFinite(w)&&w>=24&&w<=600)?compact:null,
             StyleSplitWeights=StyleSplitWeights is {Length:3} split&&split.All(w=>double.IsFinite(w)&&w>0)?split.Select(w=>Math.Clamp(w,0.1,10)).ToArray():null,
+            StyleWindowSize=StyleWindowSize is {Length:2} size&&size.All(v=>double.IsFinite(v)&&v>0)?size.Select(v=>Math.Clamp(v,100,10000)).ToArray():null,
             StylePaneWeights=StylePaneWeights is {Length:3} panes&&panes.All(w=>double.IsFinite(w)&&w>0)?panes.Select(w=>Math.Clamp(w,0.1,10)).ToArray():null,
             PlaybackVolume=PlaybackVolume is {} volume&&double.IsFinite(volume)?Math.Clamp(volume,0,1):0.8,
             AudioDisplayHeight=AudioDisplayHeight is {} audioHeight&&double.IsFinite(audioHeight)?Math.Clamp(audioHeight,160,1000):180,

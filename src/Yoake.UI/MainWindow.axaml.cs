@@ -371,13 +371,20 @@ public partial class MainWindow : Window, IEditorDialogs
     public async Task<FontChoice?> ChooseFontAsync(string family,string size,CancellationToken token=default)
     {
         token.ThrowIfCancellationRequested();
-        var dialog=new Window{Name="SubtitleFontDialog",Title="Subtitle font",Width=380,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+        var dialog=new Window{Name="SubtitleFontDialog",Title="Subtitle font",Width=510,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false};
         var names=new NameScope();NameScope.SetNameScope(dialog,names);
         var panel=new StackPanel{Margin=new Thickness(12),Spacing=6};var picker=new FontPicker{Name=MainWindowViewModel.SubtitleFontPickerContext,FontName=family,
             Catalog=_model?.FontCatalog??Fonts.FontCatalogService.Default,Document=_model?.ActiveEditor?.Document,
             ReportCatalogFailure=error=>_model?.Registry.ReportFailure("font_manager/picker",error)};panel.Children.Add(picker);
         var number=new NumericUpDown{Name="SubtitleFontSize",Minimum=0.1m,Maximum=10000,Increment=1,Value=decimal.TryParse(size,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out var value)?value:60};
-        panel.Children.Add(new TextBlock{Text="Size"});panel.Children.Add(number);var apply=new Button{Name="ApplySubtitleFont",Content="Apply font",IsDefault=true};apply.Click+=(_,_)=>dialog.Close(new FontChoice(picker.FontName,(number.Value??60).ToString(System.Globalization.CultureInfo.InvariantCulture)));panel.Children.Add(apply);var cancel=new Button{Content="Cancel",IsCancel=true};cancel.Click+=(_,_)=>dialog.Close();panel.Children.Add(cancel);dialog.Content=panel;
+        panel.Children.Add(new TextBlock{Text="Size"});panel.Children.Add(number);
+        var sample=new TextBlock{Text="AaBb 0123 日本語 မြန်မာ",TextWrapping=TextWrapping.Wrap,HorizontalAlignment=Avalonia.Layout.HorizontalAlignment.Center};
+        void UpdateSample(){try{sample.FontFamily=new FontFamily(string.IsNullOrWhiteSpace(picker.FontName)?"Default":picker.FontName);sample.FontSize=(double)Math.Clamp(number.Value??60,8,96);}catch(ArgumentException){}}
+        picker.ValueChanged+=(_,_)=>UpdateSample();number.ValueChanged+=(_,_)=>UpdateSample();UpdateSample();
+        panel.Children.Add(new Border{Child=sample,MinHeight=100,Padding=new Thickness(8),BorderBrush=Brushes.Gray,BorderThickness=new Thickness(1)});
+        var buttons=new StackPanel{Orientation=Avalonia.Layout.Orientation.Horizontal,HorizontalAlignment=Avalonia.Layout.HorizontalAlignment.Right,Spacing=6};
+        var apply=new Button{Name="ApplySubtitleFont",Content="OK",IsDefault=true,MinWidth=75};apply.Click+=(_,_)=>dialog.Close(new FontChoice(picker.FontName,(number.Value??60).ToString(System.Globalization.CultureInfo.InvariantCulture)));buttons.Children.Add(apply);
+        var cancel=new Button{Content="Cancel",IsCancel=true,MinWidth=75};cancel.Click+=(_,_)=>dialog.Close();buttons.Children.Add(cancel);panel.Children.Add(buttons);dialog.Content=panel;
         names.Register(picker.Name!,picker);names.Register(number.Name!,number);names.Register(apply.Name!,apply);names.Complete();
         using var registration=token.Register(()=>Dispatcher.UIThread.Post(()=>dialog.Close((FontChoice?)null)));
         return await dialog.ShowDialog<FontChoice?>(this);
@@ -570,6 +577,21 @@ public partial class MainWindow : Window, IEditorDialogs
     private Point _gridDragOrigin;
     private int _gridDragEnd=-1;
     private bool _gridDragging;
+    private Point _gridDragPosition;
+    private DispatcherTimer? _gridDragScrollTimer;
+    private void GridDragScrollTick()
+    {
+        if(!_gridDragging||_model is not {} model||model.ActiveDocumentId!=_gridDragDocument||_gridDragAnchor is not {} anchor||SubtitleGridScroll() is not {} scroll){ClearGridDrag();return;}
+        var origin=scroll.TranslatePoint(default,SubtitleRows)?.Y??0;
+        var height=scroll.Viewport.Height;
+        var outside=_gridDragPosition.Y<origin?_gridDragPosition.Y-origin:_gridDragPosition.Y>origin+height?_gridDragPosition.Y-origin-height:0;
+        if(outside==0)return;
+        var rowHeight=Math.Max(1,SubtitleGridRowHeight());
+        var offset=Math.Clamp(scroll.Offset.Y+Math.Sign(outside)*rowHeight*Math.Clamp(Math.Abs(outside)/24,1,12),0,Math.Max(0,scroll.Extent.Height-height));
+        scroll.Offset=new Vector(scroll.Offset.X,offset);
+        SubtitleRows.UpdateLayout();
+        ExtendGridDrag(model,anchor,_gridDragPosition);
+    }
     private async void FoldToggleClick(object? sender, RoutedEventArgs e)
     {
         if (_model is { } model && sender is Button { DataContext: AssEvent line } && model.GridIndexOf(line) >= 0)
@@ -601,8 +623,14 @@ public partial class MainWindow : Window, IEditorDialogs
             model.SelectedEvent=anchor;
             if(!ReferenceEquals(model.SelectedEvent,anchor)){ClearGridDrag();return;}
             _gridDragging=true;e.Pointer.Capture(SubtitleRows);
+            if(_gridDragScrollTimer is null){_gridDragScrollTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(50)};_gridDragScrollTimer.Tick+=(_,_)=>GridDragScrollTick();}
+            _gridDragScrollTimer.Start();
         }
         e.Handled=true;
+        _gridDragPosition=point;ExtendGridDrag(model,anchor,point);
+    }
+    private void ExtendGridDrag(MainWindowViewModel model,AssEvent anchor,Point point)
+    {
         var start=model.GridIndexOf(anchor);
         if(start<0){ClearGridDrag();return;}
         // Hit-test realized rows by vertical position, even when the pointer
@@ -632,6 +660,7 @@ public partial class MainWindow : Window, IEditorDialogs
     }
     private void ClearGridDrag()
     {
+        _gridDragScrollTimer?.Stop();
         var pointer=_gridDragPointer;var captured=_gridDragging;
         _gridDragPointer=null;_gridDragAnchor=null;_gridDragging=false;_gridDragEnd=-1;
         if(captured&&ReferenceEquals(pointer?.Captured,SubtitleRows))pointer!.Capture(null);
@@ -1027,7 +1056,7 @@ public partial class MainWindow : Window, IEditorDialogs
         return await dialog.ShowDialog<PasteOverFields?>(this);
     }
     public Task ShowStylesAsync(SubtitleEditor editor)=>new StylesWindow(editor,_model?.StyleLibraryPath, _model?.SelectedEvent,_model?.StyleSplitWeights,weights=>{if(_model is {} model)_=model.Registry.InvokeAsync("styles/layout",new(),weights);}, _model?.FontCatalog,
-        family=>{if(_model is {} model)_=model.RecordFontUseAsync(family);}).ShowDialog(this);
+        family=>{if(_model is {} model)_=model.RecordFontUseAsync(family);},_model?.StyleWindowSize,size=>{if(_model is {} model)_=model.Registry.InvokeAsync("styles/window-size",new(),size);}).ShowDialog(this);
     public Task ShowScriptInfoAsync(SubtitleEditor editor)=>new ScriptInfoWindow(editor).ShowDialog(this);
     public Task ShowFindAsync(MainWindowViewModel model)=>ShowFindAsync(model,false);
     public Task ShowFindAsync(MainWindowViewModel model,bool focusReplacement)

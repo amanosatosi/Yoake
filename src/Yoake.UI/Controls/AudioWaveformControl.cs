@@ -205,20 +205,25 @@ public sealed class AudioWaveformControl : Control
         }
         if(model.ShowKaraoke&&model.KaraokePlan is {} karaoke)
         {
+            var lineLeft=Math.Clamp(X(karaoke.Start/1000d),0,Bounds.Width);
+            var lineRight=Math.Clamp(X(karaoke.End/1000d),0,Bounds.Width);
+            var dim=ColorResource("AudioOutsideLineBrush",Color.FromArgb(135,0,0,0));
+            if(lineLeft>0)context.FillRectangle(dim,new Rect(0,RulerHeight,lineLeft,area.Height));
+            if(lineRight<Bounds.Width)context.FillRectangle(dim,new Rect(lineRight,RulerHeight,Bounds.Width-lineRight,area.Height));
             foreach(var slot in karaoke.Slots.Where(s=>s.Assigned||s.Index==karaoke.AssignedCount))
             {
                 var left=X(slot.Start/1000d);var right=X(slot.End/1000d);
-                if(right>left)context.FillRectangle(new SolidColorBrush(Color.FromArgb(slot.Current?(byte)65:(byte)30,slot.Assigned?(byte)75:(byte)180,170,220)),new Rect(left,0,right-left,Bounds.Height));
+                if(right>left)context.FillRectangle(ColorResource(slot.Current?"AudioKaraokeActiveBrush":slot.Assigned?"AudioKaraokeAssignedBrush":"AudioKaraokePendingBrush",slot.Current?Color.FromArgb(80,65,34,103):slot.Assigned?Color.FromArgb(35,75,170,220):Color.FromArgb(60,80,80,80)),new Rect(left,0,right-left,Bounds.Height));
                 var label=new FormattedText(slot.Text.Length==0?"rest":slot.Text,System.Globalization.CultureInfo.CurrentCulture,FlowDirection.LeftToRight,new Typeface(new FontFamily(model.AudioLabelFont)),model.AudioLabelSize,slot.Current?Brushes.Gold:Brushes.White);
                 if(right-left>label.Width+4)context.DrawText(label,new(left+2,RulerHeight+2));
             }
             var syllablePen = new Pen(ColorResource("AudioSyllableBoundaryBrush",Colors.Gold),1);
             foreach(var boundary in karaoke.Boundaries){var x=X(boundary/1000d);context.DrawLine(syllablePen,new(x,0),new(x,Bounds.Height));}
         }
-        if(model.PrimaryAudioRange is {} selected)
+        if((model.ShowKaraoke&&model.KaraokePlan is {} linePlan?new Yoake.Core.Audio.AudioClipInterval(linePlan.Start,linePlan.End):model.PrimaryAudioRange) is {} selected)
         {
             var left=X(selected.StartMilliseconds/1000d);var right=X(selected.EndMilliseconds/1000d);
-            if(right>left&&(!Spectrogram||_primarySpectrum is null))context.FillRectangle(new SolidColorBrush(Color.FromArgb(48,65,34,103)),new Rect(left,RulerHeight,right-left,area.Height));
+            if(!model.ShowKaraoke&&right>left&&(!Spectrogram||_primarySpectrum is null))context.FillRectangle(new SolidColorBrush(Color.FromArgb(48,65,34,103)),new Rect(left,RulerHeight,right-left,area.Height));
             DrawBoundary(left,true);DrawBoundary(right,false);
             void DrawBoundary(double x,bool start)
             {

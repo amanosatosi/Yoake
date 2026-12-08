@@ -124,6 +124,12 @@ public sealed partial class MainWindowViewModel
             {_settings=(_settings with{StylePaneWeights=(double[])weights.Clone()}).Normalize();_settingsStore.Save(_settings);}
             return ValueTask.CompletedTask;
         });
+        R("styles/window-size","Remember Style Manager window size",i=>
+        {
+            if(i.Parameter is double[] size&&size.Length==2&&size.All(v=>double.IsFinite(v)&&v>0))
+            {_settings=(_settings with{StyleWindowSize=(double[])size.Clone()}).Normalize();_settingsStore.Save(_settings);}
+            return ValueTask.CompletedTask;
+        });
         bool HasLine()=>HasSelectedEvent && !HasGesture;
         foreach(var setting in new[]{"audio/volume","audio/mute","audio/display/height","audio/display/intensity","audio/display/zoom","audio/volume/link"})
         {var id=setting;R(id,id,i=>{SaveAudioSetting(id,i.Parameter);return ValueTask.CompletedTask;});}

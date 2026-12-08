@@ -540,7 +540,16 @@
       <ComboBox IsVisible="{Binding IsScaleTool}" ItemsSource="{Binding ScaleModes}" SelectedItem="{Binding ScaleMode, Mode=TwoWay}" Width="126" Padding="4,1" ToolTip.Tip="Choose a scale axis, lock proportions or fit a rectangle" />
       <ComboBox IsVisible="{Binding IsShiftTool}" ItemsSource="{Binding ShiftModes}" SelectedItem="{Binding ShiftMode, Mode=TwoWay}" Width="125" Padding="4,1" ToolTip.Tip="Choose which geometry to translate" />
       <StackPanel Name="CurvedTextSubtoolbar" IsVisible="{Binding IsCurvedTextTool}" Orientation="Horizontal" VerticalAlignment="Center" Spacing="1">
-        <ComboBox Name="CurvedTextModePicker" ItemsSource="{Binding CurvedModes}" SelectedItem="{Binding CurvedTextMode, Mode=TwoWay}" Width="124" Padding="4,1" AutomationProperties.Name="Curved Text mode" />
+        <ToggleButton Classes="visualTool" Command="{Binding Actions[video/curve/arc]}" IsChecked="{Binding Actions[video/curve/arc].IsChecked, Mode=OneWay}" ToolTip.Tip="Arc" AutomationProperties.Name="Arc"><Viewbox Width="17" Height="17"><Canvas Width="24" Height="24"><Path Data="M2,18 Q12,-3 22,18" Stroke="{DynamicResource VisualToolPrimaryBrush}" StrokeThickness="1.8" StrokeLineCap="Round" /></Canvas></Viewbox></ToggleButton>
+         <ToggleButton Classes="visualTool" Command="{Binding Actions[video/curve/edit]}" IsChecked="{Binding Actions[video/curve/edit].IsChecked, Mode=OneWay}" ToolTip.Tip="Edit path" AutomationProperties.Name="Edit path"><Viewbox Width="17" Height="17"><Canvas Width="24" Height="24"><Path Data="M3,18 L12,5 L21,18 M2,17 H5 V20 H2 Z M10,3 H14 V7 H10 Z" Stroke="{DynamicResource VisualToolPrimaryBrush}" StrokeThickness="1.8" StrokeLineCap="Round" /></Canvas></Viewbox></ToggleButton>
+         <ToggleButton Classes="visualTool" Command="{Binding Actions[video/curve/line]}" IsChecked="{Binding Actions[video/curve/line].IsChecked, Mode=OneWay}" ToolTip.Tip="Append line" AutomationProperties.Name="Append line"><Viewbox Width="17" Height="17"><Canvas Width="24" Height="24"><Path Data="M3,19 L21,5 M2,18 H5 V21 H2 Z" Stroke="{DynamicResource VisualToolPrimaryBrush}" StrokeThickness="1.8" StrokeLineCap="Round" /></Canvas></Viewbox></ToggleButton>
+         <ToggleButton Classes="visualTool" Command="{Binding Actions[video/curve/bezier]}" IsChecked="{Binding Actions[video/curve/bezier].IsChecked, Mode=OneWay}" ToolTip.Tip="Append Bézier" AutomationProperties.Name="Append Bézier"><Viewbox Width="17" Height="17"><Canvas Width="24" Height="24"><Path Data="M3,19 C3,0 21,24 21,5" Stroke="{DynamicResource VisualToolPrimaryBrush}" StrokeThickness="1.8" StrokeLineCap="Round" /></Canvas></Viewbox></ToggleButton>
+         <ToggleButton Classes="visualTool" Command="{Binding Actions[video/curve/insert]}" IsChecked="{Binding Actions[video/curve/insert].IsChecked, Mode=OneWay}" ToolTip.Tip="Insert point" AutomationProperties.Name="Insert point"><Viewbox Width="17" Height="17"><Canvas Width="24" Height="24"><Path Data="M3,18 Q12,2 21,18 M12,5 V15 M7,10 H17" Stroke="{DynamicResource VisualToolPrimaryBrush}" StrokeThickness="1.8" StrokeLineCap="Round" /></Canvas></Viewbox></ToggleButton>
+         <ToggleButton Classes="visualTool" Command="{Binding Actions[video/curve/delete]}" IsChecked="{Binding Actions[video/curve/delete].IsChecked, Mode=OneWay}" ToolTip.Tip="Remove point" AutomationProperties.Name="Remove point"><Viewbox Width="17" Height="17"><Canvas Width="24" Height="24"><Path Data="M3,18 Q12,2 21,18 M7,10 H17" Stroke="{DynamicResource VisualToolPrimaryBrush}" StrokeThickness="1.8" StrokeLineCap="Round" /></Canvas></Viewbox></ToggleButton>
+         <ToggleButton Classes="visualTool" Command="{Binding Actions[video/curve/convert]}" IsChecked="{Binding Actions[video/curve/convert].IsChecked, Mode=OneWay}" ToolTip.Tip="Convert segment" AutomationProperties.Name="Convert segment"><Viewbox Width="17" Height="17"><Canvas Width="24" Height="24"><Path Data="M3,19 L11,7 Q18,1 22,17" Stroke="{DynamicResource VisualToolPrimaryBrush}" StrokeThickness="1.8" StrokeLineCap="Round" /></Canvas></Viewbox></ToggleButton>
+         <ToggleButton Classes="visualTool" Command="{Binding Actions[video/curve/move]}" IsChecked="{Binding Actions[video/curve/move].IsChecked, Mode=OneWay}" ToolTip.Tip="Move curve" AutomationProperties.Name="Move curve"><Viewbox Width="17" Height="17"><Canvas Width="24" Height="24"><Path Data="M3,19 Q12,5 21,19 M12,1 V12 M7,6 H17" Stroke="{DynamicResource VisualToolPrimaryBrush}" StrokeThickness="1.8" StrokeLineCap="Round" /></Canvas></Viewbox></ToggleButton>
+         <ToggleButton Classes="visualTool" Command="{Binding Actions[video/curve/along]}" IsChecked="{Binding Actions[video/curve/along].IsChecked, Mode=OneWay}" ToolTip.Tip="Along path" AutomationProperties.Name="Along path"><Viewbox Width="17" Height="17"><Canvas Width="24" Height="24"><Path Data="M3,19 Q12,3 21,19 M14,8 L20,10 L17,5" Stroke="{DynamicResource VisualToolPrimaryBrush}" StrokeThickness="1.8" StrokeLineCap="Round" /></Canvas></Viewbox></ToggleButton>
+         <ToggleButton Classes="visualTool" Command="{Binding Actions[video/curve/normal]}" IsChecked="{Binding Actions[video/curve/normal].IsChecked, Mode=OneWay}" ToolTip.Tip="Normal offset" AutomationProperties.Name="Normal offset"><Viewbox Width="17" Height="17"><Canvas Width="24" Height="24"><Path Data="M3,19 Q12,3 21,19 M12,9 V1 M9,4 L12,1 L15,4" Stroke="{DynamicResource VisualToolPrimaryBrush}" StrokeThickness="1.8" StrokeLineCap="Round" /></Canvas></Viewbox></ToggleButton>
         <Button Name="CurvedTextAnchor" Classes="visualTool" ToolTip.Tip="Curve anchor" AutomationProperties.Name="Curve anchor">
           <PathIcon Width="17" Height="17" Data="{x:Static icons:IconGeometries.Position}" Foreground="{DynamicResource VisualToolPrimaryBrush}" />
           <Button.Flyout><MenuFlyout>
@@ -602,7 +611,7 @@
   <Grid Grid.Column="2" Name="TemporalTextColumn">
     <Grid.RowDefinitions><RowDefinition Height="180" MinHeight="160" /><RowDefinition Height="4" /><RowDefinition Height="*" MinHeight="280" /></Grid.RowDefinitions>
     <Border Grid.Row="0" IsVisible="{Binding ShowAudio}" Background="{DynamicResource PanelBrush}">
-      <Grid Name="AudioHost" help:ContextHelp.Topic="audio.display" RowDefinitions="*,Auto">
+      <Grid Name="AudioHost" help:ContextHelp.Topic="audio.display" RowDefinitions="*">
       <Grid Name="AudioRegion" Margin="3,3,3,2" RowDefinitions="*,14,Auto" RowSpacing="1">
         <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="3" MinHeight="30"><ScrollViewer Name="AudioActionScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><StackPanel Orientation="Horizontal" Spacing="2">
 <Button Command="{Binding Actions[audio/zoom/out]}" Padding="3,1" ToolTip.Tip="Zoom audio out"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ZoomOut}" /></Button><Button Command="{Binding Actions[audio/zoom/in]}" Padding="3,1" ToolTip.Tip="Zoom audio in"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ZoomIn}" /></Button><Button Command="{Binding Actions[time/prev]}" Padding="3,1" ToolTip.Tip="Previous timing line"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.TimingPrevious}" /></Button>
@@ -637,12 +646,14 @@
         </Grid>
         <ScrollBar Grid.Row="1" Name="AudioPanner" help:ContextHelp.Topic="audio.ruler" Orientation="Horizontal" Minimum="0" Maximum="{Binding #AudioDisplay.MaximumPan}" ViewportSize="{Binding #AudioDisplay.VisibleSeconds}" Value="{Binding #AudioDisplay.ViewportStart, Mode=TwoWay}" SmallChange="0.5" LargeChange="5" Margin="0,0,84,0" ToolTip.Tip="Pan the visible audio time range" />
       </Grid>
-      <controls:KaraokeSlotsControl Grid.Row="1" Name="KaraokeSlots" help:ContextHelp.Topic="audio.karaoke" Model="{Binding}" IsVisible="{Binding ShowKaraoke}" Margin="6,0,6,4" />
+      
       </Grid>
     </Border>
     <GridSplitter Name="AudioSplitter" Grid.Row="1" IsVisible="{Binding ShowAudio}" ResizeDirection="Rows" Background="{DynamicResource SplitterBrush}" />
     <Border Grid.Row="2" Background="{DynamicResource PanelBrush}">
-      <Grid Name="EventEditorRegion" help:ContextHelp.Topic="editor" Margin="3" RowDefinitions="Auto,*,Auto" RowSpacing="2" IsEnabled="{Binding HasSelectedEvent}">
+      <Grid RowDefinitions="Auto,*">
+        <controls:KaraokeSlotsControl Grid.Row="0" Name="KaraokeSlots" help:ContextHelp.Topic="audio.karaoke" Model="{Binding}" IsVisible="{Binding ShowKaraoke}" Margin="3,0,3,2" />
+      <Grid Grid.Row="1" Name="EventEditorRegion" help:ContextHelp.Topic="editor" Margin="3" RowDefinitions="Auto,*,Auto" RowSpacing="2" IsEnabled="{Binding HasSelectedEvent}">
         <Grid.Styles>
           <Style Selector="TextBox"><Setter Property="MinHeight" Value="24" /><Setter Property="FontSize" Value="{DynamicResource YoakeUiFontSize}" /></Style>
           <Style Selector="ComboBox"><Setter Property="MinHeight" Value="24" /><Setter Property="FontSize" Value="{DynamicResource YoakeUiFontSize}" /></Style>
@@ -676,7 +687,8 @@
                 <Ellipse Canvas.Left="50" Canvas.Top="49" Width="8" Height="8" Fill="{DynamicResource VisualToolPrimaryBrush}"/>
               </Canvas></Viewbox>
             </Button>
-            <Button Name="SubtitleChatStyleButton" Command="{Binding Actions[edit/chat/style]}" Padding="5,0" ToolTip.Tip="Mangetsu Chat Style" AutomationProperties.Name="Mangetsu Chat Style"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ChatStyle}" /></Button>
+            <Button Name="SubtitleAlignmentButton" Command="{Binding Actions[edit/mangetsu/alignment]}" ToolTip.Tip="Mangetsu Text Alignment" AutomationProperties.Name="Mangetsu Text Alignment" Padding="5,0"><PathIcon Width="16" Height="16" Data="M3,4 H21 V6 H3 Z M7,9 H17 V11 H7 Z M3,14 H21 V16 H3 Z M7,19 H17 V21 H7 Z" /></Button>
+             <Button Name="SubtitleChatStyleButton" Command="{Binding Actions[edit/chat/style]}" Padding="5,0" ToolTip.Tip="Mangetsu Chat Style" AutomationProperties.Name="Mangetsu Chat Style"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ChatStyle}" /></Button>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="3" Margin="0,0,4,0">
             <Button Name="JapaneseBracketsButton" IsEnabled="{Binding HasSelectedEvent}" Content="『』" Padding="5,0" ToolTip.Tip="Insert paired Japanese brackets around the selection or at the caret" />
@@ -686,8 +698,8 @@
           <RadioButton Name="TimingByTime" help:ContextHelp.Topic="editor.timing" GroupName="EditorTimingUnit" Content="Time" IsChecked="{Binding !TimingByFrames, Mode=OneWay}" Click="TimingUnitClick" FontSize="{DynamicResource YoakeUiFontSizeSmall}" Margin="4,0" />
           <RadioButton Name="TimingByFrame" help:ContextHelp.Topic="editor.timing" GroupName="EditorTimingUnit" Content="Frame" IsChecked="{Binding TimingByFrames, Mode=OneWay}" IsEnabled="{Binding CanShiftByFrames}" Click="TimingUnitClick" FontSize="{DynamicResource YoakeUiFontSizeSmall}" Margin="4,0" />
           <CheckBox Name="ShowOriginalToggle" Content="Show Original" IsChecked="{Binding ShowOriginal, Mode=OneWay}" Command="{Binding Actions[edit/show_original]}" Height="24" MinHeight="24" FontSize="{DynamicResource YoakeUiFontSizeSmall}" Margin="4,0,0,0" />
-          <CheckBox Name="FoldAssTagsToggle" Content="Fold ASS Tags" IsChecked="{Binding Actions[edit/fold-ass-tags].IsChecked, Mode=OneWay}" Command="{Binding Actions[edit/fold-ass-tags]}" Height="24" MinHeight="24" FontSize="{DynamicResource YoakeUiFontSizeSmall}" Margin="4,0,0,0" ToolTip.Tip="Hover over an override marker to inspect it, or double-click to edit it" />
-          <CheckBox Name="BetterViewToggle" Content="Better View" IsChecked="{Binding Actions[edit/better-view].IsChecked, Mode=OneWay}" Command="{Binding Actions[edit/better-view]}" Height="24" MinHeight="24" FontSize="{DynamicResource YoakeUiFontSizeSmall}" Margin="4,0,0,0" ToolTip.Tip="Show hard line breaks and compact motion data" />
+
+           <ComboBox Name="EditorDisplayModePicker" ItemsSource="{Binding EditorDisplayModes}" SelectedItem="{Binding EditorDisplayMode, Mode=TwoWay}" Width="108" MinHeight="24" Height="24" Padding="4,0" Margin="4,0,0,0" ToolTip.Tip="Raw ASS, readable line breaks, or folded tags" AutomationProperties.Name="Subtitle editor display mode" />
         </WrapPanel>
 
         <Grid Grid.Row="1" Name="SubtitleTextEditors" ColumnDefinitions="*,0,0">
@@ -785,6 +797,7 @@
 </Grid>
         </WrapPanel>
       </Grid>
+      </Grid>
     </Border>
   </Grid>
 </Grid>
@@ -817,45 +830,33 @@
   <Style Selector="Button.fold-toggle.closed"><Setter Property="Background" Value="{DynamicResource SubtitleGridClosedFoldBrush}" /></Style>
 </ListBox.Styles>
 <ListBox.ContextMenu><ContextMenu>
-<MenuItem Header="Automatic K-Timing" Command="{Binding Actions[audio/karaoke/automatic/selected]}" InputGesture="{Binding Actions[audio/karaoke/automatic/selected].InputGesture}" />
-<MenuItem Header="Save selected-line audio clip…" Command="{Binding Actions[audio/save/clip]}" InputGesture="{Binding Actions[audio/save/clip].InputGesture}" />
-<MenuItem Name="SelectLinesContextMenu" Header="Select Lines…" InputGesture="{Binding Actions[tool/line/select].InputGesture}" Command="{Binding Actions[tool/line/select]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.SelectLines}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Select visible lines" InputGesture="{Binding Actions[subtitle/select/visible].InputGesture}" Command="{Binding Actions[subtitle/select/visible]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.SelectVisible}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Timing">
-<MenuItem Header="Shift Times…" InputGesture="{Binding Actions[time/shift].InputGesture}" Command="{Binding Actions[time/shift]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ShiftTimes}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Make starts continuous" Command="{Binding Actions[time/continuous/start]}" />
-<MenuItem Header="Make ends continuous" Command="{Binding Actions[time/continuous/end]}" />
-<MenuItem Header="Snap starts to video" InputGesture="{Binding Actions[time/snap/start_video].InputGesture}" Command="{Binding Actions[time/snap/start_video]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.StartToVideo}" Foreground="{DynamicResource IconTimingStartBrush}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Snap ends to video" InputGesture="{Binding Actions[time/snap/end_video].InputGesture}" Command="{Binding Actions[time/snap/end_video]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.EndToVideo}" Foreground="{DynamicResource IconTimingEndBrush}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Snap to scene" InputGesture="{Binding Actions[time/snap/scene].InputGesture}" Command="{Binding Actions[time/snap/scene]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.SnapScene}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Shift to current frame" InputGesture="{Binding Actions[time/frame/current].InputGesture}" Command="{Binding Actions[time/frame/current]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ShiftToFrame}" /></MenuItem.Icon></MenuItem>
-</MenuItem>
+<ContextMenu.Styles><Style Selector="MenuItem"><Setter Property="MinHeight" Value="22" /><Setter Property="Padding" Value="5,2" /></Style></ContextMenu.Styles>
 <MenuItem Header="Insert before" InputGesture="{Binding Actions[grid/insert/before].InputGesture}" Command="{Binding Actions[grid/insert/before]}" />
 <MenuItem Header="Insert after" InputGesture="{Binding Actions[grid/insert/after].InputGesture}" Command="{Binding Actions[grid/insert/after]}" />
 <MenuItem Header="Insert before at video time" Command="{Binding Actions[subtitle/insert/before/videotime]}" InputGesture="{Binding Actions[subtitle/insert/before/videotime].InputGesture}" />
 <MenuItem Header="Insert after at video time" Command="{Binding Actions[subtitle/insert/after/videotime]}" InputGesture="{Binding Actions[subtitle/insert/after/videotime].InputGesture}" />
 <MenuItem Header="Duplicate" InputGesture="{Binding Actions[grid/duplicate].InputGesture}" Command="{Binding Actions[grid/duplicate]}" />
-<MenuItem Header="Delete selected" InputGesture="{Binding Actions[grid/delete].InputGesture}" Command="{Binding Actions[grid/delete]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Delete}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Comment / Uncomment Lines" InputGesture="{Binding Actions[grid/toggle-comment].InputGesture}" Command="{Binding Actions[grid/toggle-comment]}" />
-<MenuItem Header="Invert Comment Flags" InputGesture="{Binding Actions[edit/line/comment/invert].InputGesture}" Command="{Binding Actions[edit/line/comment/invert]}" />
-<MenuItem Header="Mangetsu Text Alignment…" InputGesture="{Binding Actions[edit/mangetsu/alignment].InputGesture}" Command="{Binding Actions[edit/mangetsu/alignment]}" />
+<Separator />
+<MenuItem Header="Split before current frame" InputGesture="{Binding Actions[edit/line/split/before].InputGesture}" Command="{Binding Actions[edit/line/split/before]}" />
+<MenuItem Header="Split after current frame" InputGesture="{Binding Actions[edit/line/split/after].InputGesture}" Command="{Binding Actions[edit/line/split/after]}" />
 <MenuItem Header="Split at text cursor">
 <MenuItem Header="Preserve times" InputGesture="{Binding Actions[edit/line/split/preserve].InputGesture}" Command="{Binding Actions[edit/line/split/preserve]}" />
 <MenuItem Header="Estimate times" InputGesture="{Binding Actions[edit/line/split/estimate].InputGesture}" Command="{Binding Actions[edit/line/split/estimate]}" />
 <MenuItem Header="At video frame" InputGesture="{Binding Actions[edit/line/split/video].InputGesture}" Command="{Binding Actions[edit/line/split/video]}" />
 <MenuItem Header="Divide time equally" InputGesture="{Binding Actions[grid/split].InputGesture}" Command="{Binding Actions[grid/split]}" />
 </MenuItem>
-<MenuItem Header="Recombine lines" Command="{Binding Actions[edit/line/recombine]}" InputGesture="{Binding Actions[edit/line/recombine].InputGesture}" />
 <MenuItem Header="Split by karaoke" InputGesture="{Binding Actions[edit/line/split/by_karaoke].InputGesture}" Command="{Binding Actions[edit/line/split/by_karaoke]}" />
-<MenuItem Header="Split before current frame" InputGesture="{Binding Actions[edit/line/split/before].InputGesture}" Command="{Binding Actions[edit/line/split/before]}" />
-<MenuItem Header="Split after current frame" InputGesture="{Binding Actions[edit/line/split/after].InputGesture}" Command="{Binding Actions[edit/line/split/after]}" />
+<MenuItem Header="Recombine lines" Command="{Binding Actions[edit/line/recombine]}" InputGesture="{Binding Actions[edit/line/recombine].InputGesture}" />
+<Separator />
+<MenuItem Header="Swap selected lines" InputGesture="{Binding Actions[grid/swap].InputGesture}" Command="{Binding Actions[grid/swap]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.StyleSort}" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Join selected">
 <MenuItem Header="Concatenate" InputGesture="{Binding Actions[edit/line/join/concatenate].InputGesture}" Command="{Binding Actions[edit/line/join/concatenate]}" />
 <MenuItem Header="Keep first text" InputGesture="{Binding Actions[edit/line/join/keep_first].InputGesture}" Command="{Binding Actions[edit/line/join/keep_first]}" />
 <MenuItem Header="As karaoke" InputGesture="{Binding Actions[edit/line/join/as_karaoke].InputGesture}" Command="{Binding Actions[edit/line/join/as_karaoke]}" />
 <MenuItem Header="With line breaks" InputGesture="{Binding Actions[grid/join].InputGesture}" Command="{Binding Actions[grid/join]}" />
 </MenuItem>
-<MenuItem Header="Swap selected lines" InputGesture="{Binding Actions[grid/swap].InputGesture}" Command="{Binding Actions[grid/swap]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.StyleSort}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Move up" InputGesture="{Binding Actions[grid/move/up].InputGesture}" Command="{Binding Actions[grid/move/up]}" />
+<MenuItem Header="Move down" InputGesture="{Binding Actions[grid/move/down].InputGesture}" Command="{Binding Actions[grid/move/down]}" />
 <MenuItem Header="Sort selected blocks">
 <MenuItem Header="By start" InputGesture="{Binding Actions[grid/sort/start/selected].InputGesture}" Command="{Binding Actions[grid/sort/start/selected]}" />
 <MenuItem Header="By end" InputGesture="{Binding Actions[grid/sort/end/selected].InputGesture}" Command="{Binding Actions[grid/sort/end/selected]}" />
@@ -866,12 +867,22 @@
 <MenuItem Header="By text including tags" Command="{Binding Actions[grid/sort/text/selected]}" InputGesture="{Binding Actions[grid/sort/text/selected].InputGesture}" />
 <MenuItem Header="By text without tags" Command="{Binding Actions[grid/sort/text_stripped/selected]}" InputGesture="{Binding Actions[grid/sort/text_stripped/selected].InputGesture}" />
 </MenuItem>
-<MenuItem Header="Move up" InputGesture="{Binding Actions[grid/move/up].InputGesture}" Command="{Binding Actions[grid/move/up]}" />
-<MenuItem Header="Move down" InputGesture="{Binding Actions[grid/move/down].InputGesture}" Command="{Binding Actions[grid/move/down]}" />
-<MenuItem Header="Styles Manager…" InputGesture="{Binding Actions[styles/manage].InputGesture}" Command="{Binding Actions[styles/manage]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.StylesManager}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Copy lines" InputGesture="{Binding Actions[grid/copy].InputGesture}" Command="{Binding Actions[grid/copy]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Copy}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Cut lines" InputGesture="{Binding Actions[grid/cut].InputGesture}" Command="{Binding Actions[grid/cut]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Cut}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Paste lines" InputGesture="{Binding Actions[grid/paste].InputGesture}" Command="{Binding Actions[grid/paste]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Paste}" /></MenuItem.Icon></MenuItem>
+<Separator />
+<MenuItem Header="Timing">
+<MenuItem Header="Shift Times…" InputGesture="{Binding Actions[time/shift].InputGesture}" Command="{Binding Actions[time/shift]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ShiftTimes}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Make starts continuous" Command="{Binding Actions[time/continuous/start]}" />
+<MenuItem Header="Make ends continuous" Command="{Binding Actions[time/continuous/end]}" />
+<MenuItem Header="Snap starts to video" InputGesture="{Binding Actions[time/snap/start_video].InputGesture}" Command="{Binding Actions[time/snap/start_video]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.StartToVideo}" Foreground="{DynamicResource IconTimingStartBrush}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Snap ends to video" InputGesture="{Binding Actions[time/snap/end_video].InputGesture}" Command="{Binding Actions[time/snap/end_video]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.EndToVideo}" Foreground="{DynamicResource IconTimingEndBrush}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Snap to scene" InputGesture="{Binding Actions[time/snap/scene].InputGesture}" Command="{Binding Actions[time/snap/scene]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.SnapScene}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Shift to current frame" InputGesture="{Binding Actions[time/frame/current].InputGesture}" Command="{Binding Actions[time/frame/current]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ShiftToFrame}" /></MenuItem.Icon></MenuItem>
+</MenuItem>
+<Separator />
+<MenuItem Header="Automatic K-Timing" Command="{Binding Actions[audio/karaoke/automatic/selected]}" InputGesture="{Binding Actions[audio/karaoke/automatic/selected].InputGesture}" />
+<MenuItem Header="Save selected-line audio clip…" Command="{Binding Actions[audio/save/clip]}" InputGesture="{Binding Actions[audio/save/clip].InputGesture}" />
+<Separator />
+<MenuItem Name="SelectLinesContextMenu" Header="Select Lines…" InputGesture="{Binding Actions[tool/line/select].InputGesture}" Command="{Binding Actions[tool/line/select]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.SelectLines}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Select visible lines" InputGesture="{Binding Actions[subtitle/select/visible].InputGesture}" Command="{Binding Actions[subtitle/select/visible]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.SelectVisible}" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Select all lines" InputGesture="{Binding Actions[grid/select-all].InputGesture}" Command="{Binding Actions[grid/select-all]}" />
 <MenuItem Header="Line folds">
 <MenuItem Header="Create fold" Command="{Binding Actions[grid/fold/create]}" InputGesture="{Binding Actions[grid/fold/create].InputGesture}" />
@@ -883,6 +894,15 @@
 <MenuItem Header="Collapse all folds" Command="{Binding Actions[grid/fold/close_all]}" InputGesture="{Binding Actions[grid/fold/close_all].InputGesture}" />
 <MenuItem Header="Remove all folds" Command="{Binding Actions[grid/fold/clear_all]}" InputGesture="{Binding Actions[grid/fold/clear_all].InputGesture}" />
 </MenuItem>
+<MenuItem Header="Styles Manager…" InputGesture="{Binding Actions[styles/manage].InputGesture}" Command="{Binding Actions[styles/manage]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.StylesManager}" /></MenuItem.Icon></MenuItem>
+<Separator />
+<MenuItem Header="Cut lines" InputGesture="{Binding Actions[grid/cut].InputGesture}" Command="{Binding Actions[grid/cut]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Cut}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Copy lines" InputGesture="{Binding Actions[grid/copy].InputGesture}" Command="{Binding Actions[grid/copy]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Copy}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Paste lines" InputGesture="{Binding Actions[grid/paste].InputGesture}" Command="{Binding Actions[grid/paste]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Paste}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Comment / Uncomment Lines" InputGesture="{Binding Actions[grid/toggle-comment].InputGesture}" Command="{Binding Actions[grid/toggle-comment]}" />
+<MenuItem Header="Invert Comment Flags" InputGesture="{Binding Actions[edit/line/comment/invert].InputGesture}" Command="{Binding Actions[edit/line/comment/invert]}" />
+<Separator />
+<MenuItem Header="Delete selected" InputGesture="{Binding Actions[grid/delete].InputGesture}" Command="{Binding Actions[grid/delete]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Delete}" /></MenuItem.Icon></MenuItem>
 </ContextMenu></ListBox.ContextMenu><ListBox.ItemTemplate><DataTemplate x:DataType="sub:AssEvent"><Grid Tag="SubtitleRow" help:ContextHelp.Topic="grid.columns" Classes="subtitle-row" Classes.comment="{Binding IsComment}" Classes.in-frame="{Binding IsActive}" MinHeight="{DynamicResource YoakeUiGridRowHeight}" ClipToBounds="True" ColumnDefinitions="32,32,84,84,64,64,64,40,40,40,*">
 <Border Grid.ColumnSpan="11" Classes="selection-overlay" Background="{DynamicResource TabAccentBrush}" IsHitTestVisible="False" />
 <DockPanel Grid.Column="0" LastChildFill="True">
