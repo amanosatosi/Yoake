@@ -593,10 +593,10 @@ public sealed class StylesWindow : Window
             if(_draft.Has("Encoding"))
             {
                 var raw=_draft.Get("Encoding");
-                var choices=new List<string>{"-1 - Auto-detect base direction (libass only)","0 - ANSI","1 - Default","2 - Symbol","77 - Mac","128 - Shift_JIS","129 - Hangeul","130 - Johab","134 - GB2312","136 - Chinese BIG5","161 - Greek","162 - Turkish","163 - Vietnamese","177 - Hebrew","178 - Arabic","186 - Baltic","204 - Russian","222 - Thai","238 - East European","255 - OEM"};
-                var index=choices.FindIndex(c=>c.StartsWith(raw+" - ",StringComparison.Ordinal));
-                if(index<0){index=choices.Count;choices.Add(raw+" - Custom source value");}
-                var encoding=new ComboBox{Name="StyleEncoding",ItemsSource=choices,SelectedIndex=index,HorizontalAlignment=HorizontalAlignment.Stretch,MinWidth=0,MinHeight=24,Padding=new Thickness(4,1)};
+                var encodingChoices=new List<string>{"-1 - Auto-detect base direction (libass only)","0 - ANSI","1 - Default","2 - Symbol","77 - Mac","128 - Shift_JIS","129 - Hangeul","130 - Johab","134 - GB2312","136 - Chinese BIG5","161 - Greek","162 - Turkish","163 - Vietnamese","177 - Hebrew","178 - Arabic","186 - Baltic","204 - Russian","222 - Thai","238 - East European","255 - OEM"};
+                var index=encodingChoices.FindIndex(c=>c.StartsWith(raw+" - ",StringComparison.Ordinal));
+                if(index<0){index=encodingChoices.Count;encodingChoices.Add(raw+" - Custom source value");}
+                var encoding=new ComboBox{Name="StyleEncoding",ItemsSource=encodingChoices,SelectedIndex=index,HorizontalAlignment=HorizontalAlignment.Stretch,MinWidth=0,MinHeight=24,Padding=new Thickness(4,1)};
                 encoding.SelectionChanged+=(_,_)=>{if(encoding.SelectedItem is string choice)Changed("Encoding",choice.Split(" - ",2,StringSplitOptions.None)[0]);};
                 transform.Children.Add(Row("Encoding",encoding,60));FinishOnBlur(encoding);
             }
