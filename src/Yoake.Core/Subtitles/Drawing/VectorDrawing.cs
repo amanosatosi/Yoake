@@ -216,37 +216,45 @@ public static class VectorDrawingSource
         return output.ToString();
     }
 
-    private ref struct PathLexer(ReadOnlySpan<char> path, int offset)
+    private ref struct PathLexer
     {
+        private readonly ReadOnlySpan<char> _path;
+        private readonly int _offset;
         private int _position;
-        public DrawingSyntaxException Error(string message) => new(offset + _position, message);
-        private void SkipSpace() { while (_position < path.Length && char.IsWhiteSpace(path[_position])) _position++; }
+        public PathLexer(ReadOnlySpan<char> path, int offset)
+        {
+            _path = path;
+            _offset = offset;
+            _position = 0;
+        }
+        public DrawingSyntaxException Error(string message) => new(_offset + _position, message);
+        private void SkipSpace() { while (_position < _path.Length && char.IsWhiteSpace(_path[_position])) _position++; }
         public bool HasNumber
         {
-            get { SkipSpace(); return _position < path.Length && (char.IsAsciiDigit(path[_position]) || path[_position] is '+' or '-' or '.'); }
+            get { SkipSpace(); return _position < _path.Length && (char.IsAsciiDigit(_path[_position]) || _path[_position] is '+' or '-' or '.'); }
         }
         public bool NextCommand(out char command, out ContourOperation operation)
         {
             SkipSpace();
             command = '\0';
             operation = ContourOperation.Add;
-            if (_position == path.Length) return false;
-            if (path[_position] is 'h' or 'k')
-                operation = path[_position++] == 'h' ? ContourOperation.Hole : ContourOperation.Knockout;
-            if (_position == path.Length || !"mnlbqaspc".Contains(path[_position]))
+            if (_position == _path.Length) return false;
+            if (_path[_position] is 'h' or 'k')
+                operation = _path[_position++] == 'h' ? ContourOperation.Hole : ContourOperation.Knockout;
+            if (_position == _path.Length || !"mnlbqaspc".Contains(_path[_position]))
                 throw Error("Expected m, n, l, b, q, a, s, p or c.");
-            command = path[_position++];
+            command = _path[_position++];
             return true;
         }
         private double Number()
         {
             SkipSpace();
             var start = _position;
-            while (_position < path.Length && (char.IsAsciiDigit(path[_position]) || path[_position] is '+' or '-' or '.' or 'e' or 'E'))
+            while (_position < _path.Length && (char.IsAsciiDigit(_path[_position]) || _path[_position] is '+' or '-' or '.' or 'e' or 'E'))
                 _position++;
-            if (!double.TryParse(path[start.._position], NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ||
+            if (!double.TryParse(_path[start.._position], NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ||
                 !double.IsFinite(number) || Math.Abs(number) > 16_000_000)
-                throw new DrawingSyntaxException(offset + start, "Expected a finite drawing coordinate.");
+                throw new DrawingSyntaxException(_offset + start, "Expected a finite drawing coordinate.");
             return number;
         }
         public VectorPoint Point() => new(Number(), Number());
