@@ -82,6 +82,11 @@ internal sealed class DrawingAcceptance(IClassicDesktopStyleApplicationLifetime 
         var overlay = Find<Border>("DrawingWorkspace");
         var canvas = Find<Control>("DrawingCanvas");
         var source = Find<TextBox>("DrawingSource");
+        Require(Find<ComboBox>("DrawingFormat").SelectedItem?.ToString() == "Modern",
+            "Selecting an existing Mangetsu drawing must identify the correct format.");
+        var overlayOrigin = overlay.TranslatePoint(default, window) ?? throw new InvalidOperationException("Overlay has no visual root.");
+        var gridOrigin = window.FindControl<Border>("SubtitleGridRegion")!.TranslatePoint(default, window) ?? default;
+        Require(overlayOrigin.Y >= gridOrigin.Y, "The overlay must remain within the subtitle grid’s workspace row.");
         Require(canvas.Bounds.Width > 100 && canvas.Bounds.Height > 70, "Drawing canvas must remain usable with source open.");
         Require(source.Text!.Contains(InitialPath, StringComparison.Ordinal), "The selected event did not open as a drawing group.");
         var original = model.ActiveEditor.Document.Serialize();

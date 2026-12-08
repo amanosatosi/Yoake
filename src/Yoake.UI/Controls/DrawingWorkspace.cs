@@ -42,7 +42,16 @@ internal sealed class DrawingWorkspace : Border
     private readonly MainWindowViewModel _model;
     private readonly DrawingCanvas _canvas = new() { Name = "DrawingCanvas" };
     private readonly ComboBox _targets = new() { MinWidth = 136, MaxWidth = 200 };
-    private readonly ComboBox _format = new() { ItemsSource = new[] { "Modern", "Legacy", "Clip", "Inverse clip" }, SelectedIndex = 0 };
+    private sealed record FormatChoice(DrawingFormat Format, string Label)
+    {
+        public override string ToString() => Label;
+    }
+    private static readonly FormatChoice[] Formats =
+    [
+        new(DrawingFormat.Modern, "Modern"), new(DrawingFormat.Legacy, "Legacy"),
+        new(DrawingFormat.Clip, "Clip"), new(DrawingFormat.InverseClip, "Inverse clip")
+    ];
+    private readonly ComboBox _format = new() { Name = "DrawingFormat", ItemsSource = Formats, SelectedIndex = 0 };
     private readonly ComboBox _operation = new() { ItemsSource = new[] { "Additive", "Hole · dashed", "Knockout · dotted" }, SelectedIndex = 0 };
     private readonly ComboBox _shape = new() { ItemsSource = Enum.GetNames<DrawingShape>(), SelectedIndex = 0 };
     private readonly ComboBox _segmentType = new() { ItemsSource = new[] { "Line", "Cubic", "Quadratic" }, SelectedIndex = 0 };
@@ -369,7 +378,7 @@ internal sealed class DrawingWorkspace : Border
         _sync = true;
         _source.Text = draft?.Source ?? "";
         _source.IsReadOnly = draft is null;
-        if (draft is not null) _format.SelectedIndex = (int)draft.Drawing.Format;
+        if (draft is not null) _format.SelectedItem = Formats.First(choice => choice.Format == draft.Drawing.Format);
         _sync = false;
         _canvas.SetDrawing(draft?.Drawing);
         var (width, height) = _model.ScriptResolution;
@@ -385,7 +394,7 @@ internal sealed class DrawingWorkspace : Border
     {
         if (_event is not { } session || _owner is null) throw new InvalidOperationException("Select a subtitle event before inserting a drawing.");
         var index = session.Targets.Count;
-        var drawing = VectorDrawingSource.Parse("", (DrawingFormat)Math.Max(0, _format.SelectedIndex));
+        var drawing = VectorDrawingSource.Parse("", SelectedFormat);
         var position = Math.Clamp(_model.TextCursor, 0, session.Text.Length);
         EventDrawingSource.Insert(session.Text, position, drawing);
         if (!session.Drafts.TryGetValue(index, out var draft))
@@ -564,7 +573,7 @@ internal sealed class DrawingWorkspace : Border
     private void ConvertFormat()
     {
         if (_draft is not { } draft) return;
-        var format = (DrawingFormat)_format.SelectedIndex;
+        var format = SelectedFormat;
         if (draft.Drawing.Format == format) return;
         if (!_conversionArmed)
         {
@@ -593,6 +602,8 @@ internal sealed class DrawingWorkspace : Border
         _canvas.InvalidateVisual();
         Status(tool.ToString());
     }
+
+    private DrawingFormat SelectedFormat => (_format.SelectedItem as FormatChoice)?.Format ?? DrawingFormat.Modern;
 
     private void RefreshSelection()
     {
