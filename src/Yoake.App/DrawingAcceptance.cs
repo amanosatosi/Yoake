@@ -99,12 +99,13 @@ internal sealed class DrawingAcceptance(IClassicDesktopStyleApplicationLifetime 
         var preview = new List<double>();
         for (var sample = 0; sample < 5; sample++)
         {
+            var beforeUndo = model.PreviewRevision;
             await Run("undo");
-            await AwaitVideo("m 0 0 l 110 0");
-            var watch = Stopwatch.StartNew();
+            await AwaitVideo(beforeUndo, @"\shad0\c&H0000FF&}m 0 0 l 110 0");
+            var beforeDrag = model.PreviewRevision;
             Drag(canvas, new Point(26, 28), new Point(37, 38), null);
-            watch.Restart(); // Final pointer position, including the scheduled preview and frame publication.
-            await AwaitVideo("m 11 10");
+            var watch = Stopwatch.StartNew();
+            await AwaitVideo(beforeDrag, @"\shad0\c&H0000FF&}m 11 10");
             preview.Add(watch.Elapsed.TotalMilliseconds);
         }
         Record("final_pointer_to_mangetsu_video_160x90", preview, null);
@@ -157,13 +158,13 @@ internal sealed class DrawingAcceptance(IClassicDesktopStyleApplicationLifetime 
         File.WriteAllLines(Path.Combine(output, "drawing-benchmarks.csv"), _measurements);
     }
 
-    private async Task AwaitVideo(string source)
+    private async Task AwaitVideo(long previousRevision, string source)
     {
         var deadline = Stopwatch.StartNew();
         while (deadline.Elapsed < TimeSpan.FromSeconds(5))
         {
             var revision = model.PreviewRevision;
-            if (model.PreviewSource()?.Contains(source, StringComparison.Ordinal) == true &&
+            if (revision > previousRevision && model.PreviewSource()?.Contains(source, StringComparison.Ordinal) == true &&
                 model.DisplayedPreviewRevision == revision && model.VideoFrame is not null) return;
             await Task.Delay(8);
         }
