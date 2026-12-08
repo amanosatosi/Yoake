@@ -152,7 +152,12 @@ public sealed class StylesWindow : Window
             };
             Grid.SetColumn(splitter,index==0?1:4);Grid.SetRow(splitter,index==0?2:0);Grid.SetRowSpan(splitter,index==0?3:5);root.Children.Add(splitter);
         }
-        Closed+=(_,_)=>{try{if(layoutChanged)saveLayout?.Invoke(weights);if(WindowState==WindowState.Normal&&ClientSize.Width>0&&ClientSize.Height>0)saveWindowSize?.Invoke([ClientSize.Width,ClientSize.Height]);}catch(Exception e){_commands.ReportFailure("styles/layout",e);}};
+        double[]? lastNormalSize=null;
+        void CaptureNormalSize(){if(WindowState==WindowState.Normal&&ClientSize.Width>0&&ClientSize.Height>0)lastNormalSize=[ClientSize.Width,ClientSize.Height];}
+        Opened+=(_,_)=>CaptureNormalSize();
+        PropertyChanged+=(_,e)=>{if(e.Property==ClientSizeProperty)CaptureNormalSize();};
+        Closing+=(_,_)=>CaptureNormalSize();
+        Closed+=(_,_)=>{try{if(layoutChanged)saveLayout?.Invoke(weights);if(lastNormalSize is {} size)saveWindowSize?.Invoke(size);}catch(Exception e){_commands.ReportFailure("styles/layout",e);}};
         void Place(Control control,int column,int row){Grid.SetColumn(control,column);At(root,control,row);}
         var catalog=new Grid{Name="StyleCatalog",ColumnDefinitions=new("*,Auto"),ColumnSpacing=6};
         catalog.Children.Add(_collections);

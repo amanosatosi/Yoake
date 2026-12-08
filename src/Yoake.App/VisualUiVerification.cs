@@ -364,7 +364,14 @@ internal sealed class VisualUiVerification(MainWindow window,MainWindowViewModel
             case 26:
             {
                 if(!Ready)return Retry();
-                Require(window.FindControl<ComboBox>("CurvedTextModePicker") is { IsVisible:true },"Curved Text must expose its contextual modes.");
+                var toolbar=window.FindControl<StackPanel>("CurvedTextSubtoolbar");
+                Require(toolbar is {IsVisible:true},"Curved Text must expose its contextual toolbar.");
+                var modes=toolbar!.Children.OfType<ToggleButton>().ToArray();
+                Require(modes.Length==10&&modes.All(button=>button.IsVisible&&button.Command?.CanExecute(button.CommandParameter)==true),"Every curve mode must be directly accessible.");
+                modes[1].Command!.Execute(modes[1].CommandParameter);
+                Require(model.CurvedTextMode=="Edit path","Edit path button selects its contextual mode.");
+                modes[0].Command!.Execute(modes[0].CommandParameter);
+                Require(model.CurvedTextMode=="Arc","Arc button restores the arc tool.");
                 _baseline=_line!.Text;_baselinePixels=pixels();
                 _position=AssVisualTags.Position(_line.Text)!.Value;
                 Press(_position);Move(Add(_position,0,-Math.Min(Size.Height*.1,60)));WaitForPreview();return false;

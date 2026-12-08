@@ -522,6 +522,10 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
         var marginRight=Named<NumericUpDown>(styles,"StyleMarginR");
         var marginV=Named<NumericUpDown>(styles,"StyleMarginV");
         var alignment=Named<AssAlignmentPicker>(styles,"StyleAlignment");
+        var encoding=Named<ComboBox>(styles,"StyleEncoding");
+        Require(encoding.Items.OfType<string>().Contains("128 - Shift_JIS")&&encoding.Items.OfType<string>().Contains("1 - Default"),"Encoding must expose named ASS character sets.");
+        var confirmation=styles.GetVisualDescendants().OfType<Button>().Where(b=>b.Tag is string id&&id is "styles/undo" or "styles/redo" or "styles/close" or "styles/cancel" or "styles/apply").ToArray();
+        Require(confirmation.Length==5&&confirmation.Select(b=>b.Tag as string).SequenceEqual(new[]{"styles/undo","styles/redo","styles/close","styles/cancel","styles/apply"}),"Style Manager footer must keep Undo, Redo, OK, Cancel and Apply in order.");
         var textAlignment=Named<Avalonia.Controls.Primitives.UniformGrid>(styles,"StyleTextAlignment");
         var ml=margin.TranslatePoint(default,form)!.Value;
         var mr=marginRight.TranslatePoint(default,form)!.Value;

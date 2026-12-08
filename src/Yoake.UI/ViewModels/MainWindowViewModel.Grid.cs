@@ -13,7 +13,7 @@ public sealed partial class MainWindowViewModel
     public GridTagDisplayMode GridTagDisplay=>_settings.GridTagDisplay??GridTagDisplayMode.Simplified;
     public bool GridShowLineBreaks => _settings.GridShowLineBreaks;
     public bool GridCompactMotion => BetterView && CompactMotionData && !ShowMotionData;
-    public bool FoldEditorTags => _settings.FoldEditorTags;
+    public bool FoldEditorTags => BetterView && _settings.FoldEditorTags;
     public bool BetterView=>_settings.BetterView??true;
     public string[] EditorDisplayModes { get; } = ["Raw","Balanced","Simplified"];
     public string EditorDisplayMode
