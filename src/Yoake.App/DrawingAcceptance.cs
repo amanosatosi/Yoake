@@ -20,6 +20,7 @@ internal sealed class DrawingAcceptance(IClassicDesktopStyleApplicationLifetime 
 {
     private const string Paint = @"{\an7\pos(10,10)\draw1\bord0\shad0\c&H0000FF&}m 0 0 l 110 0 110 90 0 90{\c&HFF0000&\3c&H00FF00&\bord4}m 0 0 l 110 0 110 90 0 90 hm 20 20 hl 46 20 46 65 20 65 km 63 20 kl 89 20 89 65 63 65{\draw0}";
     private readonly List<string> _measurements = ["operation,samples,p50_ms,p95_ms,p99_ms,equivalent_fps,allocated_bytes"];
+    private string _stage = "starting";
     private const string InitialPath = "m 0 0 l 110 0 110 90 0 90";
 
     public void Start() => window.Opened += async (_, _) =>
@@ -33,7 +34,7 @@ internal sealed class DrawingAcceptance(IClassicDesktopStyleApplicationLifetime 
         }
         catch (Exception error)
         {
-            options.FinishVerification("FAIL: " + error);
+            options.FinishVerification($"FAIL: {_stage}: {error}");
             desktop.Shutdown(1);
         }
     };
@@ -49,11 +50,13 @@ internal sealed class DrawingAcceptance(IClassicDesktopStyleApplicationLifetime 
         var other = Path.Combine(output, "other.ass");
         File.WriteAllText(fixture, Script(Paint, 160, 90));
         File.WriteAllText(other, Script("Other subtitle", 160, 90));
+        _stage = "opening the video fixture";
         Require(model.OpenSubtitle(fixture), "Open the modern drawing fixture.");
         model.SelectedEvent = model.ActiveEditor!.Document.Events[0];
         Require(await model.OpenMediaAsync(Path.Combine(options.VerificationMedia!, "av.avi")) && model.VideoFrame is not null,
             "Open the packaged video fixture and its Mangetsu preview.");
         await Layout();
+        _stage = "comparing overlay layout";
         var regions = new[] { "SubtitleGridRegion", "VideoCanvasHost", "AudioRegion", "EventEditorRegion" };
         Rect[] LayoutBounds() => regions.Select(region =>
         {
@@ -92,6 +95,7 @@ internal sealed class DrawingAcceptance(IClassicDesktopStyleApplicationLifetime 
         Require(source.Text!.StartsWith(InitialPath, StringComparison.Ordinal), "One drawing undo must revert a complete drag.");
         await Run("redo");
         Require(source.Text == moved, "Redo restores the final pointer position.");
+        _stage = "waiting for the live Mangetsu preview";
         var preview = new List<double>();
         for (var sample = 0; sample < 5; sample++)
         {
@@ -120,6 +124,7 @@ internal sealed class DrawingAcceptance(IClassicDesktopStyleApplicationLifetime 
         Require(model.ActiveEditor.Undo.Undo() && model.ActiveEditor.Document.Serialize() == original,
             "Document undo must restore the event text and fields exactly.");
 
+        _stage = "capturing theme screenshots";
         await Run("revert");
         await Run("fit");
         foreach (var (theme, name) in new[] { (ThemeVariant.Dark, "dark"), (ThemeVariant.Light, "light") })
@@ -133,6 +138,7 @@ internal sealed class DrawingAcceptance(IClassicDesktopStyleApplicationLifetime 
         }
 
         await Run("reset");
+        _stage = "benchmarking pointer and canvas updates";
         foreach (var count in new[] { 100, 1000, 10000 })
         {
             source.Text = "m 0 0 l " + string.Join(' ', Enumerable.Range(1, count).Select(i => $"{25 + i % 240} {20 + i % 80}"));
@@ -145,6 +151,7 @@ internal sealed class DrawingAcceptance(IClassicDesktopStyleApplicationLifetime 
         Require(source.Text!.Contains("b 44 38 60 70 100 20", StringComparison.Ordinal), "A Bézier handle drag must leave the opposite control and endpoint fixed.");
         await Run("revert");
         await Run("workspace");
+        _stage = "testing and benchmarking the native renderer";
         VerifyPixels();
         await Task.Run(MeasureNativePreview);
         File.WriteAllLines(Path.Combine(output, "drawing-benchmarks.csv"), _measurements);
@@ -244,7 +251,7 @@ internal sealed class DrawingAcceptance(IClassicDesktopStyleApplicationLifetime 
 
     private static string Script(string text, int width = 320, int height = 180) =>
         AssDocument.CreateEmpty().Serialize().Replace("PlayResX: 1920", $"PlayResX: {width}", StringComparison.Ordinal)
-            .Replace("PlayResY: 1080", $"PlayResY: {height}", StringComparison.Ordinal)
+            .Replace("PlayResY: 1080", $"PlayResY: {height}\r\nLayoutResX: {width}\r\nLayoutResY: {height}", StringComparison.Ordinal)
         + "Dialogue: 0,0:00:00.00,0:00:02.00,Default,Drawing fixture,0,0,0,," + text + "\r\n";
 
     private static void Require(bool condition, string message)
