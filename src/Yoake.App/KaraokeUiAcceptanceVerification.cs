@@ -25,7 +25,7 @@ internal sealed class KaraokeUiAcceptanceVerification(IClassicDesktopStyleApplic
     private readonly DispatcherTimer _timer=new(){Interval=TimeSpan.FromMilliseconds(120)};
     private bool _ready,_ticking,_tagMenuOpened;private int _stage;private Task<bool>? _media;
     private SubtitleEditor? _editor;private string _source="",_committed="",_rubyCommitted="",_plan="";private Guid _document;
-    private object? _waveform,_times,_keyframes;private byte[]? _pixels;private Pointer? _pointer;
+    private object? _waveform,_times,_keyframes;private double _audioHeightBeforeKaraoke;private byte[]? _pixels;private Pointer? _pointer;
     private string Script=>Path.Combine(options.ProfileDirectory!,"karaoke.ass");
     private AudioWaveformControl Audio=>window.FindControl<AudioWaveformControl>("AudioDisplay")!;
     public void Start(){window.LayoutUpdated+=(_,_)=>_ready=window.IsVisible&&window.Bounds.Width>0;_timer.Tick+=Tick;_timer.Start();}
@@ -44,13 +44,14 @@ internal sealed class KaraokeUiAcceptanceVerification(IClassicDesktopStyleApplic
                 case 1:
                     if(_media?.IsCompleted!=true){_stage--;return;}Require(await _media,"Native audio/video provider loaded.");await Invoke(CommandIds.ViewAudioVideo);
                     model.AudioWindowSeconds=2.5;_editor=model.ActiveEditor;_document=model.ActiveDocumentId!.Value;_source=_editor!.Document.Serialize();_waveform=model.WaveformSamples;_times=model.FrameTimes;_keyframes=model.Keyframes;
-                    window.FindControl<MenuItem>("AudioMenu")!.IsSubMenuOpen=true;return;
+                    _audioHeightBeforeKaraoke=Audio.Bounds.Height;window.FindControl<MenuItem>("AudioMenu")!.IsSubMenuOpen=true;return;
                 case 2:
                     Press(window.FindControl<MenuItem>("KaraokeMenu")!,Key.Enter);
                     Require(model.IsKaraokeMode&&model.Actions["audio/karaoke"].IsChecked&&model.KaraokeSlots.Length==3,"Actual menu activates checked Toshiki and song-sane slots.");return;
                 case 3:
                     var slots=window.FindControl<KaraokeSlotsControl>("KaraokeSlots")!;
-                    Require(slots.IsEffectivelyVisible&&slots.Bounds.Height>=22&&slots.Bounds.Height<=44&&Audio.Bounds.Height>40,"Karaoke and waveform are usable above the text editor.");
+                    Require(slots.IsEffectivelyVisible&&slots.Bounds.Height>=22&&slots.Bounds.Height<=44&&Audio.Bounds.Height>40,"Compact karaoke and waveform are usable above the text editor.");
+                    Require(Math.Abs(Audio.Bounds.Height-_audioHeightBeforeKaraoke)<2,"Entering Toshiki keeps the audio display height unchanged.");
                     slots.GetVisualDescendants().OfType<ComboBox>().Single().SetCurrentValue(SelectingItemsControl.SelectedItemProperty,"kf");
                     var cuts=slots.Cuts;var width=new FormattedText("さま",System.Globalization.CultureInfo.CurrentCulture,FlowDirection.LeftToRight,Typeface.Default,12,Brushes.White).Width;
                     var first=new FormattedText("よ",System.Globalization.CultureInfo.CurrentCulture,FlowDirection.LeftToRight,Typeface.Default,12,Brushes.White).Width;

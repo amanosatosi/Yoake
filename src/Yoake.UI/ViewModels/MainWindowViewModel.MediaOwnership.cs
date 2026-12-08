@@ -53,6 +53,11 @@ public sealed partial class MainWindowViewModel
             foreach (var command in new[] { name + "/open", "recent/" + name, name + "/reload" })
                 Actions[command] = new RegistryCommand(_registry, command, CurrentContext, hotkeys: () => HotkeyProfile);
         }
+        foreach(var (command,label,source) in new[]{("audio/open/blank","Open 2h30 Blank Audio",SyntheticAudio.BlankSource),("audio/open/noise","Open 2h30 Noise Audio",SyntheticAudio.NoiseSource)})
+        {
+            _registry.Register(new(new(command,label,label,"Audio"),async (_,token)=>{await OpenMediaTrackAsync(source,false,token);},Applies));
+            Actions[command]=new RegistryCommand(_registry,command,CurrentContext,hotkeys:()=>HotkeyProfile);
+        }
         _registry.Register(new(new("audio/open/video", "Open audio from video", "Use audio from this document's current video, retaining its video provider", "Audio"),
             async (_, token) => { if (_media?.VideoProvider is { IsDummy: false } video) await OpenMediaTrackAsync(video.SourcePath, false, token); },
             context => Applies(context) && _media?.VideoProvider is { IsDummy: false }));
@@ -117,7 +122,8 @@ public sealed partial class MainWindowViewModel
             {
                 if (!DummyVideoOptions.TrySourceName(path, out dummy)) throw new ArgumentException("Invalid dummy video source.");
             }
-            var full = dummy is null ? Path.GetFullPath(path) : "";
+            var synthetic = !video && SyntheticAudio.TryParse(path,out _);
+            var full = dummy is null ? synthetic?path:Path.GetFullPath(path) : "";
             var job = _jobs.Run(video ? "Open video" : "Open audio", ct =>
             {
                 candidate = dummy is null ? DocumentMedia.Open(full, ct, tracks, audioTrackIndex, loading.Report)
@@ -185,7 +191,7 @@ public sealed partial class MainWindowViewModel
             if (video && !oldHadAudio) state.Waveform = replacement.HasAudio ? peaks : null;
             if (_activeId == id) PublishMediaPresentation(state, video, old is null);
             if (old is not null) _ = Task.Run(old.Dispose);
-            var historyWarning = dummy is null ? RememberMedia(full, video) : RememberDummyVideo(dummy);
+            var historyWarning = synthetic ? null : dummy is null ? RememberMedia(full, video) : RememberDummyVideo(dummy);
             if (video && dummy is null && !oldHadAudio && replacement.HasAudio)
                 historyWarning ??= RememberMedia(full, false);
             if (video && !reload && _activeId == id && replacement.HasVideo)
@@ -313,7 +319,7 @@ public sealed partial class MainWindowViewModel
     }
     private static bool SameMediaPath(string left, string right)
     {
-        if (left.StartsWith("?dummy:", StringComparison.Ordinal) || right.StartsWith("?dummy:", StringComparison.Ordinal)) return string.Equals(left, right, StringComparison.Ordinal);
+        if (SyntheticAudio.TryParse(left,out _)||SyntheticAudio.TryParse(right,out _)||left.StartsWith("?dummy:", StringComparison.Ordinal) || right.StartsWith("?dummy:", StringComparison.Ordinal)) return string.Equals(left, right, StringComparison.Ordinal);
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         try { return string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), comparison); }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)

@@ -38,6 +38,7 @@ public sealed class KaraokeSlotsControl : UserControl
         Avalonia.Automation.AutomationProperties.SetName(_commit,"Commit karaoke");
         Avalonia.Automation.AutomationProperties.SetName(_cancel,"Cancel karaoke");
         ToolTip.SetTip(this,_status.Text);
+        _tags.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<string>((tag,_)=>new TextBlock{Text="\\"+tag});
         _tags.SelectionChanged += (_, _) => { if (!_updating && _tags.SelectedItem is string tag && Model is {} model) model.Actions["karaoke/tag"].Execute(new KaraokeTagRequest(tag, false)); };
         ToolTip.SetTip(_tags, "Karaoke tag type for all groups; Ctrl+right-click audio for one group");
         ToolTip.SetTip(Cuts, "Click between graphemes to cut; click a split to join. Right-click a group to select it. Audio numpad +/− adjusts its end; X/Z navigate groups, C/V add lead, Enter/G commit, S auditions.");
@@ -84,7 +85,7 @@ public sealed class KaraokeTextCutsControl : Control
     public override void Render(DrawingContext context)
     {
         base.Render(context); _positions.Clear(); _boundaries.Clear(); _groups.Clear();
-        context.FillRectangle(new SolidColorBrush(Color.FromRgb(20,23,29)),new Rect(Bounds.Size));
+        context.FillRectangle(this.TryFindResource("SubtitleEditorBackgroundBrush",ActualThemeVariant,out var bg)&&bg is IBrush background?background:Brushes.Black,new Rect(Bounds.Size));
         if (Model?.KaraokePlan is not {} plan) return;
         var safe = plan.SafeCuts(); var x = 4d;
         foreach (var slot in plan.Slots)

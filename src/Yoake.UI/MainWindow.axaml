@@ -313,6 +313,10 @@
 <MenuItem Name="CloseAudioMenu" Header="Close audio" InputGesture="{Binding Actions[audio/close].InputGesture}" Command="{Binding Actions[audio/close]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioClose}" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Reload audio" Command="{Binding Actions[audio/reload]}" InputGesture="{Binding Actions[audio/reload].InputGesture}" />
 <MenuItem Name="RecentAudioMenu" Header="Recent audio" />
+<Separator />
+<MenuItem Header="Open 2h30 Blank Audio" Command="{Binding Actions[audio/open/blank]}" InputGesture="{Binding Actions[audio/open/blank].InputGesture}" />
+<MenuItem Header="Open 2h30 Noise Audio" Command="{Binding Actions[audio/open/noise]}" InputGesture="{Binding Actions[audio/open/noise].InputGesture}" />
+<Separator />
 <MenuItem Name="KaraokeMenu" Header="Toshiki K-Timing" ToggleType="CheckBox" IsChecked="{Binding Actions[audio/karaoke].IsChecked, Mode=OneWay}" Command="{Binding Actions[audio/karaoke]}" InputGesture="{Binding Actions[audio/karaoke].InputGesture}" />
 <MenuItem Name="YohaneAutomaticMenu" Header="Automatic Japanese K-Timing…" Command="{Binding Actions[audio/karaoke/automatic]}" InputGesture="{Binding Actions[audio/karaoke/automatic].InputGesture}" />
 <MenuItem Header="Commit Automatic K-Timing" Command="{Binding Actions[karaoke/automatic/apply]}" InputGesture="{Binding Actions[karaoke/automatic/apply].InputGesture}" />

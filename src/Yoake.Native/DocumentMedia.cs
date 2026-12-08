@@ -30,6 +30,12 @@ public sealed class DocumentMedia : IDisposable
     public IReadOnlyList<int> Keyframes => VideoProvider?.Keyframes ?? Array.Empty<int>();
     public static DocumentMedia Open(string path, CancellationToken token = default, MediaTracks tracks = MediaTracks.Both, int? audioTrackIndex = null, Action<string, double?>? progress = null)
     {
+        token.ThrowIfCancellationRequested();
+        if(SyntheticAudio.TryParse(path,out _))
+        {
+            if(!tracks.HasFlag(MediaTracks.Audio))throw new ArgumentException("Synthetic audio has no video track.",nameof(path));
+            return new(MediaProviderOwnership<IDisposable>.Own(null,FfmsMediaSession.OpenSyntheticAudio(path)));
+        }
         using var opened = FfmsMediaSession.Open(path, token, tracks, audioTrackIndex, progress);
         var (video, audio) = opened.SeparateResources();
         try { return new(MediaProviderOwnership<IDisposable>.Own(video, audio)); }

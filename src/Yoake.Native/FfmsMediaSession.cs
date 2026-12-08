@@ -39,6 +39,7 @@ public sealed unsafe partial class FfmsMediaSession : IVideoProvider
     private readonly object _audioGate = new();
     private nint _videoSource;
     private nint _audioSource;
+    private bool? _syntheticNoise;
     private bool _disposed;
     private double[] _frameTimes = [];
     private int[] _keyframes=[];
@@ -81,7 +82,7 @@ public sealed unsafe partial class FfmsMediaSession : IVideoProvider
     }
 
     public string SourcePath { get; }
-    public string DecoderName => "FFMS2 / FFmpeg";
+    public string DecoderName => _syntheticNoise is not null ? "Yoake synthetic audio" : "FFMS2 / FFmpeg";
     public bool IsDummy => false;
     public double DisplayAspectRatio { get; private set; }
     public MediaInfo SourceInfo => _providerInfo;
@@ -93,7 +94,12 @@ public sealed unsafe partial class FfmsMediaSession : IVideoProvider
     private MediaInfo _providerInfo;
     public MediaInfo Info=>Volatile.Read(ref _externalTiming)?.Info??_providerInfo;
     public bool HasVideo => _videoSource != 0;
-    public bool HasAudio => _audioSource != 0;
+    public bool HasAudio => !_disposed && (_audioSource != 0 || _syntheticNoise is not null);
+    internal static FfmsMediaSession OpenSyntheticAudio(string path)
+    {
+        if(!SyntheticAudio.TryParse(path,out var noise))throw new ArgumentException("Unknown synthetic audio source.",nameof(path));
+        return new FfmsMediaSession(path,0,0,new(path,0,0,0,0,SyntheticAudio.DurationSeconds,SyntheticAudio.SampleRate,1,SyntheticAudio.SampleCount)){_syntheticNoise=noise};
+    }
 
     public IReadOnlyList<AudioTrackInfo> AudioTracks { get; private set; } = Array.Empty<AudioTrackInfo>();
     public int? AudioTrackIndex { get; private set; }
@@ -366,6 +372,7 @@ public sealed unsafe partial class FfmsMediaSession : IVideoProvider
     // Fine zoom requests viewport analysis below the overview resolution.
     public WaveformData BuildWaveform(CancellationToken cancellationToken = default)
     {
+        if(_syntheticNoise is not null)return BuildEnvelope(0,Info.AudioSamples,Info.SampleRate,cancellationToken);
         var step=Math.Max(Math.Max(1,Info.SampleRate/1000),(int)Math.Ceiling(Info.AudioSamples/2000000d));
         return BuildEnvelope(0,Info.AudioSamples,step,cancellationToken);
     }
@@ -379,6 +386,11 @@ public sealed unsafe partial class FfmsMediaSession : IVideoProvider
     {
         token.ThrowIfCancellationRequested();if(!HasAudio||Info.SampleRate<=0)return new([],1);
         var count=checked((int)((frames+step-1)/step));var peaks=new WaveformEnvelope[count];
+        if(_syntheticNoise is {} noise && (!noise || step>=256))
+        {
+            if(noise)Array.Fill(peaks,new WaveformEnvelope(-SyntheticAudio.NoiseAmplitude,SyntheticAudio.NoiseAmplitude));
+            return new(peaks,step/(double)Info.SampleRate,first/(double)Info.SampleRate,token);
+        }
         Array.Fill(peaks,new WaveformEnvelope(1,-1));
         for(long start=first;start<first+frames;)
         {

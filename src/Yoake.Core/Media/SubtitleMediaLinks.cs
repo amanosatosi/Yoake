@@ -1,5 +1,6 @@
 using System.Globalization;
 using Yoake.Core.Subtitles;
+using Yoake.Core.Audio;
 
 namespace Yoake.Core.Media;
 
@@ -33,7 +34,7 @@ public sealed record SubtitleMediaLinks(string? Video, string? Audio, bool Video
         rawAudio ??= "";
         var audio = rawAudio.Trim().Trim('"').Equals("?video",StringComparison.OrdinalIgnoreCase)
             ? video?.StartsWith("?dummy:",StringComparison.OrdinalIgnoreCase) == false ? video : null
-            : Resolve(rawAudio,directory,false);
+            : SyntheticAudio.TryParse(rawAudio.Trim().Trim('"'),out _) ? rawAudio.Trim().Trim('"') : Resolve(rawAudio,directory,false);
         var stream = int.TryParse(properties.GetValueOrDefault(StreamKey),NumberStyles.None,CultureInfo.InvariantCulture,out var index) && index >= 0 ? (int?)index : null;
         return new(video,audio,videoSpecified,specified,stream,
             Resolve(properties.GetValueOrDefault("Timecodes File", ""),directory,false),

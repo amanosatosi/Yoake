@@ -42,7 +42,7 @@ public sealed unsafe partial class FfmsMediaSession
         lock (_audioGate)
         {
             ThrowIfDisposed();
-            if (_audioSource == 0 || Info.SampleRate <= 0 || Info.Channels <= 0 || Info.AudioSamples <= 0)
+            if (!HasAudio || Info.SampleRate <= 0 || Info.Channels <= 0 || Info.AudioSamples <= 0)
                 throw new InvalidOperationException("The opened media has no usable audio track.");
             if (frameCount < 0)
                 throw new ArgumentOutOfRangeException(nameof(frameCount));
@@ -52,6 +52,7 @@ public sealed unsafe partial class FfmsMediaSession
             if (count <= 0)
                 return new DecodedAudioFrames(Info.SampleRate, Info.Channels, start, []);
 
+            if(_syntheticNoise is {} noise)return new DecodedAudioFrames(Info.SampleRate,1,start,SyntheticAudio.Read(noise,start,count));
             var samples = GC.AllocateUninitializedArray<float>(checked(count * Info.Channels));
             byte* errorBuffer = stackalloc byte[ErrorBufferSize];
             var error = CreateErrorInfo(errorBuffer);

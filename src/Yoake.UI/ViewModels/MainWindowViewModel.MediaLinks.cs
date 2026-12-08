@@ -1,4 +1,5 @@
 using Yoake.Core.Media;
+using Yoake.Core.Audio;
 using Yoake.Core.Settings;
 
 namespace Yoake.UI.ViewModels;
@@ -33,7 +34,7 @@ public sealed partial class MainWindowViewModel
     {
         var links = SubtitleMediaLinks.Read(document,subtitlePath ?? "Untitled.ass");
         return new[] { links.Video,links.Audio,links.Timecodes,links.Keyframes }
-            .Where(path=>path is not null && !path.StartsWith("?dummy:",StringComparison.OrdinalIgnoreCase)).Select(path=>path!);
+            .Where(path=>path is not null && !path.StartsWith("?dummy:",StringComparison.OrdinalIgnoreCase)&&!SyntheticAudio.TryParse(path,out _)).Select(path=>path!);
     }
     private async Task OpenAssociatedMediaAsync(string subtitlePath,Guid owner,CancellationToken token)
     {
@@ -44,7 +45,7 @@ public sealed partial class MainWindowViewModel
         if (UserPreferences.LinkedFiles == LinkedFilePolicy.Ask)
         {
             var files = new[] { links.Video, links.Audio, links.Timecodes, links.Keyframes, inferred }
-                .OfType<string>().Where(path => path.StartsWith("?dummy:", StringComparison.OrdinalIgnoreCase) || File.Exists(path))
+                .OfType<string>().Where(path => path.StartsWith("?dummy:", StringComparison.OrdinalIgnoreCase) || SyntheticAudio.TryParse(path,out _) || File.Exists(path))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             if (files.Length == 0 || Dialogs is null || !await Dialogs.ConfirmLinkedFilesAsync(files, token)) return;
             token.ThrowIfCancellationRequested();
@@ -87,10 +88,10 @@ public sealed partial class MainWindowViewModel
             {
                 await OpenMediaTrackAsync(video,true,token,openEmbeddedAudio:false);
                 token.ThrowIfCancellationRequested();
-                if (Current() && links.Audio is {} separateAudio && File.Exists(separateAudio)) await OpenAudio(separateAudio);
+                if (Current() && links.Audio is {} separateAudio && (SyntheticAudio.TryParse(separateAudio,out _)||File.Exists(separateAudio))) await OpenAudio(separateAudio);
             }
         }
-        else if (links.Audio is {} audio && File.Exists(audio)) await OpenAudio(audio);
+        else if (links.Audio is {} audio && (SyntheticAudio.TryParse(audio,out _)||File.Exists(audio))) await OpenAudio(audio);
         else if (inferred is not null)
         {
             if (UserPreferences.AutoOpenVideoAudio) await OpenMediaAsync(inferred);
