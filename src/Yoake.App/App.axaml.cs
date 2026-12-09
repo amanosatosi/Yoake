@@ -87,6 +87,7 @@ public partial class App : Application
             StartupDiagnostics.Checkpoint("MainWindow constructing");
             var window = new MainWindow();
             window.DataContext = viewModel;
+            window.InitializeWindowPlacement(viewModel);
             StartupDiagnostics.Checkpoint("MainWindow DataContext attached");
             window.Opened += (_, _) =>
             {

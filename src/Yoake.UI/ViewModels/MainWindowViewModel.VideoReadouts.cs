@@ -14,7 +14,7 @@ public sealed partial class MainWindowViewModel
     public void SetTimingByFrames(bool frames)
     {
         if(frames&&!CanShiftByFrames)return;
-        _timingByFrames=frames;ConfigureTimingDraft();OnPropertyChanged(nameof(TimingByFrames));
+        _timingByFrames=frames;RememberTimingMode(frames);ConfigureTimingDraft();OnPropertyChanged(nameof(TimingByFrames));
     }
 
     private double _videoPlaybackSpeed=1;

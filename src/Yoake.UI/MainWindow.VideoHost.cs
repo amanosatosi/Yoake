@@ -16,6 +16,7 @@ public partial class MainWindow
     private bool _movingVideo;
     private long _embeddedZoomRequest;
     private Guid? _hostDocument;
+    private WindowPlacementTracker? _detachedPlacementTracker;
     private readonly Dictionary<Guid, (PixelPoint Position, double Width, double Height, WindowState State)> _videoWindows = [];
     public Task SetVideoDetachedAsync(bool detached, CancellationToken token)
     {
@@ -46,7 +47,10 @@ public partial class MainWindow
                 host.SizeChanged += DetachedResized;
                 host.ScalingChanged += DetachedScalingChanged;
                 _hostDocument = _model?.ActiveDocumentId;
-                if (_hostDocument is { } id && _videoWindows.TryGetValue(id, out var saved)) { host.Width = saved.Width; host.Height = saved.Height; host.WindowStartupLocation = WindowStartupLocation.Manual; host.Position = saved.Position; host.WindowState = saved.State; }
+                var placement = _hostDocument is { } id && _videoWindows.TryGetValue(id,out var saved)
+                    ? new Yoake.Core.Settings.WindowPlacement(saved.Width,saved.Height,saved.Position.X,saved.Position.Y,saved.State==WindowState.Maximized)
+                    : _model?.DetachedVideoPlacement;
+                _detachedPlacementTracker = new WindowPlacementTracker(host,placement);
                 // Drain the source layout while controls still belong to it,
                 // then again while detached. Avalonia 12's queued arrange items
                 // otherwise survive reparenting and target the wrong root.
@@ -59,7 +63,7 @@ public partial class MainWindow
                 host.Content = VideoRegion; DetachedVideoWindow = host;
                 try
                 {
-                    host.Show(this); ConstrainVideoHost(host);
+                    host.Show(this); if(host.WindowState==WindowState.Normal)ConstrainVideoHost(host);
                     var state = _model?.VideoView;
                     Dispatcher.UIThread.Post(() =>
                     {
@@ -77,7 +81,14 @@ public partial class MainWindow
             }
             else if (DetachedVideoWindow is { } host)
             {
-                if (_hostDocument is { } id) _videoWindows[id] = (host.Position, host.Width, host.Height, host.WindowState == WindowState.Minimized ? WindowState.Normal : host.WindowState);
+                if (_detachedPlacementTracker is {} tracker)
+                {
+                    var placement=tracker.Snapshot();
+                    if (_hostDocument is { } id && placement.X is {} x && placement.Y is {} y)
+                        _videoWindows[id]=(new PixelPoint(x,y),placement.Width,placement.Height,placement.Maximized?WindowState.Maximized:WindowState.Normal);
+                    _model?.RememberDetachedVideoPlacement(placement);
+                    _detachedPlacementTracker=null;
+                }
                 VideoRegion.UpdateLayout(); host.Content = null; host.UpdateLayout();
                 VideoDock.Child = VideoRegion; DetachedVideoWindow = null; _hostDocument = null;
                 VideoRegion.VerticalAlignment = VerticalAlignment.Top;

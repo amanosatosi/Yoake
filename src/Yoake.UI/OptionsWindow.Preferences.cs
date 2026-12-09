@@ -41,8 +41,8 @@ public sealed partial class OptionsWindow
         }
 
         const string general = "General";
-        ChoicePreference<StartupDocumentMode>(general, "On startup", "After the window opens, start blank or reopen the most recent available subtitle.",
-            "StartupDocument", [(StartupDocumentMode.NewDocument, "New subtitle"), (StartupDocumentMode.ReopenLastSubtitle, "Reopen last subtitle")],
+        ChoicePreference<StartupDocumentMode>(general, "On startup", "After the window opens, start blank, reopen the latest subtitle or restore the previous saved tabs.",
+            "StartupDocument", [(StartupDocumentMode.NewDocument, "New subtitle"), (StartupDocumentMode.ReopenLastSubtitle, "Reopen last subtitle"), (StartupDocumentMode.RestoreWorkspace, "Restore previous workspace")],
             p => p.StartupDocument, (p, value) => p with { StartupDocument = value });
         ChoiceSetting(general, "Automatically load linked files", "Subtitle project video, audio, timecodes and keyframes on open.", "LinkedFiles",
             Enum.GetValues<LinkedFilePolicy>(), s => Preferences(s).LinkedFiles, (s, value) => Edit(s, prefs => prefs with { LinkedFiles = value }), defaults);

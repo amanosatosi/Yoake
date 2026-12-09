@@ -58,6 +58,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         public int GridScrollRow;
         public bool HasProjectScroll;
         public SubtitleProjectView? PendingProjectView;
+        public DocumentViewState? PendingLocalView;
         public AssEvent? OriginalLine;
         public string OriginalText="";
         public RecoveryLease RecoveryLease = new();
@@ -293,6 +294,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     {
         _registry=registry; _workspace=workspace; _theme=theme; _settingsStore=settingsStore; _settings=settings.Normalize();
         _paths = paths ?? ApplicationPaths.ForProfile(AppContext.BaseDirectory, Path.GetDirectoryName(Path.GetFullPath(settingsStore.Path))!);
+        InitializeWorkspacePersistence();
         FontCatalog = new(_paths.User, _paths.Local);
         InitializeHotkeyCommands();
         RegisterApplicationCommands();
@@ -382,6 +384,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                 state.Selected=document.Events[Math.Clamp(row,0,document.Events.Count-1)];
             if(view.ScrollPosition is {} scroll){state.GridScrollRow=Math.Clamp(scroll,0,Math.Max(0,document.Events.Count-1));state.HasProjectScroll=true;}
             else if(view.ActiveLine is {} active){state.GridScrollRow=Math.Clamp(active,0,Math.Max(0,document.Events.Count-1));}
+            RestoreLocalDocumentView(session.Path, state);
         }
         session.PropertyChanged+=(_,args)=>{if(args.PropertyName is nameof(DocumentSession.Path) or nameof(DocumentSession.Title)){InvalidateRecovery(session.Id);CancelFontWork(session.Id);}};
         var gridOrderChanged = false;
@@ -473,6 +476,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                 cancellation.Token.ThrowIfCancellationRequested();
             }
             await RestoreProjectVideoAsync(session.Id);
+            RestoreLocalMediaView(session.Id);
             cancellation.Token.ThrowIfCancellationRequested();
             if(_activeId==session.Id)OnPropertyChanged(nameof(ProjectScrollRow));
             return true;
@@ -531,7 +535,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                 transaction.Commit();
             }
             InvalidateRecovery(session.Id);_documents[session.Id].UnsavedSource=false;_documents[session.Id].MediaLinksChanged=false;_documents[session.Id].TimecodeLinkChanged=false;_documents[session.Id].KeyframeLinkChanged=false;
-            ActiveEditor.MarkSaved(); Remember(full); SubtitleStatus = $"Saved {session.Title}";
+            ActiveEditor.MarkSaved(); Remember(full); CaptureActiveDocumentView(); SaveWorkspacePersistence(); SubtitleStatus = $"Saved {session.Title}";
             OnPropertyChanged(nameof(ActiveSubtitlePath)); return true;
         }
         catch(Exception e) { SubtitleStatus=$"Save failed: {e.Message}"; return false; }
@@ -564,6 +568,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                     if(!await SaveAsync())return false;
                 }
             }
+            if (_activeId == id) CaptureActiveDocumentView();
+            SaveWorkspacePersistence();
             InvalidateRecovery(id);
             CancelAttachmentWork(id);
             if(_workspace.ActiveDocumentId==id){CancelGesture();StopPlayback();}
@@ -583,7 +589,11 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     }
     public async Task<bool> CloseWindowAsync()
     {
-        foreach (var id in _workspace.Documents.Select(s=>s.Id).ToArray()) if (!await CloseDocumentAsync(id)) return false;
+        var sessions = _workspace.Documents.ToArray();
+        var active = _workspace.ActiveDocument;
+        CaptureActiveDocumentView();
+        foreach (var session in sessions) if (!await CloseDocumentAsync(session.Id)) return false;
+        RememberClosedWorkspace(sessions, active);
         return true;
     }
     private void OnWorkspaceChanged(object? sender,EventArgs e) { SynchronizeTabs(); SynchronizeActiveDocument(); ScheduleAutomationValidation(); OnPropertyChanged(nameof(AutomationScripts)); OnPropertyChanged(nameof(AutomationMacros)); }
@@ -594,6 +604,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         IsSynchronizingSelection=true;
         try
         {
+            CaptureActiveDocumentView();
             CancelGesture(); CancelVisualBounds(); StopPlayback(); Interlocked.Increment(ref _seekGeneration);
             if (_activeId is { } old && _documents.TryGetValue(old,out var previous)&&ReferenceEquals(previous.Editor.Document,_activeSubtitleDocument)) { CancelAttachmentWork(old);CancelFontWork(old);previous.RetainedDraft=Draft?.IsChanged==true?Draft:null;previous.Search.Cancellation?.Cancel();previous.Time=CurrentTimeSeconds; previous.Selected=SelectedEvent; }
             _activeId=id;

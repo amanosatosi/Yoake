@@ -67,13 +67,15 @@ public sealed partial class MainWindowViewModel
 
     public void RestoreOptionsPreview() => PreviewOptions(_settings);
 
-    public Task<bool> RestoreStartupSubtitleAsync()
+    public async Task<bool> RestoreStartupSubtitleAsync()
     {
-        if (_disposed || UserPreferences.StartupDocument != StartupDocumentMode.ReopenLastSubtitle ||
+        if (_disposed || UserPreferences.StartupDocument == StartupDocumentMode.NewDocument ||
             _workspace.Documents.Count != 1 || _workspace.ActiveDocument is not { Path: null, IsDirty: false })
-            return Task.FromResult(false);
+            return false;
+        if (UserPreferences.StartupDocument == StartupDocumentMode.RestoreWorkspace)
+            return await RestoreWorkspaceTabsAsync();
         var recent = RecentFiles.FirstOrDefault(File.Exists);
-        return recent is null ? Task.FromResult(false) : OpenSubtitleForUserAsync(recent);
+        return recent is not null && await OpenSubtitleForUserAsync(recent);
     }
 
     internal Avalonia.Media.Color DefaultSettingsColor(ThemeColorRole role, bool dark) =>

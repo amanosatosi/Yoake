@@ -1,7 +1,7 @@
 namespace Yoake.Core.Settings;
 
 public enum LinkedFilePolicy { Always, Never, Ask }
-public enum StartupDocumentMode { NewDocument, ReopenLastSubtitle }
+public enum StartupDocumentMode { NewDocument, ReopenLastSubtitle, RestoreWorkspace }
 public enum ScriptResolutionMismatchMode { Never, Ask, Resample }
 public enum MissingLayoutResolutionMode { Never, Ask, SetFromVideo, SetFromScript }
 public enum LayoutResolutionMismatchMode { Never, AspectRatioChanges, Always }

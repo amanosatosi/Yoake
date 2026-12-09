@@ -74,11 +74,14 @@ public partial class MainWindow : Window, IEditorDialogs
         SizeChanged+=(_,_)=>UpdateEmbeddedVideoHost();
         WorkspaceSplitter.AddHandler(PointerPressedEvent,(_,_)=>_embeddedZoomRequest++,RoutingStrategies.Tunnel);
         WorkspaceSplitter.KeyDown+=(_,_)=>_embeddedZoomRequest++;
+        WorkspaceSplitter.AddHandler(PointerReleasedEvent,(_,_)=>RememberPanePlacement(false),RoutingStrategies.Bubble,handledEventsToo:true);
+        WorkspaceSplitter.KeyUp+=(_,_)=>RememberPanePlacement(false);
         VideoRegion.SizeChanged+=(_,_)=>UpdateEmbeddedVideoHost();
         VideoSplitter.AddHandler(PointerPressedEvent,(_,_)=>{_videoSplitterOverride=true;_embeddedZoomRequest++;},RoutingStrategies.Tunnel);
         VideoSplitter.AddHandler(PointerReleasedEvent,(_,_)=>{_videoSplitterOverride=true;UpdateEmbeddedVideoHost();},RoutingStrategies.Bubble);
         VideoSplitter.KeyDown+=(_,_)=>_embeddedZoomRequest++;
-        VideoSplitter.KeyUp+=(_,_)=>{_videoSplitterOverride=true;UpdateEmbeddedVideoHost();};
+        VideoSplitter.KeyUp+=(_,_)=>{_videoSplitterOverride=true;UpdateEmbeddedVideoHost();RememberPanePlacement(true);};
+        VideoSplitter.AddHandler(PointerReleasedEvent,(_,_)=>RememberPanePlacement(true),RoutingStrategies.Bubble,handledEventsToo:true);
         ConfigureMetadataDropDown(LineActor,ActorDropDown,true);
         ConfigureMetadataDropDown(LineEffect,EffectDropDown,false);
         FastActorToggle.Click+=(_,_)=>Dispatcher.UIThread.Post(()=>{if(_model?.FastActorEnabled==true)LineActor.Focus();UpdateFastActorPopup();});
@@ -229,6 +232,7 @@ public partial class MainWindow : Window, IEditorDialogs
     private void CancelMediaLoadingClick(object? sender, RoutedEventArgs e) => _model?.CancelVisibleMediaLoading();
     private void AttachModel()
     {
+        CloseDecorationFlyout();
         DetachDrawingWorkspace();
         if(_model is not null){MoveVideoHost(false);_model.MotionBlockToggleRequested-=SubtitleText.ToggleMotionBlock;_model.VideoWindowZoomRequested-=ResizeDetachedVideo;_model.VideoSeekFocusRequested-=SeekFocusRequested;_model.FrameReady-=FrameReady;_model.TextFormattingApplied-=FormattingApplied;_model.SearchSelectionApplied-=SearchSelectionApplied;_model.PropertyChanged-=ModelChanged;_model.GridColumnContentChanged-=QueueGridColumnLayout;_model.WindowCloseRequested-=CloseRequested;if(_model.SelectedEvents is INotifyCollectionChanged old)old.CollectionChanged-=SelectionChanged;}
         SubtitleText.CloseFontWheel(accept: false, restore: false);
@@ -805,6 +809,7 @@ public partial class MainWindow : Window, IEditorDialogs
     private void CloseRequested(object? sender,EventArgs args)
     {
         if(!Dispatcher.UIThread.CheckAccess()){Dispatcher.UIThread.Post(()=>CloseRequested(sender,args));return;}
+        if(_model is {} model && _mainPlacementTracker is {} tracker)model.RememberMainWindowPlacement(tracker.Snapshot());
         _closingAllowed=true;Close();
     }
     public bool RedundantCaptionHidden {get;private set;}
