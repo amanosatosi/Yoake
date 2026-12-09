@@ -304,6 +304,7 @@ end)
                 if (!_managerTask!.IsCompleted) return false;
                 Require(_managerTask.GetAwaiter().GetResult(), "Manager must close through its stable command."); RequireUnchanged();
                 var templateDocument = AssDocument.CreateEmpty(); var templateEditor = new SubtitleEditor(templateDocument);
+                AcceptanceUiContract.SetMediaFixtureLayout(templateEditor);
                 var template = templateEditor.Insert(null, after: true); template.Effect = "template syl noblank";
                 template.Text = "{\\pos($scenter,$smiddle)\\bord5\\frz12\\distort(0,0,1,1)\\k$sdur}";
                 var song = templateEditor.Insert(template, after: true); song.Effect = ""; song.Text = "{\\k20}日{\\kf30}本語"; song.Start = "0:00:00.00"; song.End = "0:01:00.00";
