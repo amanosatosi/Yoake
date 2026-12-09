@@ -91,6 +91,7 @@ internal sealed class ContextHelpAcceptance(IClassicDesktopStyleApplicationLifet
         file.IsSubMenuOpen = false;
 
         options.BeginAcceptancePhase("contextual help media and Settings", 40);
+        AcceptanceUiContract.SetMediaFixtureLayout(model.ActiveEditor!);
         Require(await model.OpenMediaAsync(Path.Combine(options.VerificationMedia!, "av.avi")), "Load packaged audio/video fixture.");
         await Layout();
         var audio = window.FindControl<AudioWaveformControl>("AudioDisplay")!;

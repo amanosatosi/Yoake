@@ -78,7 +78,8 @@ internal sealed class YohaneAcceptance(IClassicDesktopStyleApplicationLifetime d
 
         options.BeginAcceptancePhase("Yohane timing review and native render", 45);
         var script = Path.Combine(profile, "yohane-review.ass");
-        File.WriteAllText(script, "[Events]\nFormat: " + string.Join(',', AssDocument.EventFormat) + "\n" +
+        File.WriteAllText(script, "[Script Info]\nScriptType: v4.00+\nPlayResX: 160\nPlayResY: 90\n" +
+            "LayoutResX: 160\nLayoutResY: 90\n\n[Events]\nFormat: " + string.Join(',', AssDocument.EventFormat) + "\n" +
             "Dialogue: 0,0:00:00.00,0:00:00.65,Default,,0,0,0,,{\\future(x)}<思|おも>い\n" +
             "Dialogue: 0,0:00:00.70,0:00:01.35,Default,,0,0,0,,きゃん\n");
         Require(model.OpenSubtitle(script), "Open the contextual lyric fixture.");

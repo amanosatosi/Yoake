@@ -143,6 +143,7 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
                 Capture(_colors!,"color-picker-light",1);_colors!.Close();return false;
             case 11:
                 Require(mediaFixtures is not null,"Packaged authoring verification requires deterministic media fixtures.");
+                AcceptanceUiContract.SetMediaFixtureLayout(model.ActiveEditor!);
                 _mediaLoading=model.OpenMediaAsync(Path.Combine(mediaFixtures!,"av.avi"));return false;
             case 12:
                 if(!_mediaLoading!.IsCompleted){_stage--;return false;}
@@ -750,7 +751,12 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
         Require(Named<Avalonia.Controls.Primitives.TabStrip>(styles,"StyleTabs").ItemsSource!.Cast<string>().SequenceEqual(new[]{"Main","Furigana","Vertical","Borders","Box"}),"Five inline style pages must be directly accessible.");
         Require(Named<StackPanel>(styles,"StyleSharedToolbar").Children.OfType<Button>().Count()==7,"One shared toolbar must contain both transfers and all five ordering commands.");
         Require(!styles.ShowInTaskbar,"The modal Styles Manager must not create a second taskbar entry.");
-        Require(styles.GetVisualDescendants().OfType<AssAlignmentPicker>().Any(p=>p.Bounds.Width>=110&&p.Bounds.Height>=80),"Alignment grid must be realized.");
+        var alignment = Named<AssAlignmentPicker>(styles, "StyleAlignment");
+        var targets = alignment.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().ToArray();
+        Require(alignment.IsEffectivelyVisible && targets.Length == 9 && targets.Count(target => target.IsChecked == true) == 1 &&
+            targets.All(target => target.IsEffectivelyVisible && target.Bounds.Width >= 24 && target.Bounds.Height >= 24) &&
+            targets.Select(target => (Grid.GetRow(target), Grid.GetColumn(target))).Distinct().Count() == 9,
+            $"Alignment must expose nine usable targets in its compact grid (picker {alignment.Bounds}).");
         Require(styles.Preview.Bounds.Width>=200&&styles.Preview.Bounds.Height>=150,"Real Mangetsu preview must have useful bounds at the current window size.");
     }
 

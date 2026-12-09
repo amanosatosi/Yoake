@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Yoake.Core.Subtitles;
 
 namespace Yoake.App;
 
@@ -7,6 +8,11 @@ namespace Yoake.App;
 // canvas. Semantic command mapping and interaction remain tested by callers.
 internal static class AcceptanceUiContract
 {
+    // av.avi is a 160×90 fixture. These workflows test the loaded workspace;
+    // missing-layout confirmation has its own packaged resolution checks.
+    internal static void SetMediaFixtureLayout(SubtitleEditor editor) => editor.SetScriptInfo(
+        new Dictionary<string, string> { ["LayoutResX"] = "160", ["LayoutResY"] = "90" });
+
     internal static void IconAction(Button button,string name)
     {
         if(!button.IsEffectivelyVisible||button.Bounds.Width<=0||button.Bounds.Height<=0||

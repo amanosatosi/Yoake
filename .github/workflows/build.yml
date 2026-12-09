@@ -343,7 +343,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .ci-cache/inno-setup
-          key: yoake-inno-setup-6.7.1-4d11e8050b61
+          key: yoake-inno-setup-6.7.4
       - name: Build installer from the verified Windows payload
         id: windows_installer
         if: ${{ !cancelled() && steps.portable_native.conclusion == 'success' }}
@@ -352,12 +352,13 @@ jobs:
           YOAKE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           $toolRoot = (New-Item -ItemType Directory -Force -Path .ci-cache/inno-setup).FullName
-          $bootstrap = Join-Path $toolRoot 'innosetup-6.7.1.exe'
+          $bootstrap = Join-Path $toolRoot 'innosetup-6.7.4.exe'
           if (!(Test-Path -LiteralPath $bootstrap)) {
-            Invoke-WebRequest -Uri 'https://files.jrsoftware.org/is/6/innosetup-6.7.1.exe' -OutFile $bootstrap
+            Invoke-WebRequest -Uri 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $bootstrap
           }
-          if ((Get-FileHash -LiteralPath $bootstrap).Hash -ne '4D11E8050B6185E0D49BD9E8CC661A7A59F44959A621D31D11033124C4E8A7B0') {
-            throw 'Inno Setup bootstrap hash did not match the pinned version.'
+          $signature = Get-AuthenticodeSignature -FilePath $bootstrap
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=Pyrsys B\.V\.') {
+            throw "Inno Setup bootstrap signature is invalid or unexpected: $($signature.Status); $($signature.SignerCertificate.Subject)"
           }
           $toolkit = Join-Path $toolRoot 'compiler'
           $process = Start-Process -FilePath $bootstrap -ArgumentList "/PORTABLE=1 /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$toolkit`"" -Wait -PassThru
