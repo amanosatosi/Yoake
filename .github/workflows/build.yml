@@ -633,7 +633,9 @@ jobs:
         run: |
           $baseline = 'artifacts/automation-loading-baseline'
           . .\ci\portable_archive.ps1
-          $archive = Get-ChildItem -LiteralPath $baseline -File | Where-Object { $_.Name -match 'portable\.(zip|7z)
+          $archive = Get-ChildItem -LiteralPath $baseline -File | Where-Object { $_.Extension -in '.zip', '.7z' -and $_.BaseName -like '*portable' } | Select-Object -First 1
+          if (-not $archive) { throw 'Missing historical ZIP or current 7z baseline package.' }
+          Expand-YoakeArchive $archive.FullName "$baseline/package"
           $old = Get-ChildItem -LiteralPath "$baseline/package" -Filter Yoake.exe -Recurse | Select-Object -First 1
           .\ci\benchmark_automation_loading.ps1 -Baseline $old.FullName -Candidate artifacts/Yoake/Yoake.exe -Output artifacts/automation-loading-measurements
       - uses: actions/upload-artifact@v7
@@ -687,68 +689,6 @@ jobs:
           path: artifacts/Yoake-x64-setup.exe
           if-no-files-found: error
           archive: false
-      - uses: actions/upload-artifact@v7
-        if: ${{ always() && steps.windows_installer.conclusion == 'success' }}
-        with:
-          name: Yoake-Windows-x64-distribution-verification
-          path: artifacts/distribution-verification/
-          if-no-files-found: warn
- } | Select-Object -First 1
-          if (-not $archive) { throw 'Missing historical ZIP or current 7z baseline package.' }
-          Expand-YoakeArchive $archive.FullName "$baseline/package"
-          $old = Get-ChildItem -LiteralPath "$baseline/package" -Filter Yoake.exe -Recurse | Select-Object -First 1
-          .\ci\benchmark_automation_loading.ps1 -Baseline $old.FullName -Candidate artifacts/Yoake/Yoake.exe -Output artifacts/automation-loading-measurements
-      - uses: actions/upload-artifact@v7
-        if: ${{ always() && steps.automation_benchmark_baseline.conclusion == 'success' }}
-        with:
-          name: Yoake-Automation-loading-measurements
-          path: artifacts/automation-loading-measurements
-          if-no-files-found: warn
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: Yoake-style-import-fold-verification
-          path: artifacts/style-import-fold-verification
-          if-no-files-found: warn
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: Yoake-ui-startup-diagnostics
-          path: artifacts/ui-startup-verification
-          if-no-files-found: warn
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: Yoake-ui-keyboard-acceptance-diagnostics
-          path: artifacts/ui-keyboard-acceptance
-          if-no-files-found: warn
-      - uses: actions/upload-artifact@v7
-        if: ${{ always() && steps.portable_package.conclusion == 'success' }}
-        with:
-          name: Yoake-Windows-x64-NativeAOT-symbols
-          path: artifacts/Yoake-Windows-x64-symbols/
-          if-no-files-found: warn
-      - uses: actions/upload-artifact@v7
-        if: ${{ always() && steps.portable_package.conclusion == 'success' }}
-        with:
-          name: Yoake-Windows-x64-package-size
-          path: artifacts/Yoake-Windows-x64-package-size.json
-          if-no-files-found: error
-      # Retain the built package for debugging a failed GUI check; the job still fails.
-      - uses: actions/upload-artifact@v7
-        if: ${{ always() && steps.portable_package.conclusion == 'success' && steps.portable_native.conclusion == 'success' }}
-        with:
-          name: Yoake-Windows-x64-NativeAOT-portable
-          path: artifacts/Yoake-x64-portable.zip
-          if-no-files-found: error
-          compression-level: 0
-      - uses: actions/upload-artifact@v7
-        if: ${{ always() && steps.windows_installer.conclusion == 'success' }}
-        with:
-          name: Yoake-Windows-x64-NativeAOT-installer
-          path: artifacts/Yoake-x64-setup.exe
-          if-no-files-found: error
-          compression-level: 0
       - uses: actions/upload-artifact@v7
         if: ${{ always() && steps.windows_installer.conclusion == 'success' }}
         with:
