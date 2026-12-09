@@ -449,7 +449,7 @@
   <Grid.ColumnDefinitions><ColumnDefinition Width="6*" MinWidth="340" /><ColumnDefinition Width="4" /><ColumnDefinition Width="7*" MinWidth="480" /></Grid.ColumnDefinitions>
   <Grid Grid.Column="0" RowDefinitions="*,Auto" Name="VisualColumn" IsVisible="{Binding ShowEmbeddedVideo}">
     <Border Name="VideoDock" Grid.Row="0" Background="{DynamicResource PanelBrush}">
-      <Grid Name="VideoRegion" Margin="3" VerticalAlignment="Top" RowDefinitions="Auto,16,Auto,Auto" RowSpacing="1">
+      <Grid Name="VideoRegion" Margin="3" VerticalAlignment="Top" RowDefinitions="Auto,25,Auto,Auto" RowSpacing="1">
         <Border Name="VideoCanvasHost" help:ContextHelp.Topic="video.preview" Background="Black" ClipToBounds="True" HorizontalAlignment="Left" VerticalAlignment="Top"><Grid><controls:VideoPresentationControl Name="VideoImage" Model="{Binding}" /><controls:VisualOverlayControl Name="VisualOverlay" Model="{Binding}" /></Grid></Border>
         <controls:VideoFrameSlider Name="VideoSeekBar" help:ContextHelp.Topic="video.seek" Grid.Row="1" Model="{Binding}" />
         <Grid Name="VideoPlaybackControls" help:ContextHelp.Topic="video.preview" Grid.Row="2" ColumnDefinitions="Auto,*,*,Auto,Auto,Auto,Auto" RowDefinitions="26,0,0" ColumnSpacing="3" RowSpacing="2">
@@ -908,15 +908,9 @@
 <MenuItem Header="Collapse all folds" Command="{Binding Actions[grid/fold/close_all]}" InputGesture="{Binding Actions[grid/fold/close_all].InputGesture}" />
 <MenuItem Header="Remove all folds" Command="{Binding Actions[grid/fold/clear_all]}" InputGesture="{Binding Actions[grid/fold/clear_all].InputGesture}" />
 </MenuItem>
-<MenuItem Header="Styles Manager…" InputGesture="{Binding Actions[styles/manage].InputGesture}" Command="{Binding Actions[styles/manage]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.StylesManager}" /></MenuItem.Icon></MenuItem>
 <Separator />
-<MenuItem Header="Cut lines" InputGesture="{Binding Actions[grid/cut].InputGesture}" Command="{Binding Actions[grid/cut]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Cut}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Copy lines" InputGesture="{Binding Actions[grid/copy].InputGesture}" Command="{Binding Actions[grid/copy]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Copy}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Paste lines" InputGesture="{Binding Actions[grid/paste].InputGesture}" Command="{Binding Actions[grid/paste]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Paste}" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Comment / Uncomment Lines" InputGesture="{Binding Actions[grid/toggle-comment].InputGesture}" Command="{Binding Actions[grid/toggle-comment]}" />
 <MenuItem Header="Invert Comment Flags" InputGesture="{Binding Actions[edit/line/comment/invert].InputGesture}" Command="{Binding Actions[edit/line/comment/invert]}" />
-<Separator />
-<MenuItem Header="Delete selected" InputGesture="{Binding Actions[grid/delete].InputGesture}" Command="{Binding Actions[grid/delete]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Delete}" /></MenuItem.Icon></MenuItem>
 </ContextMenu></ListBox.ContextMenu><ListBox.ItemTemplate><DataTemplate x:DataType="sub:AssEvent"><Grid Tag="SubtitleRow" help:ContextHelp.Topic="grid.columns" Classes="subtitle-row" Classes.comment="{Binding IsComment}" Classes.in-frame="{Binding IsActive}" MinHeight="{DynamicResource YoakeUiGridRowHeight}" ClipToBounds="True" ColumnDefinitions="32,32,84,84,64,64,64,40,40,40,*">
 <Border Grid.ColumnSpan="11" Classes="selection-overlay" Background="{DynamicResource TabAccentBrush}" IsHitTestVisible="False" />
 <DockPanel Grid.Column="0" LastChildFill="True">

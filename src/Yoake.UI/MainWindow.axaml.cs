@@ -121,6 +121,7 @@ public partial class MainWindow : Window, IEditorDialogs
             };
             editor.SourceSelectionChanged+=()=>{if(ReferenceEquals(ActiveTextEditor,editor))RememberTextSelection();};
         }
+        ConfigureGridContextStrip();
         Closing+=HandleClosing;
         Deactivated+=VideoHostDeactivated;
         Deactivated+=(_,_)=>{ClearFastActorModifier();CancelAlignmentPicker();_alignmentRightAlt=false;};
@@ -128,6 +129,23 @@ public partial class MainWindow : Window, IEditorDialogs
     }
     private AssTextBox? _lastTextEditor;
     private AssTextBox ActiveTextEditor => _model?.ShowOriginal==true&&ReferenceEquals(_lastTextEditor,LargeSubtitleText)?LargeSubtitleText:SubtitleText;
+    private void ConfigureGridContextStrip()
+    {
+        if(SubtitleRows.ContextMenu is not {} menu)return;
+        var strip=new MenuItem{StaysOpenOnClick=true};
+        menu.Items.Insert(0,new Separator());menu.Items.Insert(0,strip);
+        menu.Opened+=(_,_)=> 
+        {
+            if(_model is not {} model)return;
+            strip.Header=ContextIconStrip.Build(menu,[
+                ContextIconStrip.Command("Cut lines",Yoake.UI.Icons.IconGeometries.Cut,model.Actions["grid/cut"]),
+                ContextIconStrip.Command("Copy lines",Yoake.UI.Icons.IconGeometries.Copy,model.Actions["grid/copy"]),
+                ContextIconStrip.Command("Paste lines",Yoake.UI.Icons.IconGeometries.Paste,model.Actions["grid/paste"]),
+                ContextIconStrip.Command("Delete selected",Yoake.UI.Icons.IconGeometries.Delete,model.Actions["grid/delete"]),
+                ContextIconStrip.Command("Styles Manager",Yoake.UI.Icons.IconGeometries.StylesManager,model.Actions["styles/manage"])
+            ]);
+        };
+    }
     private void ToggleActiveMotionBlock(int sourceStart)=>ActiveTextEditor.ToggleMotionBlock(sourceStart);
     private void RememberTextSelection()
     {

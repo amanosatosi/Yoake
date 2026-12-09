@@ -21,6 +21,29 @@ public sealed partial class MainWindowViewModel
                 (_,token)=>{token.ThrowIfCancellationRequested();if(Draft is null)return ValueTask.CompletedTask;AssInlineInsertion.Bracket(Draft.Text,TextSelectionStart,TextSelectionEnd,pair.Id);FormatText("Insert Japanese brackets",(text,start,end,_)=>AssInlineInsertion.Bracket(text,start,end,pair.Id));return ValueTask.CompletedTask;},Applies));
             Actions[id]=new RegistryCommand(_registry,id,CurrentContext,hotkeys:()=>HotkeyProfile);
         }
+        const string clearTags="text/clear/tags";
+        _registry.Register(new(new(clearTags,"Clear override tags","Remove override blocks in the selected range","Edit"),(_,token)=>
+        {
+            token.ThrowIfCancellationRequested();
+            FormatText("Clear override tags",(text,start,end,_) =>
+            {
+                var left=AssFormatting.Boundary(text,Math.Min(start,end),false);
+                var right=AssFormatting.Boundary(text,Math.Max(start,end),true);
+                if(start==end)return new(text,start,end);
+                var segment=text[left..right];
+                // Preserve comments, plain text, escapes and drawing commands;
+                // only remove well-formed override blocks without drawing mode.
+                foreach(var block in AssTextOperations.Blocks(segment).Where(b=>b.Closed).Reverse())
+                {
+                    var source=segment[block.Start..block.End];
+                    if(!source.StartsWith(@"{\",StringComparison.Ordinal)||source.Contains(@"\p",StringComparison.Ordinal)||source.Contains(@"\N",StringComparison.Ordinal))continue;
+                    segment=segment.Remove(block.Start,block.End-block.Start);
+                }
+                return new(text[..left]+segment+text[right..],left,left+segment.Length);
+            });
+            return ValueTask.CompletedTask;
+        },Applies));
+        Actions[clearTags]=new RegistryCommand(_registry,clearTags,CurrentContext,hotkeys:()=>HotkeyProfile);
         const string picker = "edit/bracket";
         _registry.Register(new(new(picker, "Brackets and Furigana…", "Choose a bracket pair or furigana delimiter at the caret", "Edit"),
             async (_, token) =>

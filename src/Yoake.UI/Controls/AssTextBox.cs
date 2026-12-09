@@ -67,6 +67,7 @@ public sealed partial class AssTextBox : TextBox
         CuttingToClipboard += (_, e) => CopySource(e, true);
         PastingFromClipboard += (_, e) => PasteSource(e);
         LayoutUpdated += (_, _) => DrawFontWheel();
+        UpdateWrapping();
     }
 
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
@@ -160,10 +161,16 @@ public sealed partial class AssTextBox : TextBox
         if (atomic) CommitAtomicEdit?.Invoke(source);
     }
 
+    private void UpdateWrapping()
+    {
+        SetCurrentValue(TextWrappingProperty,BetterView?TextWrapping.Wrap:TextWrapping.NoWrap);
+        ScrollViewer.SetHorizontalScrollBarVisibility(this,BetterView?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto);
+    }
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         var preferred = _editRange ?? DisplaySelection;
         base.OnPropertyChanged(change);
+        if(change.Property==BetterViewProperty)UpdateWrapping();
         if (_projecting) return;
         if (change.Property == SourceTextProperty || change.Property == BetterViewProperty || change.Property == ShowMotionDataProperty ||
             change.Property == BreaksInsideOverridesProperty || change.Property == FoldTagsProperty)
@@ -282,18 +289,38 @@ public sealed partial class AssTextBox : TextBox
             var presenter=this.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault();
             var hit=presenter?.TextLayout.HitTestPoint(e.GetPosition(presenter));
             var block=hit is { IsInside:true } point?_projection.MotionAtDisplay(point.TextPosition):null;
+            var menu=new ContextMenu();
+            var entries=new List<object>();
+            var icons=new List<ContextIconStrip.ActionItem>
+            {
+                new("Cut",Yoake.UI.Icons.IconGeometries.Cut,CanCut,()=>Cut()),
+                new("Copy",Yoake.UI.Icons.IconGeometries.Copy,CanCopy,()=>Copy()),
+                new("Paste",Yoake.UI.Icons.IconGeometries.Paste,CanPaste,()=>Paste())
+            };
+            if(!IsReadOnly&&DataContext is MainWindowViewModel model)
+            {
+                Focus();
+                icons.Add(ContextIconStrip.Command("Furigana",Geometry.Parse("M2,2 H22 V4 H2 Z M5,8 H19 V22 H5 Z M7,10 V20 H17 V10 Z"),model.Actions["text/insert/furigana"]));
+                icons.Add(ContextIconStrip.Command("Brackets",Geometry.Parse("M3,2 H10 V4 H5 V20 H10 V22 H3 Z M14,2 H21 V22 H14 V20 H19 V4 H14 Z"),model.Actions["edit/bracket"]));
+                icons.Add(ContextIconStrip.Command("Clear tags",Yoake.UI.Icons.IconGeometries.Delete,model.Actions["text/clear/tags"]));
+            }
+            entries.Add(new MenuItem{StaysOpenOnClick=true,Header=ContextIconStrip.Build(menu,icons)});
+            entries.Add(new Separator());
+            if(!IsReadOnly&&HitFold(e) is {} fold)
+            {
+                var edit=new MenuItem{Header="Edit override block"};
+                edit.Click+=(_,_)=>ExpandFold(fold);entries.Add(edit);
+            }
             if(block is { } motion)
             {
                 var request=new MainWindowViewModel.MotionBlockRequest(motion.SourceStart,_projection.Source[motion.SourceStart..motion.SourceEnd]);
-                var toggle=new MenuItem{Header=motion.Collapsed?"Show full motion tracking":"Collapse motion tracking",Command=MotionToggleCommand,CommandParameter=request};
-                var copyTags=new MenuItem{Header="Copy motion tracking tags",Command=MotionCopyCommand,CommandParameter=request};
-                var cut=new MenuItem{Header="Cut",IsEnabled=CanCut};cut.Click+=(_,_)=>Cut();
-                var copy=new MenuItem{Header="Copy",IsEnabled=CanCopy};copy.Click+=(_,_)=>Copy();
-                var paste=new MenuItem{Header="Paste",IsEnabled=CanPaste};paste.Click+=(_,_)=>Paste();
-                var all=new MenuItem{Header="Select All"};all.Click+=(_,_)=>SelectAll();
-                ContextMenu=new ContextMenu{ItemsSource=new object[]{toggle,copyTags,new Separator(),cut,copy,paste,new Separator(),all}};
+                entries.Add(new MenuItem{Header=motion.Collapsed?"Show full motion tracking":"Collapse motion tracking",Command=MotionToggleCommand,CommandParameter=request});
+                entries.Add(new MenuItem{Header="Copy motion tracking tags",Command=MotionCopyCommand,CommandParameter=request});
+                entries.Add(new Separator());
             }
-            else ContextMenu=null;
+            var all=new MenuItem{Header="Select All"};all.Click+=(_,_)=>SelectAll();entries.Add(all);
+            menu.ItemsSource=entries;
+            ContextMenu=menu;
         }
         base.OnPointerPressed(e);
     }

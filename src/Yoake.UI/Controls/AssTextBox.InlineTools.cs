@@ -335,6 +335,12 @@ public sealed partial class AssTextBox
     {
         if (e.ClickCount < 2 || IsReadOnly || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || HitFold(e) is not { } fold)
             return false;
+        ExpandFold(fold);e.Handled=true;return true;
+    }
+
+    private void ExpandFold(AssEditorProjection.FoldedBlock fold)
+    {
+        if(IsReadOnly||!_projection.Folds.Contains(fold))return;
         var before = SourceText.Length;
         var wheelStart = _wheel?.Argument.Start;
         CloseTagHover();
@@ -347,8 +353,6 @@ public sealed partial class AssTextBox
         RestoreSourceSelection(caret, caret, caret);
         Focus();
         QueueInlineTools();
-        e.Handled = true;
-        return true;
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)

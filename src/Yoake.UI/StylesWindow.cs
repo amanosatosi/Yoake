@@ -244,6 +244,7 @@ public sealed class StylesWindow : Window
             });
         }
         AddOperations(scriptBar,false);AddOperations(libraryBar,true);
+        ConfigureStyleContextStrip(_scriptList,false);ConfigureStyleContextStrip(_libraryList,true);
         _tabs.SelectionChanged+=(_,_)=>{if(!_buildingFields&&Commit())BuildFields();};
         _collections.SelectionChanged+=(_,_)=>
         {
@@ -263,6 +264,23 @@ public sealed class StylesWindow : Window
         Select(false);
     }
     private static void At(Grid grid,Control child,int row){Grid.SetRow(child,row);grid.Children.Add(child);}
+    private void ConfigureStyleContextStrip(ListBox list,bool library)
+    {
+        var menu=new ContextMenu();var strip=new MenuItem{StaysOpenOnClick=true};menu.Items.Add(strip);list.ContextMenu=menu;
+        menu.Opened+=(_,_)=> 
+        {
+            var prefix=library?"library/preset/":"script/style/";
+            ContextIconStrip.ActionItem Action(string label,Geometry geometry,string id,bool enabled)
+                =>new(label,geometry,enabled,()=>{Select(library);Invoke(id);});
+            var selection=SelectedStyles(library).Length>0;
+            strip.Header=ContextIconStrip.Build(menu,[
+                Action("Duplicate",Geometry.Parse("M3,3 L15,3 L15,6 L6,6 L6,18 L3,18 Z M8,8 L21,8 L21,21 L8,21 Z M10,10 L10,19 L19,19 L19,10 Z"),prefix+"duplicate",selection),
+                Action("Move up",IconGeometries.StyleUp,"styles/reorder/up",selection),
+                Action("Move down",IconGeometries.StyleDown,"styles/reorder/down",selection),
+                Action("Delete",IconGeometries.Delete,prefix+"delete",selection)
+            ]);
+        };
+    }
     private void SelectOnFocus(ListBox list,bool library)
     {
         // Both lists retain a selection for copy commands. Returning to an
