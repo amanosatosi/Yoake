@@ -30,15 +30,7 @@ public sealed partial class MainWindowViewModel
                 var left=AssFormatting.Boundary(text,Math.Min(start,end),false);
                 var right=AssFormatting.Boundary(text,Math.Max(start,end),true);
                 if(start==end)return new(text,start,end);
-                var segment=text[left..right];
-                // Preserve comments, plain text, escapes and drawing commands;
-                // only remove well-formed override blocks without drawing mode.
-                foreach(var block in AssTextOperations.Blocks(segment).Where(b=>b.Closed).Reverse())
-                {
-                    var source=segment[block.Start..block.End];
-                    if(!source.StartsWith(@"{\",StringComparison.Ordinal)||source.Contains(@"\p",StringComparison.Ordinal)||source.Contains(@"\N",StringComparison.Ordinal))continue;
-                    segment=segment.Remove(block.Start,block.End-block.Start);
-                }
+                var segment=AssTextOperations.ClearSelectedOverrideBlocks(text[left..right]);
                 return new(text[..left]+segment+text[right..],left,left+segment.Length);
             });
             return ValueTask.CompletedTask;

@@ -127,7 +127,7 @@ public sealed partial class AssTextBox : TextBox
 
     private void TakeProjection(string source)
     {
-        _projection = new(source, BetterView, ShowMotionData, _expandedMotion, BreaksInsideOverrides, FoldTags, _expandedTag);
+        _projection = new(source, BetterView, ShowMotionData, _expandedMotion, BreaksInsideOverrides, FoldTags, _expandedTag,alignColumns:BetterView);
         _presenter?.SetProjection(_projection);
     }
 

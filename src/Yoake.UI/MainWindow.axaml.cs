@@ -129,6 +129,17 @@ public partial class MainWindow : Window, IEditorDialogs
     }
     private AssTextBox? _lastTextEditor;
     private AssTextBox ActiveTextEditor => _model?.ShowOriginal==true&&ReferenceEquals(_lastTextEditor,LargeSubtitleText)?LargeSubtitleText:SubtitleText;
+    private void RefreshHorizontalAlignmentGlyph()
+    {
+        var alignment=_model?.HorizontalTextAlignment??5;
+        SubtitleAlignmentGlyph.Data=Geometry.Parse(alignment switch
+        {
+            4=>"M3,4 H21 V6 H3 Z M3,9 H13 V11 H3 Z M3,14 H21 V16 H3 Z M3,19 H13 V21 H3 Z",
+            6=>"M3,4 H21 V6 H3 Z M11,9 H21 V11 H11 Z M3,14 H21 V16 H3 Z M11,19 H21 V21 H11 Z",
+            _=>"M3,4 H21 V6 H3 Z M7,9 H17 V11 H7 Z M3,14 H21 V16 H3 Z M7,19 H17 V21 H7 Z"
+        });
+        ToolTip.SetTip(SubtitleAlignmentButton,"Text alignment: "+(alignment==4?"Left":alignment==5?"Middle":"Right")+" · click to cycle");
+    }
     private void ConfigureGridContextStrip()
     {
         if(SubtitleRows.ContextMenu is not {} menu)return;
@@ -272,6 +283,7 @@ public partial class MainWindow : Window, IEditorDialogs
         LargeSubtitleText.CommitAtomicEdit=SubtitleText.CommitAtomicEdit;
         if(_nativeVideoProbe is {} probe)probe.Model=_model;
         UpdateOriginalTextLayout();
+        RefreshHorizontalAlignmentGlyph();
         RefreshJapaneseBrackets();
         _automationMenuInitialized=false;
         RefreshRecentKeyframes();
@@ -539,6 +551,7 @@ public partial class MainWindow : Window, IEditorDialogs
         if(e.PropertyName==nameof(MainWindowViewModel.RecentKeyframeItems))Dispatcher.UIThread.Post(RefreshRecentKeyframes);
         if(e.PropertyName==nameof(MainWindowViewModel.RecentTimecodeItems))Dispatcher.UIThread.Post(RefreshRecentTimecodes);
         if(e.PropertyName==nameof(MainWindowViewModel.ShowOriginal))UpdateOriginalTextLayout();
+        if(e.PropertyName==nameof(MainWindowViewModel.HorizontalTextAlignment))RefreshHorizontalAlignmentGlyph();
         if(e.PropertyName==nameof(MainWindowViewModel.AudioDisplayHeight))UpdateAudioBounds();
         if(e.PropertyName==nameof(MainWindowViewModel.ViewMode)){VisualOverlay.CancelInput();_model?.NotifyVideoPresentation();UpdateWorkspaceView();}
         if(e.PropertyName is nameof(MainWindowViewModel.IsVideoDetached) or nameof(MainWindowViewModel.VideoSourcePath))SynchronizeVideoHost();

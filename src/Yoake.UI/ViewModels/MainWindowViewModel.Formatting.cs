@@ -32,6 +32,7 @@ public sealed partial class MainWindowViewModel
     {
         Formatting=Draft is null||ActiveEditor is null?AssFormattingState.Empty:AssFormattingState.Read(Draft.Text,TextSelectionStart,TextSelectionEnd,FormattingStyle,ResolveFormatStyle);
         OnPropertyChanged(nameof(Formatting));
+        OnPropertyChanged(nameof(HorizontalTextAlignment));
     }
     private Dictionary<string,string> CaretFormatState()=>AssFormatting.State(Draft!.Text,
         AssFormatting.Boundary(Draft.Text,Math.Min(TextSelectionStart,TextSelectionEnd),TextSelectionStart==TextSelectionEnd),FormattingStyle,ResolveFormatStyle);

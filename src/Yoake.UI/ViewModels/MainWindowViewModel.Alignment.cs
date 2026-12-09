@@ -7,6 +7,17 @@ namespace Yoake.UI.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
+    public int HorizontalTextAlignment
+    {
+        get
+        {
+            if(Draft is null||ActiveEditor is null)return 5;
+            var style=StyleDefaultProperties.Read(ActiveEditor.Document,FormattingStyle.Name,"ta");
+            var fallback=int.TryParse(style,out var stored)&&stored>=1&&stored<=9?stored:2;
+            var (value,inherited)=AssAlignmentEditing.ReadLogicalLine(Draft.Text,Math.Min(TextSelectionStart,TextSelectionEnd),fallback);
+            return 4+((value==0?inherited:value)-1)%3;
+        }
+    }
     private void RegisterAlignmentCommands()
     {
         bool CanAlign(CommandContext context) => (context.DocumentId is null || context.DocumentId == _activeId) &&
@@ -45,11 +56,7 @@ public sealed partial class MainWindowViewModel
         {
             token.ThrowIfCancellationRequested();
             if(Draft is null||ActiveEditor is null)return ValueTask.CompletedTask;
-            var style=StyleDefaultProperties.Read(ActiveEditor.Document,FormattingStyle.Name,"ta");
-            var fallback=int.TryParse(style,out var stored)&&stored>=1&&stored<=9?stored:2;
-            var (value,inherited)=AssAlignmentEditing.ReadLogicalLine(Draft.Text,Math.Min(TextSelectionStart,TextSelectionEnd),fallback);
-            var current=value==0?inherited:value;
-            var next=4+current%3;
+            var next=4+HorizontalTextAlignment%3;
             FormatText("Cycle Mangetsu text alignment",(text,start,end,_)=>AssAlignmentEditing.SetLogicalLine(text,start,end,next));
             return ValueTask.CompletedTask;
         }, context=>CanAlign(context)&&SelectedEvent is {IsComment:false});
