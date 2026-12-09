@@ -76,7 +76,7 @@ internal sealed class OriginalAndPasteUiAcceptanceVerification(IClassicDesktopSt
                 case 3:
                     if(_prepareOriginalInsert)
                     {
-                        Require(Text.Text=="translated"&&window.FindControl<AssTextBox>("LargeSubtitleText")?.Text=="translated","Both editors reflect the shared undo/redo state.");
+                        Require(Text.Text=="translated"&&window.FindControl<TextBox>("LargeSubtitleText")?.Text=="translated","Both editors reflect the shared undo/redo state.");
                         Text.Focus();Text.SelectAll();
                         Require(model.TextSelectionStart==0&&model.TextSelectionEnd==model.Draft!.Text.Length,"Native Select All must reach the semantic editor selection.");
                         _insertSelection=$"UI {Text.SelectionStart}:{Text.SelectionEnd}, model {model.TextSelectionStart}:{model.TextSelectionEnd}";
