@@ -333,7 +333,7 @@ public sealed partial class AssTextBox
 
     private bool TryExpandFold(PointerPressedEventArgs e)
     {
-        if (e.ClickCount != 2 || IsReadOnly || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || HitFold(e) is not { } fold)
+        if (e.ClickCount < 2 || IsReadOnly || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || HitFold(e) is not { } fold)
             return false;
         var before = SourceText.Length;
         var wheelStart = _wheel?.Argument.Start;

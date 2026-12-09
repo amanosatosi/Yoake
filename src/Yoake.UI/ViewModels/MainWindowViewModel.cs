@@ -535,7 +535,9 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                 transaction.Commit();
             }
             InvalidateRecovery(session.Id);_documents[session.Id].UnsavedSource=false;_documents[session.Id].MediaLinksChanged=false;_documents[session.Id].TimecodeLinkChanged=false;_documents[session.Id].KeyframeLinkChanged=false;
-            ActiveEditor.MarkSaved(); Remember(full); CaptureActiveDocumentView(); SaveWorkspacePersistence(); SubtitleStatus = $"Saved {session.Title}";
+            ActiveEditor.MarkSaved(); Remember(full); CaptureActiveDocumentView(); SaveWorkspacePersistence();
+            session.IsDirty=ActiveEditor.IsDirty||Draft?.IsChanged==true||_documents[session.Id].Karaoke.Values.Any(e=>e.Plan.Changed)||_documents[session.Id].UnsavedSource;
+            SubtitleStatus = $"Saved {session.Title}";
             OnPropertyChanged(nameof(ActiveSubtitlePath)); return true;
         }
         catch(Exception e) { SubtitleStatus=$"Save failed: {e.Message}"; return false; }

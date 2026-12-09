@@ -521,7 +521,15 @@ public partial class MainWindow : Window, IEditorDialogs
             Dispatcher.UIThread.Post(()=>
             {
                 if(!ReferenceEquals(_model,model)||model?.ActiveDocumentId!=owner)return;
-                if(model?.SelectedEvent is {} line){SubtitleRows.ScrollIntoView(line);SyncSelection();}
+                if(model?.SelectedEvent is {} line)
+                {
+                    SubtitleRows.ScrollIntoView(line);
+                    SyncSelection();
+                    // Do not change selection, just reveal up to two following visible rows.
+                    var index=model.GridIndexOf(line);
+                    if(index>=0&&index+1<model.GridEvents.Count)
+                        SubtitleRows.ScrollIntoView(model.GridEvents[Math.Min(index+2,model.GridEvents.Count-1)]);
+                }
             });
         }
         if(e.PropertyName==nameof(MainWindowViewModel.ProjectScrollRow))QueueProjectScroll();

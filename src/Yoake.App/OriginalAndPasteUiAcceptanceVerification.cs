@@ -58,7 +58,9 @@ internal sealed class OriginalAndPasteUiAcceptanceVerification(IClassicDesktopSt
                     var editors=window.FindControl<Grid>("SubtitleTextEditors")!;
                     var left=Text.TranslatePoint(default,editors)!.Value;var right=original.TranslatePoint(default,editors)!.Value;
                     Require(Math.Abs(left.Y-right.Y)<=1&&right.X>=left.X+Text.Bounds.Width-1,"Editable translation is on the left and read-only original is on the right.");
-                    foreach(var name in new[]{"OriginalInsert","OriginalRevert","OriginalClearText","OriginalClear","OriginalJoinLast","OriginalJoinNext"})
+                    var actions=window.FindControl<StackPanel>("OriginalActions")!;
+                    Require(actions.Children.OfType<Button>().Select(button=>button.Name).SequenceEqual(new[]{"OriginalRevert","OriginalClear","OriginalClearText","OriginalInsert","OriginalJoinLast","OriginalJoinNext"}),"Original actions follow translation workflow order.");
+                    foreach(var name in new[]{"OriginalRevert","OriginalClear","OriginalClearText","OriginalInsert","OriginalJoinLast","OriginalJoinNext"})
                     {
                         var button=window.FindControl<Button>(name)!;var point=button.TranslatePoint(default,editors)!.Value;
                         AcceptanceUiContract.IconAction(button,name);

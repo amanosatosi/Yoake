@@ -640,7 +640,7 @@
 <ToggleButton Classes="authoring" Content="Mute" IsChecked="{Binding PlaybackMuted, Mode=TwoWay}" Padding="3,0" ToolTip.Tip="Mute editor playback" />
 <ComboBox Name="AudioMode" Margin="4,0,0,0" SelectedIndex="{Binding AudioDisplayModeIndex, Mode=TwoWay}" Padding="5,0"><ComboBoxItem Content="Waveform" /><ComboBoxItem Content="Spectrogram" /></ComboBox>
 </StackPanel></ScrollViewer><TextBlock Grid.Column="1" MaxWidth="100" Name="AudioStatus" Text="{Binding MediaStatus}" ToolTip.Tip="{Binding MediaStatus}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="{DynamicResource YoakeUiFontSizeTiny}" /></Grid>
-        <controls:AudioWaveformControl Grid.Row="0" Margin="0,0,84,0" Name="AudioDisplay" help:ContextHelp.Topic="audio.display" Model="{Binding}" Samples="{Binding WaveformSamples}" Stroke="{DynamicResource IconAccentBrush}" />
+        <controls:AudioWaveformControl Grid.Row="0" Margin="0,0,84,0" Name="AudioDisplay" ToolTip.ServiceEnabled="False" help:ContextHelp.Topic="audio.display" Model="{Binding}" Samples="{Binding WaveformSamples}" Stroke="{DynamicResource IconAccentBrush}" />
         <Border Grid.Row="0" Grid.RowSpan="2" HorizontalAlignment="Right" Width="1" Margin="0,0,82,0" Background="{DynamicResource DividerBrush}" />
         <Grid Grid.Row="0" Grid.RowSpan="2" HorizontalAlignment="Right" ColumnDefinitions="24,24,24" RowDefinitions="*,18" ColumnSpacing="2" RowSpacing="2" Margin="0,5,3,0">
           <Slider Grid.Row="0" Grid.Column="0" Name="AudioHorizontalZoom" Theme="{StaticResource AudioVerticalSlider}" AutomationProperties.Name="Horizontal audio zoom" Orientation="Vertical" Minimum="0" Maximum="100" Value="{Binding AudioHorizontalZoom, Mode=TwoWay}" ToolTip.Tip="Horizontal zoom · time per pixel" />
@@ -707,7 +707,7 @@
         </WrapPanel>
 
         <Grid Grid.Row="1" Name="SubtitleTextEditors" ColumnDefinitions="*,0,0">
-          <controls:AssTextBox Name="SubtitleText" help:ContextHelp.Topic="editor" Grid.Column="0" FoldTags="{Binding FoldEditorTags}" Watermark="Subtitle text" FontFamily="{DynamicResource YoakeUiEditorFontFamily}" FontSize="{DynamicResource YoakeUiEditorFontSize}" SyntaxHighlighting="{Binding SyntaxHighlighting}" BreaksInsideOverrides="{Binding BreaksInsideOverrides}" SourceText="{Binding EventEditorText, Mode=TwoWay}" IsReadOnly="{Binding IsDrawingGesture}" BetterView="{Binding BetterView}" ShowMotionData="{Binding ExpandMotionData}" MotionToggleCommand="{Binding Actions[edit/motion-block/toggle]}" MotionCopyCommand="{Binding Actions[edit/motion-block/copy]}" AcceptsReturn="True" ClearSelectionOnLostFocus="False" TextWrapping="Wrap" VerticalContentAlignment="Top" MinHeight="64" />
+          <controls:AssTextBox Name="SubtitleText" ToolTip.ServiceEnabled="False" help:ContextHelp.Topic="editor" Grid.Column="0" FoldTags="{Binding FoldEditorTags}" Watermark="Subtitle text" FontFamily="{DynamicResource YoakeUiEditorFontFamily}" FontSize="{DynamicResource YoakeUiEditorFontSize}" SyntaxHighlighting="{Binding SyntaxHighlighting}" BreaksInsideOverrides="{Binding BreaksInsideOverrides}" SourceText="{Binding EventEditorText, Mode=TwoWay}" IsReadOnly="{Binding IsDrawingGesture}" BetterView="{Binding BetterView}" ShowMotionData="{Binding ExpandMotionData}" MotionToggleCommand="{Binding Actions[edit/motion-block/toggle]}" MotionCopyCommand="{Binding Actions[edit/motion-block/copy]}" AcceptsReturn="True" ClearSelectionOnLostFocus="False" TextWrapping="Wrap" VerticalContentAlignment="Top" MinHeight="64" />
           <Popup Name="DecorationPopup" Placement="BottomEdgeAlignedLeft" IsLightDismissEnabled="True">
             <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="7">
               <StackPanel Name="DecorationFlyoutContent" Width="274" Spacing="4" />
@@ -720,35 +720,35 @@
             </Border>
           </Popup>
           <StackPanel Name="OriginalActions" help:ContextHelp.Topic="edit/show_original" Grid.Column="1" IsVisible="{Binding ShowOriginal}" Orientation="Vertical" Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <Button Name="OriginalInsert" Command="{Binding Actions[edit/insert_original]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Insert original into translation" AutomationProperties.Name="Insert Original">
-              <PathIcon Width="16" Height="16" Data="M2,12 L11,3 L13,5 L7,11 H23 V13 H7 L13,19 L11,21 Z" Foreground="{DynamicResource VisualToolPrimaryBrush}" />
-            </Button>
             <Button Name="OriginalRevert" Command="{Binding Actions[edit/revert]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Revert translation to original" AutomationProperties.Name="Revert to Original">
               <PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Undo}" Foreground="{DynamicResource VisualToolPrimaryBrush}" />
             </Button>
-            <Button Name="OriginalClearText" Command="{Binding Actions[edit/clear/text]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Clear visible text; keep ASS tags and drawings" AutomationProperties.Name="Clear Text">
+             <Button Name="OriginalClear" Command="{Binding Actions[edit/clear]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Clear entire translation, including tags" AutomationProperties.Name="Clear All">
+              <PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Delete}" Foreground="{DynamicResource VisualToolWarningBrush}" />
+            </Button>
+             <Button Name="OriginalClearText" Command="{Binding Actions[edit/clear/text]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Clear visible text; keep ASS tags and drawings" AutomationProperties.Name="Clear Text">
               <Grid Width="18" Height="18" IsHitTestVisible="False">
                 <PathIcon Name="OriginalClearTextGlyph" Width="13" Height="14" HorizontalAlignment="Left" VerticalAlignment="Top" Data="M1,1 H15 V4 H9.5 V18 H6.5 V4 H1 Z" Foreground="{DynamicResource VisualToolPrimaryBrush}" />
                 <PathIcon Name="OriginalClearTextCross" Width="9" Height="9" HorizontalAlignment="Right" VerticalAlignment="Bottom" Data="{x:Static icons:IconGeometries.Close}" Foreground="{DynamicResource VisualToolWarningBrush}" />
               </Grid>
             </Button>
-            <Button Name="OriginalClear" Command="{Binding Actions[edit/clear]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Clear entire translation, including tags" AutomationProperties.Name="Clear All">
-              <PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Delete}" Foreground="{DynamicResource VisualToolWarningBrush}" />
+             <Button Name="OriginalInsert" Command="{Binding Actions[edit/insert_original]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Insert original into translation" AutomationProperties.Name="Insert Original">
+              <PathIcon Width="16" Height="16" Data="M2,12 L11,3 L13,5 L7,11 H23 V13 H7 L13,19 L11,21 Z" Foreground="{DynamicResource VisualToolPrimaryBrush}" />
             </Button>
-            <Button Name="OriginalJoinLast" Command="{Binding Actions[edit/line/join/last]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Join previous line into current translation" AutomationProperties.Name="Join Last">
-              <Viewbox Width="18" Height="18"><Canvas Width="24" Height="24" IsHitTestVisible="False">
-                <Path Data="M2,15 H12 V17 H2 Z M2,19 H12 V21 H2 Z" Fill="{DynamicResource VisualToolDetailBrush}" />
-                <Path Data="M2,3 H12 V5 H2 Z M2,7 H12 V9 H2 Z M15,5 H18 V16 H14 L19,22 L24,16 H21 V2 H15 Z" Fill="{DynamicResource VisualToolPrimaryBrush}" />
-              </Canvas></Viewbox>
-            </Button>
-            <Button Name="OriginalJoinNext" Command="{Binding Actions[edit/line/join/next/translatormode]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Join next line timing and original text; keep translation" AutomationProperties.Name="Join Next">
+             <Button Name="OriginalJoinLast" Command="{Binding Actions[edit/line/join/last]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Join previous line into current translation" AutomationProperties.Name="Join Last">
               <Viewbox Width="18" Height="18"><Canvas Width="24" Height="24" IsHitTestVisible="False">
                 <Path Data="M2,3 H12 V5 H2 Z M2,7 H12 V9 H2 Z" Fill="{DynamicResource VisualToolDetailBrush}" />
                 <Path Data="M2,15 H12 V17 H2 Z M2,19 H12 V21 H2 Z M15,19 H18 V8 H14 L19,2 L24,8 H21 V22 H15 Z" Fill="{DynamicResource VisualToolPrimaryBrush}" />
               </Canvas></Viewbox>
             </Button>
-          </StackPanel>
-          <controls:AssTextBox Name="OriginalText" help:ContextHelp.Topic="edit/show_original" Grid.Column="2" IsVisible="{Binding ShowOriginal}" SourceText="{Binding OriginalText, Mode=OneWay}" BetterView="{Binding BetterView}" ShowMotionData="True" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" FontFamily="{DynamicResource YoakeUiOriginalFontFamily}" FontSize="{DynamicResource YoakeUiOriginalFontSize}" SyntaxHighlighting="{Binding SyntaxHighlighting}" BreaksInsideOverrides="{Binding BreaksInsideOverrides}" VerticalContentAlignment="Top" Watermark="Original" />
+             <Button Name="OriginalJoinNext" Command="{Binding Actions[edit/line/join/next/translatormode]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Join next line timing and original text; keep translation" AutomationProperties.Name="Join Next">
+              <Viewbox Width="18" Height="18"><Canvas Width="24" Height="24" IsHitTestVisible="False">
+                <Path Data="M2,15 H12 V17 H2 Z M2,19 H12 V21 H2 Z" Fill="{DynamicResource VisualToolDetailBrush}" />
+                <Path Data="M2,3 H12 V5 H2 Z M2,7 H12 V9 H2 Z M15,5 H18 V16 H14 L19,22 L24,16 H21 V2 H15 Z" Fill="{DynamicResource VisualToolPrimaryBrush}" />
+              </Canvas></Viewbox>
+            </Button>
+           </StackPanel>
+          <controls:AssTextBox Name="OriginalText" ToolTip.ServiceEnabled="False" help:ContextHelp.Topic="edit/show_original" Grid.Column="2" IsVisible="{Binding ShowOriginal}" SourceText="{Binding OriginalText, Mode=OneWay}" BetterView="{Binding BetterView}" ShowMotionData="True" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" FontFamily="{DynamicResource YoakeUiOriginalFontFamily}" FontSize="{DynamicResource YoakeUiOriginalFontSize}" SyntaxHighlighting="{Binding SyntaxHighlighting}" BreaksInsideOverrides="{Binding BreaksInsideOverrides}" VerticalContentAlignment="Top" Watermark="Original" />
         </Grid>
 
         <!-- Single property strip at desktop widths; wrap only when the window is genuinely narrow. -->
@@ -815,7 +815,7 @@
 <Grid ToolTip.Tip="SUBTITLE GRID"><Grid.RowDefinitions><RowDefinition Height="{DynamicResource YoakeUiGridHeaderHeight}" /><RowDefinition Height="*" /></Grid.RowDefinitions>
 <Border Padding="6,2" Background="{DynamicResource SubtitleGridHeaderBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1"><Grid Name="ColumnHeader" Background="Transparent" help:ContextHelp.Topic="grid.columns" PointerPressed="HeaderPressed" PointerMoved="HeaderMoved" PointerReleased="HeaderReleased" ColumnDefinitions="32,32,84,84,64,64,64,40,40,40,*" ToolTip.Tip="Drag a column boundary to resize"><TextBlock Grid.Column="0" Text="#" Margin="4,0" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="1" Text="L" Margin="4,0" TextTrimming="CharacterEllipsis" ToolTip.Tip="Layer" /><TextBlock Grid.Column="2" Text="Start" Margin="4,0" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="3" Text="End" Margin="4,0" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="4" Text="Style" Margin="4,0" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="5" Text="Actor" Margin="4,0" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="6" Text="Effect" Margin="4,0" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="7" Text="ML" Margin="4,0" TextTrimming="CharacterEllipsis" ToolTip.Tip="Left margin" /><TextBlock Grid.Column="8" Text="MR" Margin="4,0" TextTrimming="CharacterEllipsis" ToolTip.Tip="Right margin" /><TextBlock Grid.Column="9" Text="MV" Margin="4,0" TextTrimming="CharacterEllipsis" ToolTip.Tip="Vertical margin" /><TextBlock Grid.Column="10" Text="Text" Margin="4,0" TextTrimming="CharacterEllipsis" /></Grid></Border>
 <!-- Keep the grid scrollbar expanded and live; never wait for Fluent's hover reveal. -->
-<ListBox Name="SubtitleRows" help:ContextHelp.Topic="grid" ScrollViewer.AllowAutoHide="False" ScrollViewer.IsDeferredScrollingEnabled="False" ScrollViewer.VerticalScrollBarVisibility="Auto" Background="{DynamicResource SubtitleGridRowBrush}" controls:SubtitleGridText.TagDisplayMode="{Binding GridTagDisplay}" controls:SubtitleGridText.ShowLineBreaks="{Binding GridShowLineBreaks}" controls:SubtitleGridText.CompactMotion="{Binding GridCompactMotion}" controls:SubtitleGridText.HiddenPlaceholder="{Binding HiddenTagPlaceholder}" Classes.frame-highlights="{Binding HighlightCurrentFrame}" Classes.fold-markers="{Binding ShowFoldMarkers}" Classes.single-line="{Binding !GridShowLineBreaks}" Grid.Row="1" ItemsSource="{Binding GridEvents}" SelectionMode="Multiple" AutoScrollToSelectedItem="True" BorderThickness="0" SelectionChanged="GridSelectionChanged">
+<ListBox Name="SubtitleRows" ToolTip.ServiceEnabled="False" help:ContextHelp.Topic="grid" ScrollViewer.AllowAutoHide="False" ScrollViewer.IsDeferredScrollingEnabled="False" ScrollViewer.VerticalScrollBarVisibility="Auto" Background="{DynamicResource SubtitleGridRowBrush}" controls:SubtitleGridText.TagDisplayMode="{Binding GridTagDisplay}" controls:SubtitleGridText.ShowLineBreaks="{Binding GridShowLineBreaks}" controls:SubtitleGridText.CompactMotion="{Binding GridCompactMotion}" controls:SubtitleGridText.HiddenPlaceholder="{Binding HiddenTagPlaceholder}" Classes.frame-highlights="{Binding HighlightCurrentFrame}" Classes.fold-markers="{Binding ShowFoldMarkers}" Classes.single-line="{Binding !GridShowLineBreaks}" Grid.Row="1" ItemsSource="{Binding GridEvents}" SelectionMode="Multiple" AutoScrollToSelectedItem="True" BorderThickness="0" SelectionChanged="GridSelectionChanged">
 <ListBox.Styles>
   <Style Selector="ListBoxItem">
     <Setter Property="Padding" Value="6,0" />
