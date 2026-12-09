@@ -2,12 +2,14 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.VisualTree;
+using Avalonia.Threading;
 
 namespace Yoake.UI;
 
 public partial class MainWindow
 {
     private int _colorNavigationDepth;
+    private ContextMenu? _colorVideoMenu;
     private readonly List<(Control Control,bool HitTest)> _colorInputLocks=[];
     public bool ColorNavigationActive=>_colorNavigationDepth>0;
     public event Action? ColorNavigationEnded;
@@ -24,7 +26,7 @@ public partial class MainWindow
             {
                 ClearFastActorModifier();CancelAlignmentPicker();
                 _model?.StopPlayback();VisualOverlay.SetNavigationOnly(true);
-                VisualOverlay.ContextMenu?.Close();
+                _colorVideoMenu=VisualOverlay.ContextMenu;_colorVideoMenu?.Close();VisualOverlay.ContextMenu=null;
                 LockWorkspace(this);
                 if(DetachedVideoWindow is {} detached)LockWorkspace(detached);
             }
@@ -42,7 +44,8 @@ public partial class MainWindow
             {
                 foreach(var (control,hitTest) in _colorInputLocks)control.SetCurrentValue(IsHitTestVisibleProperty,hitTest);
                 _colorInputLocks.Clear();VisualOverlay.SetNavigationOnly(false);
-                ColorNavigationEnded?.Invoke();
+                VisualOverlay.ContextMenu=_colorVideoMenu;_colorVideoMenu=null;
+                Dispatcher.UIThread.Post(()=>ColorNavigationEnded?.Invoke(),DispatcherPriority.Background);
             }
         }
     }

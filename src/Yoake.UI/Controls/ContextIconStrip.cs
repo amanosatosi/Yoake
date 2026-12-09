@@ -20,6 +20,7 @@ internal static class ContextIconStrip
                 HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center,
                 Content=new PathIcon{Width=18,Height=18,Data=action.Icon}};
             Avalonia.Automation.AutomationProperties.SetName(button,action.Label);
+            button.SetValue(ToolTip.ServiceEnabledProperty,true);
             ToolTip.SetTip(button,action.Label);
             button.Click+=(_,e)=>{e.Handled=true;menu.Close();action.Invoke();};
             row.Children.Add(button);

@@ -46,9 +46,10 @@ public sealed class ScreenColorDropper : Control
         if(anchor is {} p)_anchor=p;
         pointer.Capture(this);
         if(!ReferenceEquals(pointer.Captured,this)){Fail(new InvalidOperationException("Could not capture mouse for screen sampling."));return;}
-        Focus();Cursor=_eyedropperCursor??=CreateEyedropperCursor();SamplingChanged?.Invoke(true);
+        Focus();
         try
         {
+            Cursor=_eyedropperCursor??=CreateEyedropperCursor();SamplingChanged?.Invoke(true);
             _capture=new WindowsScreenColor.CaptureSession();
             if(anchor is {} screen)_sample=_capture.SampleAt(screen.X,screen.Y,Transparency);
             else _sample=_capture.SampleAtCursor(Transparency);
@@ -113,8 +114,8 @@ public sealed class ScreenColorDropper : Control
         base.OnPointerPressed(e);
         if(IsSampling&&e.GetCurrentPoint(this).Properties.IsMiddleButtonPressed)
         {
-            var p=this.PointToScreen(e.GetPosition(this));
-            if(NavigatePan?.Invoke(p,p)==true){_navigationLast=p;Cursor=_panCursor??=new Cursor(StandardCursorType.SizeAll);e.Handled=true;return;}
+            var panPoint=this.PointToScreen(e.GetPosition(this));
+            if(NavigatePan?.Invoke(panPoint,panPoint)==true){_navigationLast=panPoint;Cursor=_panCursor??=new Cursor(StandardCursorType.SizeAll);e.Handled=true;return;}
         }
         if(e.GetCurrentPoint(this).Properties.IsRightButtonPressed){Cancel();e.Handled=true;return;}
         if(!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)return;

@@ -222,7 +222,7 @@ public sealed partial class AssTextBox
         _fontWheelLayout = null;
         if (_above is not null) _above.IsOpen = false;
         if (_below is not null) _below.IsOpen = false;
-        if (_hoveredBlock is null) ClearValue(ToolTip.ServiceEnabledProperty);
+        if (_hoveredBlock is null) SetCurrentValue(ToolTip.ServiceEnabledProperty,false);
     }
 
     private void DrawFontWheel()
@@ -279,7 +279,7 @@ public sealed partial class AssTextBox
             if (rows.Children.Count == 0) popup.IsOpen = false;
             else ShowEditorOverlay(popup, anchor, rows);
         }
-        if (_above?.IsOpen != true && _below?.IsOpen != true) ClearValue(ToolTip.ServiceEnabledProperty);
+        if (_above?.IsOpen != true && _below?.IsOpen != true) SetCurrentValue(ToolTip.ServiceEnabledProperty,false);
     }
 
     private void ShowEditorOverlay(Popup? popup, Rect anchor, Control child)
@@ -379,7 +379,7 @@ public sealed partial class AssTextBox
         if (_hoveredBlock is null) return;
         _hoveredBlock = null;
         if (_hover is not null) _hover.IsOpen = false;
-        if (_wheel is null) ClearValue(ToolTip.ServiceEnabledProperty);
+        if (_wheel is null) SetCurrentValue(ToolTip.ServiceEnabledProperty,false);
     }
 
     protected override void OnPointerExited(PointerEventArgs e)

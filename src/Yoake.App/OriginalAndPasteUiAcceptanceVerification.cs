@@ -70,13 +70,13 @@ internal sealed class OriginalAndPasteUiAcceptanceVerification(IClassicDesktopSt
                     }
                     Within(original,window);Within(Text,window);Within(window.FindControl<Button>("OriginalInsert")!,window);
                     Require(window.FindControl<MenuItem>("ShowOriginalMenu")!.IsChecked,"Show Original menu reflects toggle.");
-                    model.Draft!.Text="translated";await Invoke(CommandIds.EditCommit);await Invoke(CommandIds.EditUndo);await Invoke(CommandIds.EditRedo);
+                    large.Focus();large.Text="translated";Require(model.Draft!.Text=="translated","The large editor updates the shared draft.");await Invoke(CommandIds.EditCommit);await Invoke(CommandIds.EditUndo);await Invoke(CommandIds.EditRedo);
                     Require(model.OriginalText==_original,"Typing, commit, undo and redo keep Original stable.");
                     _prepareOriginalInsert=true;return;
                 case 3:
                     if(_prepareOriginalInsert)
                     {
-                        Require(Text.Text=="translated","The visible undo/redo binding must settle before selecting text.");
+                        Require(Text.Text=="translated"&&window.FindControl<AssTextBox>("LargeSubtitleText")?.Text=="translated","Both editors reflect the shared undo/redo state.");
                         Text.Focus();Text.SelectAll();
                         Require(model.TextSelectionStart==0&&model.TextSelectionEnd==model.Draft!.Text.Length,"Native Select All must reach the semantic editor selection.");
                         _insertSelection=$"UI {Text.SelectionStart}:{Text.SelectionEnd}, model {model.TextSelectionStart}:{model.TextSelectionEnd}";

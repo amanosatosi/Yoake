@@ -178,7 +178,7 @@ public partial class App : Application
         {
             if(draining||broker is null||!window.IsVisible||window.ColorNavigationActive)return;
             draining=true;
-            try{while(broker.TryTake(out var request)&&window.IsVisible)await Open(request);}
+            try{while(window.IsVisible&&!window.ColorNavigationActive&&broker.TryTake(out var request))await Open(request);}
             finally{draining=false;}
         }
         try

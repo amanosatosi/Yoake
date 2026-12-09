@@ -156,7 +156,7 @@ public sealed class VisualOverlayControl : Control
             if(!e.GetCurrentPoint(this).Properties.IsMiddleButtonPressed){FinishPan(false);return;}
             _panPointer=position;Model?.PanVideo(position.X-last.X,position.Y-last.Y);e.Handled=true;
         }
-        if(NavigationOnly){Cursor=IsPanning?new Cursor(StandardCursorType.SizeAll):Avalonia.Input.Cursor.Default;return;}
+        if(NavigationOnly){var navigationCursor=IsPanning?StandardCursorType.SizeAll:StandardCursorType.Arrow;if(_cursorType!=navigationCursor){_cursorType=navigationCursor;Cursor=IsPanning?new Cursor(navigationCursor):Avalonia.Input.Cursor.Default;}return;}
         _pointer=Pointer(e);_pointerOver=new Rect(Bounds.Size).Contains(_pointer.Screen);_inside=_pointerOver&&_context?.Video.Contains(_pointer.Screen)==true;
         _lastPointerPosition=_pointer.Screen;
         if (_context is not null) Model?.ReportVideoPointer(_pointer.Script);
