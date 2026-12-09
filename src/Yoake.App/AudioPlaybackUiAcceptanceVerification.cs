@@ -39,7 +39,7 @@ internal sealed class AudioPlaybackUiAcceptanceVerification(IClassicDesktopStyle
                 case 0:
                     Require(Commands.All(id=>!model.Actions[id].CanExecute(null)),"No-audio playback commands must be disabled.");
                     var script=Path.Combine(options.ProfileDirectory!,"audio-playback.ass");
-                    File.WriteAllText(script,"[Script Info]\nScriptType: v4.00+\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Arial,24\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.30,0:00:01.40,Default,,0,0,0,,{\\future(x)\\distort(1,2,3,4,5,6,7,8)}日本語 é မြန်မာ 👩‍👩‍👧\nComment: 0,0:00:01.50,0:00:01.80,Default,,0,0,0,,Other selected row\n");
+                    File.WriteAllText(script,AcceptanceUiContract.MediaFixtureScriptInfo+"[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Arial,24\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.30,0:00:01.40,Default,,0,0,0,,{\\future(x)\\distort(1,2,3,4,5,6,7,8)}日本語 é မြန်မာ 👩‍👩‍👧\nComment: 0,0:00:01.50,0:00:01.80,Default,,0,0,0,,Other selected row\n");
                     Require(model.OpenSubtitle(script),"Open audio playback fixture.");_media=model.OpenMediaAsync(Path.Combine(options.VerificationMedia!,"av.avi"));return;
                 case 1:
                     if(_media?.IsCompleted!=true){_stage--;return;}Require(await _media,"Playback fixture must load.");await Invoke(CommandIds.ViewAudioVideo);await Invoke(CommandIds.GridSelectAll);

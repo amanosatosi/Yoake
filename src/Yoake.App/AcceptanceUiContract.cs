@@ -8,6 +8,9 @@ namespace Yoake.App;
 // canvas. Semantic command mapping and interaction remain tested by callers.
 internal static class AcceptanceUiContract
 {
+    internal const string MediaFixtureScriptInfo = "[Script Info]\nScriptType: v4.00+\n" +
+        "PlayResX: 160\nPlayResY: 90\nLayoutResX: 160\nLayoutResY: 90\n\n";
+
     // av.avi is a 160×90 fixture. These workflows test the loaded workspace;
     // missing-layout confirmation has its own packaged resolution checks.
     internal static void SetMediaFixtureLayout(SubtitleEditor editor) => editor.SetScriptInfo(

@@ -40,6 +40,22 @@ public partial class App : Application
             var settingsStore = new SettingsStore(settingsPath);
             var settingsWarnings = new List<string>();
             var settings = settingsStore.Load(message => { settingsWarnings.Add(message); StartupDiagnostics.Checkpoint(message); });
+            if (_startup.PreserveFixtureResolution)
+            {
+                var preferences = settings.EditorPreferences ?? new EditorPreferences();
+                settings = settings with
+                {
+                    EditorPreferences = preferences with
+                    {
+                        UseFirstVideoResolution = false,
+                        DefaultScriptWidth = 1920,
+                        DefaultScriptHeight = 1080,
+                        ScriptResolutionMismatch = ScriptResolutionMismatchMode.Never,
+                        MissingLayoutResolution = MissingLayoutResolutionMode.Never,
+                        LayoutResolutionMismatch = LayoutResolutionMismatchMode.Never
+                    }
+                };
+            }
             StartupDiagnostics.Checkpoint("Settings loaded and normalized");
             UiFontResources.Apply(settings.UiFontFamily, settings.UiFontSize, settings.EditorPreferences);
 

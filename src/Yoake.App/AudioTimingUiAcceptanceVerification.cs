@@ -35,7 +35,7 @@ internal sealed class AudioTimingUiAcceptanceVerification(IClassicDesktopStyleAp
             {
                 case 0:
                     var path=Path.Combine(options.ProfileDirectory!,"audio-timing.ass");
-                    File.WriteAllText(path,"[Script Info]\nScriptType: v4.00+\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Arial,24\n[Events]\nFormat: "+string.Join(',',AssDocument.EventFormat)+"\nDialogue: 0,0:00:00.30,0:00:01.40,Default,A,0001,0002,0003,fx,{\\future(x)\\distort(1,2,3,4,5,6,7,8)}日本語 é\nComment: 0,0:00:01.50,0:00:01.80,Default,B,0,0,0,,မြန်မာ\n");
+                    File.WriteAllText(path,AcceptanceUiContract.MediaFixtureScriptInfo+"[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Arial,24\n[Events]\nFormat: "+string.Join(',',AssDocument.EventFormat)+"\nDialogue: 0,0:00:00.30,0:00:01.40,Default,A,0001,0002,0003,fx,{\\future(x)\\distort(1,2,3,4,5,6,7,8)}日本語 é\nComment: 0,0:00:01.50,0:00:01.80,Default,B,0,0,0,,မြန်မာ\n");
                     Require(model.OpenSubtitle(path),"Open timing fixture.");_media=model.OpenMediaAsync(Path.Combine(options.VerificationMedia!,"av.avi"));return;
                 case 1:
                     if(_media?.IsCompleted!=true){_stage--;return;}Require(await _media,"Real timing media must load.");await Invoke(CommandIds.ViewAudioVideo);

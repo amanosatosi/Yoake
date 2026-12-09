@@ -12,6 +12,7 @@ internal sealed class StartupOptions
     public ApplicationPaths Paths => _paths ??= ApplicationPaths.ForCurrentProcess(ProfileDirectory);
     public string? DiagnosticsDirectory { get; private set; }
     public bool NonInteractive { get; private set; }
+    public bool PreserveFixtureResolution { get; private set; }
     public bool ProfileStartupOnly { get; private set; }
     public bool FullUiAcceptance { get; private set; }
     internal sealed record VerificationPhase(string Name, long Deadline, int Seconds);
@@ -143,6 +144,8 @@ internal sealed class StartupOptions
                 case "--diagnostics-directory": options.DiagnosticsDirectory = path; break;
             }
         }
+        options.PreserveFixtureResolution = options.VerificationReport is not null && options.ProfileDirectory is not null &&
+            args.Contains("--verify-preserve-fixture-resolution", StringComparer.Ordinal);
         return options;
     }
 

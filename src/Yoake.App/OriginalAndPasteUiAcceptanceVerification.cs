@@ -21,7 +21,7 @@ internal sealed class OriginalAndPasteUiAcceptanceVerification(IClassicDesktopSt
     private int _stage;private bool _ticking;private Task<bool>? _opening;
     private PasteOverWindow? _dialog;private AssEvent[] _rows=[];
     private string _original="",_source="";private object? _draft,_times,_samples;private Guid? _document;
-    private bool _prepareOriginalInsert;
+    private bool _prepareOriginalInsert,_pasteGridRestored;
     private bool _checkEmptySelection;
     private string _insertSelection="";
     private Task<bool>? _cancelCommand;
@@ -147,10 +147,14 @@ internal sealed class OriginalAndPasteUiAcceptanceVerification(IClassicDesktopSt
                     _dialog=window.OwnedWindows.OfType<PasteOverWindow>().SingleOrDefault();if(_dialog is null){_stage--;return;}
                     Require(_dialog.IsVisible,"Cancellation must operate on the real modal field dialog.");_pasteCancellation!.Cancel();return;
                 case 15:
-                    if(!_cancelCommand!.IsCompleted||window.OwnedWindows.OfType<PasteOverWindow>().Any()){_stage--;return;}
-                    Require(!await _cancelCommand&&model.ActiveEditor!.Document.Serialize()==_source&&model.OriginalText==_original,"Scoped cancellation closes the native dialog without publishing or changing Original.");
-                    _pasteCancellation!.Dispose();
-                    await Invoke(CommandIds.SubtitleNew);await Invoke(CommandIds.GridInsertAfter);Require(model.OriginalText=="","New document owns its own Original.");await Invoke(CommandIds.WorkspaceActivateTab,_document);
+                    if(!_pasteGridRestored)
+                    {
+                        if(!_cancelCommand!.IsCompleted||window.OwnedWindows.OfType<PasteOverWindow>().Any()){_stage--;return;}
+                        Require(!await _cancelCommand&&model.ActiveEditor!.Document.Serialize()==_source&&model.OriginalText==_original,"Scoped cancellation closes the native dialog without publishing or changing Original.");
+                        _pasteCancellation!.Dispose();
+                        await Invoke(CommandIds.SubtitleNew);await Invoke(CommandIds.GridInsertAfter);Require(model.OriginalText=="","New document owns its own Original.");await Invoke(CommandIds.WorkspaceActivateTab,_document);
+                        _pasteGridRestored=true;_stage--;return;
+                    }
                     Require(model.OriginalText==_original&&ReferenceEquals(model.FrameTimes,_times),"Tab switching restores original owner and media.");
                     var lyricsGrid=window.FindControl<ListBox>("SubtitleRows")!;
                     await window.WriteClipboardAsync("<思|おも>い\r\n\r\n{\\bord2}きっと\\N続く\nမြန်မာ");
