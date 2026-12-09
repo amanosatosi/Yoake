@@ -111,24 +111,30 @@ public partial class MainWindow : Window, IEditorDialogs
         AudioSplitter.AddHandler(PointerReleasedEvent,(_,_)=>{if(_model is not null)_model.AudioDisplayHeight=TemporalTextColumn.RowDefinitions[0].ActualHeight;},RoutingStrategies.Tunnel);
         AudioSplitter.KeyUp+=(_,_)=>{if(_model is not null)_model.AudioDisplayHeight=TemporalTextColumn.RowDefinitions[0].ActualHeight;};
         TitleTabStrip.SizeChanged+=(_,_)=>UpdateTabLimit();
-        SubtitleText.PropertyChanged += (_, e) =>
+        foreach(var editor in new[]{SubtitleText,LargeSubtitleText})
         {
-            if (!SubtitleText.IsProjecting && (e.Property == TextBox.CaretIndexProperty ||
-                e.Property == TextBox.SelectionStartProperty || e.Property == TextBox.SelectionEndProperty)) RememberTextSelection();
-        };
-        SubtitleText.SourceSelectionChanged += RememberTextSelection;
+            editor.GotFocus+=(_,_)=>{_lastTextEditor=editor;RememberTextSelection();};
+            editor.PropertyChanged+=(_,e)=>
+            {
+                if(ReferenceEquals(ActiveTextEditor,editor)&&!editor.IsProjecting&&(e.Property==TextBox.CaretIndexProperty||
+                    e.Property==TextBox.SelectionStartProperty||e.Property==TextBox.SelectionEndProperty))RememberTextSelection();
+            };
+            editor.SourceSelectionChanged+=()=>{if(ReferenceEquals(ActiveTextEditor,editor))RememberTextSelection();};
+        }
         Closing+=HandleClosing;
         Deactivated+=VideoHostDeactivated;
         Deactivated+=(_,_)=>{ClearFastActorModifier();CancelAlignmentPicker();_alignmentRightAlt=false;};
         Closed+=(_,_)=>{_mediaProgressTimer.Stop();MoveVideoHost(false);if(_nativeVideoProbe is {} probe)probe.Model=null;AudioDisplay.Model=null;_model?.Dispose();};
     }
+    private AssTextBox? _lastTextEditor;
+    private AssTextBox ActiveTextEditor => _model?.ShowOriginal==true&&ReferenceEquals(_lastTextEditor,LargeSubtitleText)?LargeSubtitleText:SubtitleText;
     private void RememberTextSelection()
     {
         if (_model is not { } model) return;
         _textSelectionGeneration++;
-        model.TextCursor = SubtitleText.SourceIndex(SubtitleText.CaretIndex);
-        model.TextSelectionStart = SubtitleText.SourceIndex(SubtitleText.SelectionStart);
-        model.TextSelectionEnd = SubtitleText.SourceIndex(SubtitleText.SelectionEnd);
+        model.TextCursor = ActiveTextEditor.SourceIndex(ActiveTextEditor.CaretIndex);
+        model.TextSelectionStart = ActiveTextEditor.SourceIndex(ActiveTextEditor.SelectionStart);
+        model.TextSelectionEnd = ActiveTextEditor.SourceIndex(ActiveTextEditor.SelectionEnd);
     }
 
     // Avalonia's DragEnter, DragOver and Drop events are Bubble-only.
@@ -236,11 +242,15 @@ public partial class MainWindow : Window, IEditorDialogs
         DetachDrawingWorkspace();
         if(_model is not null){MoveVideoHost(false);_model.MotionBlockToggleRequested-=SubtitleText.ToggleMotionBlock;_model.VideoWindowZoomRequested-=ResizeDetachedVideo;_model.VideoSeekFocusRequested-=SeekFocusRequested;_model.FrameReady-=FrameReady;_model.TextFormattingApplied-=FormattingApplied;_model.SearchSelectionApplied-=SearchSelectionApplied;_model.PropertyChanged-=ModelChanged;_model.GridColumnContentChanged-=QueueGridColumnLayout;_model.WindowCloseRequested-=CloseRequested;if(_model.SelectedEvents is INotifyCollectionChanged old)old.CollectionChanged-=SelectionChanged;}
         SubtitleText.CloseFontWheel(accept: false, restore: false);
+        LargeSubtitleText.CloseFontWheel(accept:false,restore:false);
         _model=DataContext as MainWindowViewModel;
         UpdateMediaProgressTimer();
         SubtitleText.LoadInlineFonts = _model is { } model ? model.LoadInlineFontsAsync : null;
         SubtitleText.BeginFontNavigation = _model is { } fontModel ? fontModel.BeginInlineFontNavigation : null;
         SubtitleText.CommitAtomicEdit = _model is { } editModel ? editModel.CommitInlineTextEdit : null;
+        LargeSubtitleText.LoadInlineFonts=SubtitleText.LoadInlineFonts;
+        LargeSubtitleText.BeginFontNavigation=SubtitleText.BeginFontNavigation;
+        LargeSubtitleText.CommitAtomicEdit=SubtitleText.CommitAtomicEdit;
         if(_nativeVideoProbe is {} probe)probe.Model=_model;
         UpdateOriginalTextLayout();
         RefreshJapaneseBrackets();
@@ -300,7 +310,7 @@ public partial class MainWindow : Window, IEditorDialogs
     private void FormattingApplied(object? sender,EventArgs args)
     {
         _textSelectionGeneration++;
-        if(_model is null)return;var start=SubtitleText.DisplayIndex(_model.TextSelectionStart);var end=SubtitleText.DisplayIndex(_model.TextSelectionEnd);var cursor=SubtitleText.DisplayIndex(_model.TextCursor);SubtitleText.Focus();SubtitleText.CaretIndex=cursor;SubtitleText.SelectionStart=start;SubtitleText.SelectionEnd=end;
+        if(_model is null)return;var start=ActiveTextEditor.DisplayIndex(_model.TextSelectionStart);var end=ActiveTextEditor.DisplayIndex(_model.TextSelectionEnd);var cursor=ActiveTextEditor.DisplayIndex(_model.TextCursor);ActiveTextEditor.Focus();ActiveTextEditor.CaretIndex=cursor;ActiveTextEditor.SelectionStart=start;ActiveTextEditor.SelectionEnd=end;
     }
     private void SearchSelectionApplied(object? sender,EventArgs args)
     {
@@ -312,7 +322,7 @@ public partial class MainWindow : Window, IEditorDialogs
             if(generation!=_textSelectionGeneration||!ReferenceEquals(_model,model)||model.ActiveDocumentId!=document||!ReferenceEquals(model.SelectedEvent,line))return;
             // Apply after the new draft binding, retaining focus in the modeless
             // search window or the control which issued Find Next.
-            SubtitleText.RestoreSourceSelection(caret, start, end);
+            ActiveTextEditor.RestoreSourceSelection(caret, start, end);
         });
     }
     private WeakReference<Control>? _previousVideoFocus;
@@ -516,7 +526,7 @@ public partial class MainWindow : Window, IEditorDialogs
         if(e.PropertyName is nameof(MainWindowViewModel.VideoAspectRatio) or nameof(MainWindowViewModel.VideoSourcePath))UpdateEmbeddedVideoHost();
         if(e.PropertyName==nameof(MainWindowViewModel.SelectedEvent))
         {
-            SubtitleText.ResetMotionExpansions();
+            SubtitleText.ResetMotionExpansions();LargeSubtitleText.ResetMotionExpansions();
             var model=_model;var owner=model?.ActiveDocumentId;
             Dispatcher.UIThread.Post(()=>
             {
@@ -705,7 +715,7 @@ public partial class MainWindow : Window, IEditorDialogs
             if(input is TextBox textBox && textBox.GetVisualDescendants().OfType<TextPresenter>().Any(p=>!string.IsNullOrEmpty(p.PreeditText)))return;
             if(e.Key==Key.Enter&&(input is AutoCompleteBox {IsDropDownOpen:true}||input is ComboBox {IsDropDownOpen:true}))return;
         }
-        if(ancestors.Contains(SubtitleText) && SubtitleText.TryHandleInlineFontKey(e))return;
+        if(ancestors.Contains(ActiveTextEditor) && ActiveTextEditor.TryHandleInlineFontKey(e))return;
         if((e.Key==Key.F4&&e.KeyModifiers==Avalonia.Input.KeyModifiers.None||
             e.Key==Key.Down&&e.KeyModifiers==Avalonia.Input.KeyModifiers.Alt)&&
             (LineActor.IsKeyboardFocusWithin||LineEffect.IsKeyboardFocusWithin))
@@ -733,8 +743,8 @@ public partial class MainWindow : Window, IEditorDialogs
             if(current==VideoRegion){context=HotkeyContext.Video;break;}
         }
         // Focus is authoritative across template/presenter boundaries.
-        if(SubtitleText.IsKeyboardFocusWithin)context=HotkeyContext.SubtitleEdit;
-        if(SubtitleText.IsKeyboardFocusWithin&&SubtitleText.GetVisualDescendants().OfType<TextPresenter>().Any(p=>!string.IsNullOrEmpty(p.PreeditText)))return;
+        if(ActiveTextEditor.IsKeyboardFocusWithin)context=HotkeyContext.SubtitleEdit;
+        if(ActiveTextEditor.IsKeyboardFocusWithin&&ActiveTextEditor.GetVisualDescendants().OfType<TextPresenter>().Any(p=>!string.IsNullOrEmpty(p.PreeditText)))return;
         var modifiers=Yoake.Core.Hotkeys.KeyModifiers.None;
         if(e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Control))modifiers|=Yoake.Core.Hotkeys.KeyModifiers.Control;
         if(e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift))modifiers|=Yoake.Core.Hotkeys.KeyModifiers.Shift;
@@ -759,20 +769,20 @@ public partial class MainWindow : Window, IEditorDialogs
         var alignmentArrow=binding?.CommandId.StartsWith("subtitle/alignment/picker/",StringComparison.Ordinal)==true;
         var alignmentShortcut=alignmentArrow||binding?.CommandId.StartsWith("subtitle/set_alignment/an",StringComparison.Ordinal)==true;
         if(alignmentShortcut&&_alignmentRightAlt)return;
-        if(binding is not null&&!(alignmentShortcut&&SubtitleText.IsKeyboardFocusWithin)&&
+        if(binding is not null&&!(alignmentShortcut&&ActiveTextEditor.IsKeyboardFocusWithin)&&
             !HotkeyInputPolicy.MayRoute(binding,gesture,ancestors.Any(input=>input is TextBox or AutoCompleteBox)))return;
         var commandId=e.Key==Key.Escape&&_model.HasGesture?CommandIds.EditCancel:binding?.CommandId;
         if(commandId is null)return;
         if(commandId is CommandIds.TextHardNewline or CommandIds.TextSoftNewline)
         {
-            if(!SubtitleText.IsKeyboardFocusWithin)return;
+            if(!ActiveTextEditor.IsKeyboardFocusWithin)return;
             if(commandId == CommandIds.TextHardNewline && e.Key == Key.Enter &&
                 e.KeyModifiers == Avalonia.Input.KeyModifiers.Shift && _model.ShiftEnterSoftBreak)
                 commandId = CommandIds.TextSoftNewline;
         }
-        if(commandId==CommandIds.EditCommitNext && context==HotkeyContext.SubtitleEdit && !SubtitleText.IsKeyboardFocusWithin)commandId=CommandIds.EditCommit;
-        _model.TextCursor=SubtitleText.SourceIndex(SubtitleText.CaretIndex);
-        _model.TextSelectionStart=SubtitleText.SourceIndex(SubtitleText.SelectionStart);_model.TextSelectionEnd=SubtitleText.SourceIndex(SubtitleText.SelectionEnd);
+        if(commandId==CommandIds.EditCommitNext && context==HotkeyContext.SubtitleEdit && !ActiveTextEditor.IsKeyboardFocusWithin)commandId=CommandIds.EditCommit;
+        _model.TextCursor=ActiveTextEditor.SourceIndex(ActiveTextEditor.CaretIndex);
+        _model.TextSelectionStart=ActiveTextEditor.SourceIndex(ActiveTextEditor.SelectionStart);_model.TextSelectionEnd=ActiveTextEditor.SourceIndex(ActiveTextEditor.SelectionEnd);
         if(!alignmentArrow)CancelAlignmentPicker();
         e.Handled=true;
         await _model.Registry.InvokeAsync(commandId,new(_model.ActiveDocumentId,FocusContext:context.ToString()),alignmentArrow?modifiers:null);

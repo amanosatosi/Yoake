@@ -707,19 +707,9 @@
         </WrapPanel>
 
         <Grid Grid.Row="1" Name="SubtitleTextEditors" ColumnDefinitions="*,0,0">
-          <controls:AssTextBox Name="SubtitleText" ToolTip.ServiceEnabled="False" help:ContextHelp.Topic="editor" Grid.Column="0" FoldTags="{Binding FoldEditorTags}" Watermark="Subtitle text" FontFamily="{DynamicResource YoakeUiEditorFontFamily}" FontSize="{DynamicResource YoakeUiEditorFontSize}" SyntaxHighlighting="{Binding SyntaxHighlighting}" BreaksInsideOverrides="{Binding BreaksInsideOverrides}" SourceText="{Binding EventEditorText, Mode=TwoWay}" IsReadOnly="{Binding IsDrawingGesture}" BetterView="{Binding BetterView}" ShowMotionData="{Binding ExpandMotionData}" MotionToggleCommand="{Binding Actions[edit/motion-block/toggle]}" MotionCopyCommand="{Binding Actions[edit/motion-block/copy]}" AcceptsReturn="True" ClearSelectionOnLostFocus="False" TextWrapping="Wrap" VerticalContentAlignment="Top" MinHeight="64" />
-          <Popup Name="DecorationPopup" Placement="BottomEdgeAlignedLeft" IsLightDismissEnabled="True">
-            <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="7">
-              <StackPanel Name="DecorationFlyoutContent" Width="274" Spacing="4" />
-            </Border>
-          </Popup>
-          <Popup Name="AlignmentShortcutPopup" PlacementTarget="{Binding #SubtitleText}" Placement="Top"
-                 IsLightDismissEnabled="False" IsHitTestVisible="False">
-            <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="6">
-              <controls:AssAlignmentPicker Name="AlignmentShortcutPreview" Focusable="False" />
-            </Border>
-          </Popup>
-          <StackPanel Name="OriginalActions" help:ContextHelp.Topic="edit/show_original" Grid.Column="1" IsVisible="{Binding ShowOriginal}" Orientation="Vertical" Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <Grid Name="TranslatorComparison" Grid.Column="0" RowDefinitions="0,0,*" RowSpacing="0">
+            <controls:AssTextBox Name="OriginalText" ToolTip.ServiceEnabled="False" help:ContextHelp.Topic="edit/show_original" Grid.Row="0" IsVisible="{Binding ShowOriginal}" SourceText="{Binding OriginalText, Mode=OneWay}" BetterView="{Binding BetterView}" ShowMotionData="True" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" FontFamily="{DynamicResource YoakeUiOriginalFontFamily}" FontSize="{DynamicResource YoakeUiOriginalFontSize}" SyntaxHighlighting="{Binding SyntaxHighlighting}" BreaksInsideOverrides="{Binding BreaksInsideOverrides}" VerticalContentAlignment="Top" Watermark="Original" />
+            <StackPanel Name="OriginalActions" help:ContextHelp.Topic="edit/show_original" Grid.Row="1" IsVisible="{Binding ShowOriginal}" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
             <Button Name="OriginalRevert" Command="{Binding Actions[edit/revert]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Revert translation to original" AutomationProperties.Name="Revert to Original">
               <PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Undo}" Foreground="{DynamicResource VisualToolPrimaryBrush}" />
             </Button>
@@ -733,7 +723,7 @@
               </Grid>
             </Button>
              <Button Name="OriginalInsert" Command="{Binding Actions[edit/insert_original]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Insert original into translation" AutomationProperties.Name="Insert Original">
-              <PathIcon Width="16" Height="16" Data="M2,12 L11,3 L13,5 L7,11 H23 V13 H7 L13,19 L11,21 Z" Foreground="{DynamicResource VisualToolPrimaryBrush}" />
+              <PathIcon Width="16" Height="16" Data="M12,22 L3,13 L5,11 L11,17 V1 H13 V17 L19,11 L21,13 Z" Foreground="{DynamicResource VisualToolPrimaryBrush}" />
             </Button>
              <Button Name="OriginalJoinLast" Command="{Binding Actions[edit/line/join/last]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Join previous line into current translation" AutomationProperties.Name="Join Last">
               <Viewbox Width="18" Height="18"><Canvas Width="24" Height="24" IsHitTestVisible="False">
@@ -748,7 +738,22 @@
               </Canvas></Viewbox>
             </Button>
            </StackPanel>
-          <controls:AssTextBox Name="OriginalText" ToolTip.ServiceEnabled="False" help:ContextHelp.Topic="edit/show_original" Grid.Column="2" IsVisible="{Binding ShowOriginal}" SourceText="{Binding OriginalText, Mode=OneWay}" BetterView="{Binding BetterView}" ShowMotionData="True" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" FontFamily="{DynamicResource YoakeUiOriginalFontFamily}" FontSize="{DynamicResource YoakeUiOriginalFontSize}" SyntaxHighlighting="{Binding SyntaxHighlighting}" BreaksInsideOverrides="{Binding BreaksInsideOverrides}" VerticalContentAlignment="Top" Watermark="Original" />
+            <controls:AssTextBox Name="SubtitleText" ToolTip.ServiceEnabled="False" help:ContextHelp.Topic="editor" Grid.Row="2" FoldTags="{Binding FoldEditorTags}" Watermark="Subtitle text" FontFamily="{DynamicResource YoakeUiEditorFontFamily}" FontSize="{DynamicResource YoakeUiEditorFontSize}" SyntaxHighlighting="{Binding SyntaxHighlighting}" BreaksInsideOverrides="{Binding BreaksInsideOverrides}" SourceText="{Binding EventEditorText, Mode=TwoWay}" IsReadOnly="{Binding IsDrawingGesture}" BetterView="{Binding BetterView}" ShowMotionData="{Binding ExpandMotionData}" MotionToggleCommand="{Binding Actions[edit/motion-block/toggle]}" MotionCopyCommand="{Binding Actions[edit/motion-block/copy]}" AcceptsReturn="True" ClearSelectionOnLostFocus="False" TextWrapping="Wrap" VerticalContentAlignment="Top" MinHeight="64" />
+          </Grid>
+          <GridSplitter Name="TranslatorWidthSplitter" Grid.Column="1" Width="4" HorizontalAlignment="Stretch" ResizeDirection="Columns" IsVisible="{Binding ShowOriginal}" Background="{DynamicResource DividerBrush}" />
+          <controls:AssTextBox Name="LargeSubtitleText" ToolTip.ServiceEnabled="False" help:ContextHelp.Topic="editor" Grid.Column="2" IsVisible="{Binding ShowOriginal}" FoldTags="{Binding FoldEditorTags}" Watermark="Subtitle text" FontFamily="{DynamicResource YoakeUiEditorFontFamily}" FontSize="{DynamicResource YoakeUiEditorFontSize}" SyntaxHighlighting="{Binding SyntaxHighlighting}" BreaksInsideOverrides="{Binding BreaksInsideOverrides}" SourceText="{Binding EventEditorText, Mode=TwoWay}" IsReadOnly="{Binding IsDrawingGesture}" BetterView="{Binding BetterView}" ShowMotionData="{Binding ExpandMotionData}" MotionToggleCommand="{Binding Actions[edit/motion-block/toggle]}" MotionCopyCommand="{Binding Actions[edit/motion-block/copy]}" AcceptsReturn="True" ClearSelectionOnLostFocus="False" TextWrapping="Wrap" VerticalContentAlignment="Top" MinHeight="64" />
+          <Popup Name="DecorationPopup" Placement="BottomEdgeAlignedLeft" IsLightDismissEnabled="True">
+            <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="7">
+              <StackPanel Name="DecorationFlyoutContent" Width="274" Spacing="4" />
+            </Border>
+          </Popup>
+          <Popup Name="AlignmentShortcutPopup" PlacementTarget="{Binding #SubtitleText}" Placement="Top"
+                 IsLightDismissEnabled="False" IsHitTestVisible="False">
+            <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="6">
+              <controls:AssAlignmentPicker Name="AlignmentShortcutPreview" Focusable="False" />
+            </Border>
+          </Popup>
+          
         </Grid>
 
         <!-- Single property strip at desktop widths; wrap only when the window is genuinely narrow. -->

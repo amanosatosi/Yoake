@@ -54,17 +54,18 @@ internal sealed class OriginalAndPasteUiAcceptanceVerification(IClassicDesktopSt
                 case 2:
                     var original=window.FindControl<TextBox>("OriginalText")!;
                     Require(model.ShowOriginal&&original.IsReadOnly&&original.IsVisible&&original.Text==new AssEditorProjection(_original,model.BetterView,true).Display,"Visible read-only Original snapshot uses the same hard-break projection.");
-                    Require(original.Bounds.Height>=64&&Math.Abs(original.Bounds.Height-Text.Bounds.Height)<=1&&Math.Abs(original.Bounds.Width-Text.Bounds.Width)<=1,"Original and edit inputs must share the available editor area equally.");
                     var editors=window.FindControl<Grid>("SubtitleTextEditors")!;
-                    var left=Text.TranslatePoint(default,editors)!.Value;var right=original.TranslatePoint(default,editors)!.Value;
-                    Require(Math.Abs(left.Y-right.Y)<=1&&right.X>=left.X+Text.Bounds.Width-1,"Editable translation is on the left and read-only original is on the right.");
+                    var large=window.FindControl<TextBox>("LargeSubtitleText")!;
+                    var left=Text.TranslatePoint(default,editors)!.Value;var top=original.TranslatePoint(default,editors)!.Value;var right=large.TranslatePoint(default,editors)!.Value;
+                    Require(original.Bounds.Height>=64&&Text.Bounds.Height>=64&&Math.Abs(left.X-top.X)<=1&&left.Y>=top.Y+original.Bounds.Height-1,"Original is stacked above editable translation.");
+                    Require(large.IsVisible&&!large.IsReadOnly&&right.X>=left.X+Text.Bounds.Width-1&&Math.Abs(right.Y-top.Y)<=1&&large.Bounds.Height>=original.Bounds.Height+Text.Bounds.Height,"Large right editor spans both comparison fields.");
                     var actions=window.FindControl<StackPanel>("OriginalActions")!;
                     Require(actions.Children.OfType<Button>().Select(button=>button.Name).SequenceEqual(new[]{"OriginalRevert","OriginalClear","OriginalClearText","OriginalInsert","OriginalJoinLast","OriginalJoinNext"}),"Original actions follow translation workflow order.");
                     foreach(var name in new[]{"OriginalRevert","OriginalClear","OriginalClearText","OriginalInsert","OriginalJoinLast","OriginalJoinNext"})
                     {
                         var button=window.FindControl<Button>(name)!;var point=button.TranslatePoint(default,editors)!.Value;
                         AcceptanceUiContract.IconAction(button,name);
-                        Require(point.X>=left.X+Text.Bounds.Width-1&&point.X+button.Bounds.Width<=right.X+1,"Original actions must be icon buttons between the equal-width inputs.");
+                        Require(point.Y>=top.Y+original.Bounds.Height-1&&point.Y+button.Bounds.Height<=left.Y+1,"Original actions sit between stacked comparison inputs.");
                         Within(button,window);
                     }
                     Within(original,window);Within(Text,window);Within(window.FindControl<Button>("OriginalInsert")!,window);

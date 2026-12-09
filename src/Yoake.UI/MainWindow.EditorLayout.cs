@@ -4,16 +4,19 @@ namespace Yoake.UI;
 
 public partial class MainWindow
 {
-    private const double OriginalActionStripWidth=38;
-    private const double OriginalActionStripHeight=4*24+3*3;
+    private const double OriginalActionStripHeight=24;
 
     private void UpdateOriginalTextLayout()
     {
         var visible=_model?.ShowOriginal==true;
         var columns=SubtitleTextEditors.ColumnDefinitions;
         columns[0].Width=new GridLength(1,GridUnitType.Star);
-        columns[1].Width=new GridLength(visible?OriginalActionStripWidth:0);
+        columns[1].Width=new GridLength(visible?4:0);
         columns[2].Width=visible?new GridLength(1,GridUnitType.Star):new GridLength(0);
+        var rows=TranslatorComparison.RowDefinitions;
+        rows[0].Height=visible?new GridLength(1,GridUnitType.Star):new GridLength(0);
+        rows[1].Height=visible?GridLength.Auto:new GridLength(0);
+        if(!visible&&ReferenceEquals(_lastTextEditor,LargeSubtitleText)){_lastTextEditor=SubtitleText;SubtitleText.Focus();}
         UpdateEditorMinimumHeight();
     }
     private void UpdateEditorMinimumHeight()
@@ -24,7 +27,7 @@ public partial class MainWindow
         // The original and edit fields share their height rather than stacking
         // two independent minimum heights and a separate action row.
         var input=SubtitleText.MinHeight;
-        if(_model.ShowOriginal)input=Math.Max(input,Math.Max(OriginalText.MinHeight,OriginalActionStripHeight));
+        if(_model.ShowOriginal)input=Math.Max(LargeSubtitleText.MinHeight,SubtitleText.MinHeight+OriginalText.MinHeight+OriginalActionStripHeight);
         var minimum=Math.Max(280,Math.Ceiling(chrome+input));
         var editor=TemporalTextColumn.RowDefinitions[2];
         if(Math.Abs(editor.MinHeight-minimum)>.5)editor.MinHeight=minimum;
