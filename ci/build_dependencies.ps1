@@ -158,18 +158,22 @@ $mangetsuSource = Join-Path $workRoot 'mangetsu-source'
 $mangetsuBuild = Join-Path $workRoot 'mangetsu-build'
 $mangetsuDist = Join-Path $workRoot 'mangetsu-dist'
 if ($Stage -in @('Mangetsu', 'All')) {
-  Write-Host "Building latest Mangetsu branch '$($versions.mangetsu.branch)' (no cache)"
+  Write-Host "Building latest Mangetsu branch '$($versions.mangetsu.branch)' (fresh renderer; cached static dependencies)"
   Checkout-Pinned 'https://github.com/microsoft/vcpkg.git' $versions.vcpkg.commit $vcpkgRoot $true
   & (Join-Path $vcpkgRoot 'bootstrap-vcpkg.bat') -disableMetrics; Assert-LastExitCode 'vcpkg bootstrap for Mangetsu'
   $env:VCPKG_DISABLE_METRICS = '1'
   Remove-Item Env:VCPKG_ROOT -ErrorAction SilentlyContinue
-  # Mangetsu intentionally builds fresh every run. Do not read or write
-  # persistent vcpkg binary archives for its static dependency stack.
-  $env:VCPKG_BINARY_SOURCES = "clear"
+  # Only cache static dependencies, never the live renderer.
+  $mangetsuCache = Join-Path (Split-Path -Parent $OutputRoot) 'mangetsu-vcpkg-binaries'
+  New-Item -ItemType Directory -Force -Path $mangetsuCache | Out-Null
+  $env:VCPKG_BINARY_SOURCES = "clear;files,$mangetsuCache,readwrite"
+  $dependencyTimer = [Diagnostics.Stopwatch]::StartNew()
 
   $triplet = 'x64-windows-static'
   & (Join-Path $vcpkgRoot 'vcpkg.exe') install freetype fribidi harfbuzz pkgconf --triplet $triplet
   Assert-LastExitCode 'Mangetsu static dependency install'
+  $dependencyTimer.Stop()
+  $rendererTimer = [Diagnostics.Stopwatch]::StartNew()
 
   $resolvedMangetsuCommit = Checkout-LatestBranch 'https://github.com/amanosatosi/libassmod.git' $versions.mangetsu.branch $mangetsuSource
   if (Test-Path -LiteralPath $mangetsuBuild) { Remove-Item -LiteralPath $mangetsuBuild -Recurse -Force }
@@ -210,7 +214,9 @@ if ($Stage -in @('Mangetsu', 'All')) {
     -Dc_args="$inc" `
     -Dc_link_args="$link"
   Assert-LastExitCode 'Mangetsu configure'
+  $compileTimer = [Diagnostics.Stopwatch]::StartNew()
   meson compile -C $mangetsuBuild; Assert-LastExitCode 'Mangetsu build'
+  $compileTimer.Stop()
   meson install -C $mangetsuBuild; Assert-LastExitCode 'Mangetsu install'
 
   $dll = Get-ChildItem -Path @($mangetsuDist, $mangetsuBuild) -Recurse -Filter '*.dll' -File -ErrorAction SilentlyContinue |
@@ -225,6 +231,10 @@ if ($Stage -in @('Mangetsu', 'All')) {
   Copy-Item -LiteralPath (Join-Path $mangetsuSource 'COPYING') -Destination (Join-Path $licenses 'Mangetsu-LICENSE.txt') -Force
   $resolvedMangetsuCommit | Set-Content -LiteralPath (Join-Path $mangetsuInstall 'resolved-commit.txt') -Encoding ASCII
   New-Item -ItemType File -Force -Path (Join-Path $mangetsuInstall '.complete') | Out-Null
+  $rendererTimer.Stop()
+  $timing = "Mangetsu dependency installation: {0:N1}s; renderer checkout/configure/build/install: {1:N1}s; compilation/link: {2:N1}s" -f $dependencyTimer.Elapsed.TotalSeconds,$rendererTimer.Elapsed.TotalSeconds,$compileTimer.Elapsed.TotalSeconds
+  Write-Host $timing
+  if ($env:GITHUB_STEP_SUMMARY) { @('### Mangetsu build timing', '', $timing, "Renderer commit: $resolvedMangetsuCommit") | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8 }
 }
 
 if ($Stage -in @('Finalize', 'All')) {

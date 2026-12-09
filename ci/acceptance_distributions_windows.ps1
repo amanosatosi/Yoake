@@ -10,7 +10,8 @@ $portableOne = Join-Path $proof 'portable one'
 $portableTwo = Join-Path $proof 'portable two မြန်မာ'
 $setup = Join-Path $OutputRoot 'Yoake-x64-setup.exe'
 $oldSetup = Join-Path $OutputRoot 'Yoake-x64-setup-fixture.exe'
-$archive = Join-Path $OutputRoot 'Yoake-x64-portable.zip'
+$archive = Join-Path $OutputRoot 'Yoake-x64-portable.7z'
+. (Join-Path $PSScriptRoot 'portable_archive.ps1')
 $appKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{CC6749B5-AB79-4FC5-81A2-1E8056BB56C9}_is1'
 $settingsRoot = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Yoake'
 $localRoot = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Yoake'
@@ -87,8 +88,8 @@ foreach ($row in $userData.GetEnumerator()) {
 Invoke-Setup $setup 'upgrade'
 if (Test-Path -LiteralPath (Join-Path $installed 'retired-build-file.txt')) { throw 'Upgrade retained an obsolete shipped file.' }
 foreach ($row in $userData.GetEnumerator()) { Assert-EqualFile $row.Key $row.Value }
-Expand-Archive -LiteralPath $archive -DestinationPath $portableOne
-Expand-Archive -LiteralPath $archive -DestinationPath $portableTwo
+Expand-YoakeArchive $archive $portableOne
+Expand-YoakeArchive $archive $portableTwo
 $a = Join-Path $portableOne 'Yoake'
 $b = Join-Path $portableTwo 'Yoake'
 $hash = (Get-FileHash -LiteralPath (Join-Path $installed 'Yoake.exe')).Hash

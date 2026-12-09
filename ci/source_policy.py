@@ -43,15 +43,27 @@ if 'commit' in versions.get('mangetsu', {}):
     fail('Mangetsu must not be pinned to a commit in versions.json')
 
 workflow=(ROOT/'.github/workflows/build.yml').read_text(encoding='utf-8')
-for forbidden in ('Restore Mangetsu cache', 'Save Mangetsu cache', 'mangetsu_vcpkg', 'mangetsu-cache'):
+# Dependency ABI archives are allowed; the live renderer itself is not cached.
+for forbidden in ('Restore Mangetsu cache', 'Save Mangetsu cache', 'mangetsu-cache', 'path: .ci-cache/native/mangetsu'):
     if forbidden in workflow:
-        fail(f'Mangetsu must not use GitHub Actions caches: {forbidden}')
-if 'Build latest Mangetsu branch' not in workflow:
-    fail('CI must build the live Mangetsu branch on every run')
+        fail(f'Mangetsu renderer output must not be cached: {forbidden}')
+for required in ('Restore Mangetsu static dependency archives', 'Save Mangetsu static dependency archives',
+                 'path: .ci-cache/mangetsu-vcpkg-binaries', 'Build latest Mangetsu branch'):
+    if required not in workflow:
+        fail(f'Mangetsu dependency cache/build marker missing: {required}')
+live_step=workflow.split('      - name: Build latest Mangetsu branch',1)[1].split('      - name:',1)[0]
+if 'if:' in live_step or '-Stage Mangetsu' not in live_step:
+    fail('Live Mangetsu compilation must be unconditional')
 native_build=(ROOT/'ci/build_dependencies.ps1').read_text(encoding='utf-8')
-for required in ('Checkout-LatestBranch', "versions.mangetsu.branch", 'VCPKG_BINARY_SOURCES = "clear"'):
-    if required not in native_build:
-        fail(f'live uncached Mangetsu build marker missing: {required}')
+renderer_stage=native_build.split("if ($Stage -in @('Mangetsu', 'All')) {",1)[1].split("if ($Stage -in @('Finalize', 'All'))",1)[0]
+for required in ('Checkout-LatestBranch', "versions.mangetsu.branch", 'VCPKG_BINARY_SOURCES = "clear;files,$mangetsuCache,readwrite"',
+                 'meson compile -C $mangetsuBuild', 'resolved-commit.txt'):
+    if required not in renderer_stage:
+        fail(f'fresh Mangetsu build marker missing: {required}')
+for name in ('Yoake-x64-portable.7z', 'Yoake-x64-setup.exe'):
+    block=workflow.split(f'          name: {name}',1)[-1].split('      - ',1)[0]
+    if f'path: artifacts/{name}' not in block or 'archive: false' not in block:
+        fail(f'{name} must be a direct single-file artifact')
 
 for svg in (ROOT/'assets/icons/functional').glob('*.svg'):
     text=svg.read_text(encoding='utf-8').lower()

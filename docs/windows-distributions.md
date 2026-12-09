@@ -1,10 +1,10 @@
 # Windows installation and Aegisub Inheritance
 
-Use `Yoake-x64-setup.exe` for a machine-wide Windows x64 installation. Setup defaults to `C:\Program Files\Yoake` and offers a different folder on the first install. Close installed Yoake normally before setup or uninstallation so you can save work. Setup uses the same Installed Apps entry across builds. Run another version's setup over the existing directory to upgrade or intentionally downgrade. Uninstall first if you want to change the installation directory.
+Download `Yoake-x64-setup.exe` directly from Actions (no outer ZIP) for a machine-wide Windows x64 installation. Setup defaults to `C:\Program Files\Yoake` and offers a different folder on the first install. Close installed Yoake normally before setup or uninstallation so you can save work. Setup uses the same Installed Apps entry across builds. Run another version's setup over the existing directory to upgrade or intentionally downgrade. Uninstall first if you want to change the installation directory.
 
 Setup creates a Start menu shortcut. Its optional desktop shortcut and **Open with** registration can be selected on the Tasks page. Windows manages the default app for each file type. An unattended install can use `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART` with optional `/DIR="D:\Apps\Yoake"` and `/TASKS=desktopicon,associations`. Uninstall through **Settings → Apps → Installed apps** or run the installed uninstaller with the same silent switches.
 
-Use `Yoake-x64-portable.zip` by extracting the entire `Yoake` directory to a writable folder. Keep `yoake.portable` next to `Yoake.exe`. To update an extracted copy, close Yoake and extract the new package to a new folder, then copy your `config` and `local` directories across. Each extracted copy has its own profile. The archives share the same NativeAOT application and native dependencies. A separate .NET installation and Yohane downloads are unnecessary.
+Download `Yoake-x64-portable.7z` directly from Actions and use 7-Zip or another compatible extractor to extract the entire `Yoake` directory to a writable folder. Keep `yoake.portable` next to `Yoake.exe`. To update an extracted copy, close Yoake and extract the new package to a new folder, then copy your `config` and `local` directories across. Each extracted copy has its own profile. The archives share the same NativeAOT application and native dependencies. A separate .NET installation and Yohane downloads are unnecessary.
 
 | Data | Installed | Portable |
 | --- | --- | --- |

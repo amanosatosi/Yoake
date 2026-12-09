@@ -43,7 +43,7 @@ jobs:
         run: |
           $tokens = $null
           $parseErrors = $null
-          foreach ($path in @('ci/package_windows.ps1', 'ci/build_windows_installer.ps1', 'ci/acceptance_distributions_windows.ps1', 'ci/acceptance_windows.ps1', 'ci/setup_msvc.ps1')) {
+          foreach ($path in @('ci/package_windows.ps1', 'ci/portable_archive.ps1', 'ci/build_dependencies.ps1', 'ci/build_windows_installer.ps1', 'ci/acceptance_distributions_windows.ps1', 'ci/acceptance_windows.ps1', 'ci/setup_msvc.ps1')) {
             $script = (Resolve-Path $path).Path
             $null = [System.Management.Automation.Language.Parser]::ParseFile($script, [ref]$tokens, [ref]$parseErrors)
             if ($parseErrors.Count -gt 0) {
@@ -227,6 +227,8 @@ jobs:
           $sdk = ($env:WindowsSDKVersion ?? 'unknown').TrimEnd('\') -replace '[^A-Za-z0-9._-]', '_'
           "motion=yoake-motion-win-x64-v1-$compilerHash-sdk$sdk-${{ hashFiles('third_party/motion_tracking/**', 'ci/build_motion_tracking.ps1', 'third_party/versions.json') }}" >> $env:GITHUB_OUTPUT
 
+          "mangetsu=yoake-mangetsu-deps-win-x64-static-v1-$($v.vcpkg.commit)-$compilerHash-sdk$sdk" >> $env:GITHUB_OUTPUT
+
       - name: Restore FFmpeg cache
         id: ffmpeg-cache
         uses: actions/cache/restore@v6
@@ -278,9 +280,22 @@ jobs:
 
       - name: Install Mangetsu build tools
         run: python -m pip install --disable-pip-version-check meson==1.9.1 ninja==1.13.0
+      - name: Restore Mangetsu static dependency archives
+        id: mangetsu-deps
+        uses: actions/cache/restore@v6
+        with:
+          path: .ci-cache/mangetsu-vcpkg-binaries
+          key: ${{ steps.native-keys.outputs.mangetsu }}
       - name: Build latest Mangetsu branch
         shell: pwsh
         run: .\ci\build_dependencies.ps1 -OutputRoot .ci-cache\native -Stage Mangetsu
+
+      - name: Save Mangetsu static dependency archives
+        if: steps.mangetsu-deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .ci-cache/mangetsu-vcpkg-binaries
+          key: ${{ steps.native-keys.outputs.mangetsu }}
 
       - name: Receive the native Automation runtime tested by this workflow
         uses: actions/download-artifact@v8
@@ -607,7 +622,8 @@ jobs:
         if: ${{ !cancelled() && steps.portable_native.conclusion == 'success' && (inputs.automation_loading_baseline_run != '' || contains(github.event.head_commit.message, '[automation-loading-benchmark]') || contains(github.event.head_commit.message, '[windows-distribution-benchmark]')) }}
         uses: actions/download-artifact@v8
         with:
-          name: Yoake-Windows-x64-NativeAOT-portable
+          pattern: Yoake-*portable*
+          merge-multiple: true
           run-id: ${{ inputs.automation_loading_baseline_run || (contains(github.event.head_commit.message, '[windows-distribution-benchmark]') && '48190971873' || '46758088187') }}
           github-token: ${{ github.token }}
           path: artifacts/automation-loading-baseline
@@ -616,8 +632,70 @@ jobs:
         shell: pwsh
         run: |
           $baseline = 'artifacts/automation-loading-baseline'
-          $zip = Get-ChildItem -LiteralPath $baseline -Filter '*portable.zip' -File | Select-Object -First 1
-          Expand-Archive -LiteralPath $zip.FullName -DestinationPath "$baseline/package"
+          . .\ci\portable_archive.ps1
+          $archive = Get-ChildItem -LiteralPath $baseline -File | Where-Object { $_.Name -match 'portable\.(zip|7z)
+          $old = Get-ChildItem -LiteralPath "$baseline/package" -Filter Yoake.exe -Recurse | Select-Object -First 1
+          .\ci\benchmark_automation_loading.ps1 -Baseline $old.FullName -Candidate artifacts/Yoake/Yoake.exe -Output artifacts/automation-loading-measurements
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && steps.automation_benchmark_baseline.conclusion == 'success' }}
+        with:
+          name: Yoake-Automation-loading-measurements
+          path: artifacts/automation-loading-measurements
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Yoake-style-import-fold-verification
+          path: artifacts/style-import-fold-verification
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Yoake-ui-startup-diagnostics
+          path: artifacts/ui-startup-verification
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Yoake-ui-keyboard-acceptance-diagnostics
+          path: artifacts/ui-keyboard-acceptance
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && steps.portable_package.conclusion == 'success' }}
+        with:
+          name: Yoake-Windows-x64-NativeAOT-symbols
+          path: artifacts/Yoake-Windows-x64-symbols/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && steps.portable_package.conclusion == 'success' }}
+        with:
+          name: Yoake-Windows-x64-package-size
+          path: artifacts/Yoake-Windows-x64-package-size.json
+          if-no-files-found: error
+      # Retain the built package for debugging a failed GUI check; the job still fails.
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && steps.portable_package.conclusion == 'success' && steps.portable_native.conclusion == 'success' }}
+        with:
+          name: Yoake-x64-portable.7z
+          path: artifacts/Yoake-x64-portable.7z
+          if-no-files-found: error
+          archive: false
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && steps.windows_installer.conclusion == 'success' }}
+        with:
+          name: Yoake-x64-setup.exe
+          path: artifacts/Yoake-x64-setup.exe
+          if-no-files-found: error
+          archive: false
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && steps.windows_installer.conclusion == 'success' }}
+        with:
+          name: Yoake-Windows-x64-distribution-verification
+          path: artifacts/distribution-verification/
+          if-no-files-found: warn
+ } | Select-Object -First 1
+          if (-not $archive) { throw 'Missing historical ZIP or current 7z baseline package.' }
+          Expand-YoakeArchive $archive.FullName "$baseline/package"
           $old = Get-ChildItem -LiteralPath "$baseline/package" -Filter Yoake.exe -Recurse | Select-Object -First 1
           .\ci\benchmark_automation_loading.ps1 -Baseline $old.FullName -Candidate artifacts/Yoake/Yoake.exe -Output artifacts/automation-loading-measurements
       - uses: actions/upload-artifact@v7

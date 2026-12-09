@@ -46,11 +46,32 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: .\ci\setup_msvc.ps1
+      - name: Resolve Mangetsu dependency cache key
+        id: mangetsu-keys
+        shell: pwsh
+        run: |
+          $v = Get-Content third_party\versions.json -Raw | ConvertFrom-Json
+          $compilerHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Get-Command cl.exe -ErrorAction Stop).Source).Hash.Substring(0,16)
+          $sdk = ($env:WindowsSDKVersion ?? 'unknown').TrimEnd('\') -replace '[^A-Za-z0-9._-]', '_'
+          "mangetsu=yoake-mangetsu-deps-win-x64-static-v1-$($v.vcpkg.commit)-$compilerHash-sdk$sdk" >> $env:GITHUB_OUTPUT
+      - name: Restore Mangetsu static dependency archives
+        id: mangetsu-deps
+        uses: actions/cache/restore@v6
+        with:
+          path: .ci-cache/mangetsu-vcpkg-binaries
+          key: ${{ steps.mangetsu-keys.outputs.mangetsu }}
       - name: Build only Mangetsu, not the full media stack
+        id: mangetsu-build
         if: ${{ !cancelled() }}
         run: |
           python -m pip install meson==1.9.1 ninja==1.13.0
           .\ci\build_dependencies.ps1 -OutputRoot .ci-cache\native -Stage Mangetsu
+      - name: Save Mangetsu static dependency archives
+        if: ${{ !cancelled() && steps.mangetsu-build.conclusion == 'success' && steps.mangetsu-deps.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: .ci-cache/mangetsu-vcpkg-binaries
+          key: ${{ steps.mangetsu-keys.outputs.mangetsu }}
       - name: Render same fonts with Mangetsu
         if: ${{ !cancelled() }}
         shell: pwsh

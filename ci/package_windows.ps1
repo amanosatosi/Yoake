@@ -186,7 +186,7 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'automation') -Destination $portable
 Copy-Item -LiteralPath (Join-Path $repoRoot 'automation-3.5-above') -Destination $portable -Recurse -Force
 
 # Keep the exact published symbols for crash diagnosis, but never ship
-# them in the user-facing ZIP. Preserve their relative paths for lookup.
+# them in the user-facing archive. Preserve their relative paths for lookup.
 $symbolsRoot = Join-Path $OutputRoot 'Yoake-Windows-x64-symbols'
 if (Test-Path -LiteralPath $symbolsRoot) { Remove-Item -LiteralPath $symbolsRoot -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $symbolsRoot | Out-Null
@@ -201,48 +201,78 @@ foreach ($file in $symbolFiles) {
 }
 Write-Host ("Separated {0} PDB files ({1:N2} MiB) from portable runtime." -f $symbolFiles.Count, ($symbolBytes / 1MB))
 
-$zip = Join-Path $OutputRoot 'Yoake-x64-portable.zip'
-[IO.File]::WriteAllText((Join-Path $portable 'yoake.portable'), "Yoake portable profile`n")
-if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
-Compress-Archive -LiteralPath $portable -DestinationPath $zip -CompressionLevel Optimal
-# Run subsequent loader and GUI acceptance against bytes extracted from the
-# exact distributable ZIP, rather than only its pre-compression staging tree.
-Remove-Item -LiteralPath $portable -Recurse -Force
-Expand-Archive -LiteralPath $zip -DestinationPath $OutputRoot
-# Ensure the ZIP has exactly one top-level application directory.
-$archive = [IO.Compression.ZipFile]::OpenRead($zip)
+. (Join-Path $PSScriptRoot 'portable_archive.ps1')
+$sevenZip = Get-YoakeSevenZip
+$archive = Join-Path $OutputRoot 'Yoake-x64-portable.7z'
+[IO.File]::WriteAllText((Join-Path $portable 'yoake.portable'), 'Yoake portable profile' + [Environment]::NewLine)
+if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -Force }
+function Get-PayloadInventory([string]$Root) {
+  @(Get-ChildItem -LiteralPath $Root -Recurse -Force -File | ForEach-Object {
+    [ordered]@{
+      path = [IO.Path]::GetRelativePath($Root, $_.FullName)
+      bytes = $_.Length
+      sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+    }
+  } | Sort-Object { $_.path })
+}
+$before = @(Get-PayloadInventory $portable)
+$timer = [Diagnostics.Stopwatch]::StartNew()
+Push-Location $OutputRoot
 try {
-  if (@($archive.Entries | Where-Object { $_.FullName -notmatch '^Yoake[\\/]' }).Count -gt 0) { throw 'Portable archive contains files outside Yoake/.' }
-  if (@($archive.Entries | Where-Object { $_.FullName -match '\.pdb$' }).Count -gt 0) { throw 'Portable archive contains debug symbols.' }
-  $entries = @($archive.Entries | Where-Object { $_.Name } | ForEach-Object {
-    [ordered]@{ path = $_.FullName; bytes = $_.Length; compressed_bytes = $_.CompressedLength }
-  } | Sort-Object { $_.compressed_bytes } -Descending)
-  $report = [ordered]@{
-    portable_zip_bytes = (Get-Item -LiteralPath $zip).Length
-    portable_extracted_bytes = [long](($entries | ForEach-Object { $_.bytes } | Measure-Object -Sum).Sum)
-    excluded_symbol_count = $symbolFiles.Count
-    excluded_symbol_bytes = $symbolBytes
-    files = $entries
+  & $sevenZip a -t7z -mx=9 -m0=LZMA2 -md=64m -ms=on -mmt=on -bb0 $archive 'Yoake'
+  if ($LASTEXITCODE -ne 0) { throw "7-Zip compression failed: $LASTEXITCODE" }
+  & $sevenZip t -bb0 $archive
+  if ($LASTEXITCODE -ne 0) { throw "7-Zip archive test failed: $LASTEXITCODE" }
+} finally { Pop-Location }
+$timer.Stop()
+# Verify the exact distributed bytes, then use the extracted tree for the
+# existing native closure, installer and GUI acceptance checks.
+$extraction = Join-Path $OutputRoot ('.portable-check-' + [Guid]::NewGuid().ToString('N'))
+try {
+  Expand-YoakeArchive $archive $extraction
+  $top = @(Get-ChildItem -LiteralPath $extraction -Force)
+  if ($top.Count -ne 1 -or $top[0].Name -cne 'Yoake' -or -not $top[0].PSIsContainer) { throw 'Expected a single top-level Yoake directory.' }
+  $extracted = Join-Path $extraction 'Yoake'
+  $after = @(Get-PayloadInventory $extracted)
+  if ($after.Count -ne $before.Count) { throw 'Portable archive changed the payload file count.' }
+  for ($i = 0; $i -lt $before.Count; $i++) {
+    if ($before[$i].path -cne $after[$i].path -or $before[$i].bytes -ne $after[$i].bytes -or $before[$i].sha256 -cne $after[$i].sha256) { throw "Portable archive changed $($before[$i].path)." }
+    if ($after[$i].path -match '\.pdb$') { throw 'Portable archive contains debug symbols.' }
   }
-  $report | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $OutputRoot 'Yoake-Windows-x64-package-size.json') -Encoding utf8
-  Write-Host ("Portable ZIP: {0:N2} MiB; extracted: {1:N2} MiB" -f ($report.portable_zip_bytes / 1MB), ($report.portable_extracted_bytes / 1MB))
-  Write-Host 'Largest compressed entries:'
-  $entries | Select-Object -First 15 | ForEach-Object { Write-Host ("  {0,8:N2} MiB  {1}" -f ($_.compressed_bytes / 1MB), $_.path) }
-  if ($env:GITHUB_STEP_SUMMARY) {
-    @(
-      '### Yoake Windows package size'
-      ''
-      ("- Portable ZIP: {0:N2} MiB" -f ($report.portable_zip_bytes / 1MB))
-      ("- Extracted runtime: {0:N2} MiB" -f ($report.portable_extracted_bytes / 1MB))
-      ("- Separate debug symbols: {0:N2} MiB ({1} files)" -f ($symbolBytes / 1MB), $symbolFiles.Count)
-      ''
-      '| File | Compressed (MiB) | Extracted (MiB) |'
-      '|---|---:|---:|'
-      $($entries | Select-Object -First 15 | ForEach-Object { "| $($_.path) | {0:N2} | {1:N2} |" -f ($_.compressed_bytes / 1MB), ($_.bytes / 1MB) })
-    ) | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8
-  }
-} finally { $archive.Dispose() }
-if (-not (Test-Path -LiteralPath (Join-Path $portable 'Yoake.exe'))) { throw 'Portable archive is missing Yoake.exe.' }
-Write-Host 'Portable archive extracted for native closure, hash and GUI acceptance.'
+  if (-not (Test-Path -LiteralPath (Join-Path $extracted 'Yoake.exe') -PathType Leaf)) { throw 'Portable archive is missing Yoake.exe.' }
+  Remove-Item -LiteralPath $portable -Recurse -Force
+  Move-Item -LiteralPath $extracted -Destination $portable
+} finally {
+  if (Test-Path -LiteralPath $extraction) { Remove-Item -LiteralPath $extraction -Recurse -Force }
+}
+$entries = @($before | Sort-Object { $_.bytes } -Descending)
+$report = [ordered]@{
+  portable_archive_format = '7z'
+  portable_archive_bytes = (Get-Item -LiteralPath $archive).Length
+  portable_extracted_bytes = [long](($entries | ForEach-Object { $_.bytes } | Measure-Object -Sum).Sum)
+  compression_seconds = [Math]::Round($timer.Elapsed.TotalSeconds, 2)
+  excluded_symbol_count = $symbolFiles.Count
+  excluded_symbol_bytes = $symbolBytes
+  files = $entries
+}
+$report | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $OutputRoot 'Yoake-Windows-x64-package-size.json') -Encoding utf8
+Write-Host ("Portable 7z: {0:N2} MiB; extracted: {1:N2} MiB; compression/test: {2:N1}s" -f ($report.portable_archive_bytes / 1MB), ($report.portable_extracted_bytes / 1MB), $report.compression_seconds)
+# Solid archives share compression blocks: report total compressed bytes,
+# not misleading individual compressed-file sizes.
+if ($env:GITHUB_STEP_SUMMARY) {
+  @(
+    '### Yoake Windows package size'
+    ''
+    ("- Portable 7z: {0:N2} MiB" -f ($report.portable_archive_bytes / 1MB))
+    ("- Extracted runtime: {0:N2} MiB" -f ($report.portable_extracted_bytes / 1MB))
+    ("- Compression and integrity test: {0:N1}s" -f $report.compression_seconds)
+    ("- Separate debug symbols: {0:N2} MiB ({1} files)" -f ($symbolBytes / 1MB), $symbolFiles.Count)
+    ''
+    '| Largest file | Extracted (MiB) |'
+    '|---|---:|'
+    $($entries | Select-Object -First 15 | ForEach-Object { "| $($_.path) | {0:N2} |" -f ($_.bytes / 1MB) })
+  ) | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8
+}
+Write-Host 'Portable archive extracted and SHA256-verified for native closure and GUI acceptance.'
 Write-Host "Staged $($selected.Count) native runtime DLL(s) in native/win-x64."
-Write-Host "Created $zip"
+Write-Host "Created $archive"
