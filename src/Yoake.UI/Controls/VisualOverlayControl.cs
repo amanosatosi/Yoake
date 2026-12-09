@@ -38,6 +38,13 @@ public sealed class VisualOverlayControl : Control
     private (double X, double Y)? _panCheckpoint;
     private int _panProviderRevision;
     public bool IsPanning => _panPointer is not null;
+    public bool NavigationOnly {get;private set;}
+    public void SetNavigationOnly(bool value)
+    {
+        if(NavigationOnly==value)return;
+        Cancel();NavigationOnly=value;ClearPointer();_cursorType=null;Cursor=Avalonia.Input.Cursor.Default;
+        InvalidateVisual();
+    }
     public bool HasPendingPositionSample=>PositionTool.HasPendingSample;
     public bool HasTransientInput=>_capture is not null||Model?.HasGesture==true;
     public int RenderedHandles {get;private set;}
@@ -93,7 +100,7 @@ public sealed class VisualOverlayControl : Control
         if(!IsPanning&&HasTransientInput&&_context is {} previous&&previous.Video!=area){Cancel();}
         _context=new(model,area,model.VisibleVisualLines(model.ActiveVisualTool=="Position"));
         if (_lastPointerPosition is { } last && _context.Video.Width>0 && _context.Video.Height>0)
-        { _pointer=_pointer with { Script=_context.Script(last) }; _inside=_pointerOver&&_context.Video.Contains(last); if(_inside)model.ReportVideoPointer(_pointer.Script); }
+        { _pointer=_pointer with { Script=_context.Script(last) }; _inside=_pointerOver&&_context.Video.Contains(last); if(_inside&&!NavigationOnly)model.ReportVideoPointer(_pointer.Script); }
         _tools.TryGetValue(model.ActiveVisualTool,out _tool);model.RequestVisualBounds();InvalidateVisual();
     }
     public override void Render(DrawingContext context)
@@ -101,6 +108,7 @@ public sealed class VisualOverlayControl : Control
         // Keep the entire video an input surface even before any clip/handles exist.
         context.FillRectangle(Brushes.Transparent,new Rect(Bounds.Size));
         base.Render(context);RenderedHandles=0;RenderedTool=null;
+        if(NavigationOnly)return;
         if(Model?.VideoVisualAutohide==true&&!_pointerOver&&!HasTransientInput)return;
         if(Model?.IsPlaying==true||_context is not {} state||_tool is null||state.Video.Width<=0||state.Video.Height<=0)return;
         if(_tool is CrosshairTool)
@@ -129,12 +137,13 @@ public sealed class VisualOverlayControl : Control
     {
         base.OnPointerPressed(e);Focus();_pointer=Pointer(e);_pointerOver=new Rect(Bounds.Size).Contains(_pointer.Screen);_inside=_pointerOver&&_context?.Video.Contains(_pointer.Screen)==true;
         _lastPointerPosition=_pointer.Screen;
-        Model?.ReportVideoPointer(_pointer.Script);
+        if(!NavigationOnly)Model?.ReportVideoPointer(_pointer.Script);
         if(e.GetCurrentPoint(this).Properties.IsMiddleButtonPressed&&Model?.VideoFrame is not null)
         {
             Cancel();_panPointer=e.GetPosition(this);_panCheckpoint=(Model.VideoView!.PanX,Model.VideoView.PanY);_panProviderRevision=Model.VideoProviderRevision;
             _capture=e.Pointer;e.Pointer.Capture(this);e.Handled=true;return;
         }
+        if(NavigationOnly){e.Handled=true;return;}
         if(Model?.IsPlaying==true||_context is not {} state||_tool is null||!state.Video.Contains(_pointer.Screen)||!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)return;
         try{if(_tool.Press(state,_pointer)){_capture=e.Pointer;e.Pointer.Capture(this);e.Handled=true;}InvalidateVisual();}catch(Exception ex){Fail(ex);}
     }
@@ -147,6 +156,7 @@ public sealed class VisualOverlayControl : Control
             if(!e.GetCurrentPoint(this).Properties.IsMiddleButtonPressed){FinishPan(false);return;}
             _panPointer=position;Model?.PanVideo(position.X-last.X,position.Y-last.Y);e.Handled=true;
         }
+        if(NavigationOnly){Cursor=IsPanning?new Cursor(StandardCursorType.SizeAll):Avalonia.Input.Cursor.Default;return;}
         _pointer=Pointer(e);_pointerOver=new Rect(Bounds.Size).Contains(_pointer.Screen);_inside=_pointerOver&&_context?.Video.Contains(_pointer.Screen)==true;
         _lastPointerPosition=_pointer.Screen;
         if (_context is not null) Model?.ReportVideoPointer(_pointer.Script);
@@ -175,22 +185,27 @@ public sealed class VisualOverlayControl : Control
     private void Cancel(){if(IsPanning)FinishPan(false);ReleaseCapture();_tool?.Cancel();Model?.CancelGesture();InvalidateVisual();}
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
-        base.OnPointerWheelChanged(e);if(Model?.VideoFrame is null)return;
-        Cancel();var p=e.GetPosition(this);
-        var action=e.KeyModifiers.HasFlag(KeyModifiers.Control)?Model.VideoCtrlScroll:e.KeyModifiers.HasFlag(KeyModifiers.Shift)?Model.VideoShiftScroll:Model.VideoScroll;
+        base.OnPointerWheelChanged(e);
+        if(NavigateWheel(e.GetPosition(this),e.Delta,e.KeyModifiers))e.Handled=true;
+    }
+    internal bool NavigateWheel(Point p,Vector delta,KeyModifiers modifiers)
+    {
+        if(Model?.VideoFrame is null)return false;
+        Cancel();
+        var action=modifiers.HasFlag(KeyModifiers.Control)?Model.VideoCtrlScroll:modifiers.HasFlag(KeyModifiers.Shift)?Model.VideoShiftScroll:Model.VideoScroll;
         switch(action)
         {
             case VideoScrollAction.Resize:
             case VideoScrollAction.ResizeReversed:
-                Model.Actions["video/presentation/zoom"].Execute((Math.Clamp(Model.VideoWindowZoom+.125*e.Delta.Y*(action==VideoScrollAction.Resize?1:-1),.125,10)*100).ToString(System.Globalization.CultureInfo.InvariantCulture));break;
+                Model.Actions["video/presentation/zoom"].Execute((Math.Clamp(Model.VideoWindowZoom+.125*delta.Y*(action==VideoScrollAction.Resize?1:-1),.125,10)*100).ToString(System.Globalization.CultureInfo.InvariantCulture));break;
             case VideoScrollAction.Zoom:
             case VideoScrollAction.ZoomReversed:
-                var factor=1+.125*e.Delta.Y*(action==VideoScrollAction.Zoom?1:-1);var next=Model.VideoView!.ContentZoom*factor;
+                var factor=1+.125*delta.Y*(action==VideoScrollAction.Zoom?1:-1);var next=Model.VideoView!.ContentZoom*factor;
                 if(next>=.125&&next<=10)Model.ZoomVideoContent(factor,p.X,p.Y);break;
-            case VideoScrollAction.Pan:Model.PanVideo(e.Delta.X*40,e.Delta.Y*40);break;
-            case VideoScrollAction.PanSwapped:Model.PanVideo(e.Delta.Y*40,e.Delta.X*40);break;
+            case VideoScrollAction.Pan:Model.PanVideo(delta.X*40,delta.Y*40);break;
+            case VideoScrollAction.PanSwapped:Model.PanVideo(delta.Y*40,delta.X*40);break;
         }
-        e.Handled=true;
+        return true;
     }
     private void Fail(Exception exception){Model?.Registry.ReportFailure("video/visual-edit",exception);Cancel();}
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e){ClearPointer();Cancel();base.OnDetachedFromVisualTree(e);}

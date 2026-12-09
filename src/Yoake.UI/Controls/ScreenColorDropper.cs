@@ -21,6 +21,10 @@ public sealed class ScreenColorDropper : Control
     private bool _latched,_rearming;
     private int _generation;
     private PixelPoint _anchor;
+    private PixelPoint? _navigationLast;
+    private Cursor? _eyedropperCursor,_panCursor;
+    internal Func<PixelPoint,Vector,KeyModifiers,bool>? NavigateWheel {get;set;}
+    internal Func<PixelPoint,PixelPoint,bool>? NavigatePan {get;set;}
     public IReadOnlyList<AssColor>? SampledPixels=>_sample?.Pixels;
     public event Action<bool>? SamplingChanged;
     public byte Transparency {get;set;}
@@ -32,7 +36,7 @@ public sealed class ScreenColorDropper : Control
     {
         Name="ScreenMagnifier";Width=58;Height=58;Focusable=true;ClipToBounds=true;
         ToolTip.SetTip(this,"Click any pixel in the frozen magnifier to choose its exact RGB.");
-        Cursor=new Cursor(StandardCursorType.Cross);
+        Cursor=Avalonia.Input.Cursor.Default;
 
     }
     public void Begin(IPointer pointer,PixelPoint? anchor=null)
@@ -42,7 +46,7 @@ public sealed class ScreenColorDropper : Control
         if(anchor is {} p)_anchor=p;
         pointer.Capture(this);
         if(!ReferenceEquals(pointer.Captured,this)){Fail(new InvalidOperationException("Could not capture mouse for screen sampling."));return;}
-        Focus();SamplingChanged?.Invoke(true);
+        Focus();Cursor=_eyedropperCursor??=CreateEyedropperCursor();SamplingChanged?.Invoke(true);
         try
         {
             _capture=new WindowsScreenColor.CaptureSession();
@@ -52,10 +56,10 @@ public sealed class ScreenColorDropper : Control
         }
         catch(Exception error){Fail(error);}
     }
-    private void Sample(PixelPoint position)
+    private void Sample(PixelPoint position,bool force=false)
     {
         if(!IsSampling||_capture is null)return;
-        if(_sample is {} old&&old.X==position.X&&old.Y==position.Y)return;
+        if(!force&&_sample is {} old&&old.X==position.X&&old.Y==position.Y)return;
         try{_sample=_capture.SampleAt(position.X,position.Y,Transparency);UpdateBitmap();}
         catch(Exception e){Fail(e);}
     }
@@ -85,7 +89,8 @@ public sealed class ScreenColorDropper : Control
     private void End(bool retain)
     {
         var pointer=_pointer;if(pointer is null)return;
-        _pointer=null;_latched=false;_rearming=false;++_generation;
+        _pointer=null;_latched=false;_rearming=false;_navigationLast=null;++_generation;
+        Cursor=Avalonia.Input.Cursor.Default;
         _capture?.Dispose();_capture=null;
         if(!retain)_sample=_before;
         _before=null;
@@ -106,15 +111,63 @@ public sealed class ScreenColorDropper : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+        if(IsSampling&&e.GetCurrentPoint(this).Properties.IsMiddleButtonPressed)
+        {
+            var p=this.PointToScreen(e.GetPosition(this));
+            if(NavigatePan?.Invoke(p,p)==true){_navigationLast=p;Cursor=_panCursor??=new Cursor(StandardCursorType.SizeAll);e.Handled=true;return;}
+        }
         if(e.GetCurrentPoint(this).Properties.IsRightButtonPressed){Cancel();e.Handled=true;return;}
         if(!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)return;
         if(IsSampling){e.Handled=true;return;}
         var p=e.GetPosition(this);if(_sample is {} sample&&p.X>=1&&p.Y>=1&&p.X<57&&p.Y<57)ColorPicked?.Invoke(sample.Pixels[Math.Clamp((int)((p.Y-1)/8),0,6)*7+Math.Clamp((int)((p.X-1)/8),0,6)] with{Transparency=Transparency});e.Handled=true;
     }
-    protected override void OnPointerMoved(PointerEventArgs e){base.OnPointerMoved(e);if(IsSampling&&ReferenceEquals(e.Pointer,_pointer))Sample(this.PointToScreen(e.GetPosition(this)));}
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);if(!IsSampling||!ReferenceEquals(e.Pointer,_pointer))return;
+        var p=this.PointToScreen(e.GetPosition(this));
+        if(_navigationLast is {} last&&e.GetCurrentPoint(this).Properties.IsMiddleButtonPressed)
+        {
+            NavigatePan?.Invoke(last,p);_navigationLast=p;RefreshAfterNavigation(p);e.Handled=true;return;
+        }
+        Sample(p);
+    }
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        if(!IsSampling)return;
+        var p=this.PointToScreen(e.GetPosition(this));
+        if(NavigateWheel?.Invoke(p,e.Delta,e.KeyModifiers)==true){RefreshAfterNavigation(p);e.Handled=true;}
+    }
+    private void RefreshAfterNavigation(PixelPoint point)
+    {
+        var generation=_generation;
+        Dispatcher.UIThread.Post(()=>{if(generation==_generation&&IsSampling)Sample(point,true);},DispatcherPriority.Background);
+    }
+    private static Cursor CreateEyedropperCursor()
+    {
+        // 32-pixel pipette, dark outline and light body. Tip is the hotspot.
+        using var bitmap=new WriteableBitmap(new PixelSize(32,32),new Vector(96,96),PixelFormat.Bgra8888,AlphaFormat.Premul);
+        var pixels=new int[32*32];
+        double Distance(double x,double y,double ax,double ay,double bx,double by)
+        {
+            var dx=bx-ax;var dy=by-ay;
+            var t=Math.Clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy),0,1);
+            return Math.Sqrt(Math.Pow(x-ax-t*dx,2)+Math.Pow(y-ay-t*dy,2));
+        }
+        for(var y=0;y<32;y++)for(var x=0;x<32;x++)
+        {
+            var tube=Distance(x,y,3,28,21,10);
+            var bulb=Distance(x,y,19,12,26,5);
+            if(tube<=3.4||bulb<=5.4)pixels[y*32+x]=unchecked((int)0xff181818);
+            if(tube<=1.9||bulb<=3.8)pixels[y*32+x]=unchecked((int)0xfff4f4f4);
+        }
+        using(var buffer=bitmap.Lock())for(var y=0;y<32;y++)Marshal.Copy(pixels,y*32,buffer.Address+y*buffer.RowBytes,32);
+        return new Cursor(bitmap,new PixelPoint(3,28));
+    }
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if(IsSampling&&_navigationLast is not null&&e.InitialPressMouseButton==MouseButton.Middle){_navigationLast=null;Cursor=_eyedropperCursor;e.Handled=true;return;}
         if(!IsSampling||!ReferenceEquals(e.Pointer,_pointer)||e.InitialPressMouseButton!=MouseButton.Left)return;
         e.Handled=true;
         var p=this.PointToScreen(e.GetPosition(this));
@@ -137,5 +190,5 @@ public sealed class ScreenColorDropper : Control
     }
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e){base.OnPointerCaptureLost(e);if(IsSampling&&ReferenceEquals(e.Pointer,_pointer)&&!_rearming)Cancel();}
     protected override void OnKeyDown(KeyEventArgs e){base.OnKeyDown(e);if(e.Key==Key.Escape&&IsSampling){Cancel();e.Handled=true;}}
-    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e){Cancel();_bitmap?.Dispose();_bitmap=null;base.OnDetachedFromVisualTree(e);}
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e){Cancel();_bitmap?.Dispose();_bitmap=null;_eyedropperCursor?.Dispose();_eyedropperCursor=null;_panCursor?.Dispose();_panCursor=null;base.OnDetachedFromVisualTree(e);}
 }

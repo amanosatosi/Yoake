@@ -176,7 +176,7 @@ public partial class App : Application
         }
         async void Drain()
         {
-            if(draining||broker is null||!window.IsVisible)return;
+            if(draining||broker is null||!window.IsVisible||window.ColorNavigationActive)return;
             draining=true;
             try{while(broker.TryTake(out var request)&&window.IsVisible)await Open(request);}
             finally{draining=false;}
@@ -195,6 +195,7 @@ public partial class App : Application
         if(broker is not null)
         {
             broker.RequestAvailable+=()=>Dispatcher.UIThread.Post(Drain);
+            window.ColorNavigationEnded+=Drain;
             Drain();
         }
     }

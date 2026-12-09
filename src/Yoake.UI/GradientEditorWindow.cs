@@ -405,7 +405,8 @@ internal sealed class GradientEditorWindow : AssColorDialog
             }
             SavePaint();
         }
-        if (await new AssColorDialog(initial, _request.RecentColorsPath, previewColor: Update).ShowDialog<AssColor?>(this) is not null)
+        var picker=new AssColorDialog(initial,_request.RecentColorsPath,previewColor:Update);
+        if (await (NavigationHost is {} host?picker.ShowForNavigationAsync(this,host):picker.ShowDialog<AssColor?>(this)) is not null)
             return;
         RestorePaint(target, originalPaint);
         RestorePaint(alphaTarget, originalAlpha);

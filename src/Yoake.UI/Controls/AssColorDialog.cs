@@ -35,6 +35,16 @@ public class AssColorDialog : Window
     private bool _sync,_valid=true;
     private AssColor _lastPublished;
     protected event Action<AssColor>? ColorChanged;
+    internal MainWindow? NavigationHost {get;private set;}
+    private bool _navigationAccepted;
+    internal async Task<AssColor?> ShowForNavigationAsync(Window owner,MainWindow host)
+    {
+        NavigationHost=host;
+        _dropper.NavigateWheel=host.NavigateColorWheel;
+        _dropper.NavigatePan=host.NavigateColorPan;
+        await host.ShowColorWindowAsync(this,owner);
+        return _navigationAccepted?_color:null;
+    }
     public AssColor SelectedColor=>_color;
     protected bool IsColorValid=>_valid;
     public AssColorDialog(AssColor color,string? historyPath=null,Func<Window,AssColor,bool,Task<bool>>? editGradient=null,bool embedded=false,
@@ -129,7 +139,7 @@ public class AssColorDialog : Window
 
         if(!embedded)
         {
-            ActionButton(bar,"color/accept","OK",()=>{if(_valid){RememberColor();Close((AssColor?)_color);}return Task.CompletedTask;},accept:true);
+            ActionButton(bar,"color/accept","OK",()=>{if(_valid){RememberColor();_navigationAccepted=true;Close((AssColor?)_color);}return Task.CompletedTask;},accept:true);
             ActionButton(bar,"color/cancel","Cancel",()=>{Close();return Task.CompletedTask;},cancel:true);
         }
         AddHandler(KeyDownEvent,(_,e)=>

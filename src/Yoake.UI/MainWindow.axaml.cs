@@ -208,7 +208,7 @@ public partial class MainWindow : Window, IEditorDialogs
         var paths=DropPaths(e);
         if(paths is null)return;
         e.Handled=true;
-        if(!FileDropCompletion.IsCompleted || _model is not {OpeningSubtitle:false} model ||
+        if(ColorNavigationActive||!FileDropCompletion.IsCompleted || _model is not {OpeningSubtitle:false} model ||
             paths.Length==0 || !paths.All(FileDropPlanner.IsCandidate))
         {e.DragEffects=DragDropEffects.None;return;}
         e.DragEffects &= DragDropEffects.Copy;
@@ -384,7 +384,7 @@ public partial class MainWindow : Window, IEditorDialogs
     {
         token.ThrowIfCancellationRequested();var dialog=new AssColorDialog(color,_model?.RecentColorsPath);
         using var registration=token.Register(()=>Dispatcher.UIThread.Post(()=>dialog.Close((AssColor?)null)));
-        return await dialog.ShowDialog<AssColor?>(this);
+        return await dialog.ShowForNavigationAsync(this,this);
     }
     public async Task<AssColor?> ChooseLiveColorAsync(ColorEditorRequest request, CancellationToken token)
     {
@@ -404,7 +404,7 @@ public partial class MainWindow : Window, IEditorDialogs
             var accepted = false;
             try
             {
-                var gradient = await picker.ShowDialog<StyleGradientSelection?>(owner);
+                var gradient = await picker.ShowForNavigationAsync(owner,this);
                 token.ThrowIfCancellationRequested();
                 return accepted = gradient is not null && publish(Convert(gradient), true);
             }
@@ -412,7 +412,7 @@ public partial class MainWindow : Window, IEditorDialogs
         }
         var dialog = new AssColorDialog(request.Initial, recent, request.BeginGradient is null ? null : Gradient, previewColor: request.Preview);
         using var registration = token.Register(() => Dispatcher.UIThread.Post(() => { if (dialog.IsVisible) dialog.Close(); }));
-        return await dialog.ShowDialog<AssColor?>(this);
+        return await dialog.ShowForNavigationAsync(this,this);
     }
     public async Task<FontChoice?> ChooseFontAsync(string family,string size,CancellationToken token=default)
     {
@@ -731,6 +731,7 @@ public partial class MainWindow : Window, IEditorDialogs
     }
     private async void HandleKey(object? sender,KeyEventArgs e)
     {
+        if(ColorNavigationActive){e.Handled=true;return;}
         TrackFastActorModifier(e);
         if(_model is null||e.Handled)return;
         if(e.Key==Key.RightAlt)_alignmentRightAlt=true;
@@ -851,6 +852,7 @@ public partial class MainWindow : Window, IEditorDialogs
     }
     private async void HandleClosing(object? sender,WindowClosingEventArgs e)
     {
+        if(ColorNavigationActive){e.Cancel=true;return;}
         if(_closingAllowed||_model is null)return;e.Cancel=true;if(_closingPending)return;_closingPending=true;
         try{await _model.Registry.InvokeAsync(CommandIds.AppExit,new(_model.ActiveDocumentId));}
         catch(Exception exception){_model.Registry.ReportFailure("window/close",exception);}

@@ -16,12 +16,18 @@ internal sealed record StyleGradientSelection(bool Corners,string? Color,string?
 internal sealed class StyleGradientPicker : Window
 {
     private sealed record Stop(double Position,AssColor Color);
+    internal MainWindow? NavigationHost {get;private set;}
+    private StyleGradientSelection? _navigationResult;
+    internal async Task<StyleGradientSelection?> ShowForNavigationAsync(Window owner,MainWindow host)
+    {
+        NavigationHost=host;await host.ShowColorWindowAsync(this,owner);return _navigationResult;
+    }
     public StyleGradientPicker(AssColor initial,string? rgb,string? alpha,bool corners,string recentPath,
         Action<StyleGradientSelection?>? preview = null)
     {
         Title=corners?"VSFilterMod Gradient":"Gradient";ShowInTaskbar=false;CanResize=false;Width=corners?350:520;SizeToContent=SizeToContent.Height;WindowStartupLocation=WindowStartupLocation.CenterOwner;FontSize=12;FontWeight=FontWeight.Normal;
         this.Bind(BackgroundProperty,this.GetResourceObservable("AppBackgroundBrush"));
-        Content=CreateEditor(this,initial,rgb,alpha,corners,recentPath,result=>Close(result), preview);
+        Content=CreateEditor(this,initial,rgb,alpha,corners,recentPath,result=>{_navigationResult=result;Close(result);}, preview);
     }
 
     // The standalone style dialog and the line color center share the same
@@ -224,7 +230,8 @@ internal sealed class StyleGradientPicker : Window
                 selected=slots[0];Write();
             }
             var picker = new AssColorDialog(initialColor,recentPath,previewColor:changed is null ? null : Update);
-            if (await picker.ShowDialog<AssColor?>(owner) is { } color)
+            var navigation=owner switch { StyleGradientPicker gradient=>gradient.NavigationHost,AssColorDialog dialog=>dialog.NavigationHost,_=>null };
+            if (await (navigation is null?picker.ShowDialog<AssColor?>(owner):picker.ShowForNavigationAsync(owner,navigation)) is { } color)
             {
                 if (!edited) Update(color);
             }
