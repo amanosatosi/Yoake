@@ -7,7 +7,9 @@ internal sealed class StartupOptions
     public string? VerificationReport { get; private set; }
     public string? VerificationMedia {get;private set;}
     public string? ProfileDirectory { get; private set; }
-    public string? OpenSubtitlePath { get; private set; }
+    public List<string> OpenPaths { get; } = [];
+    public string? OpenSubtitlePath => OpenPaths.FirstOrDefault();
+    internal ExternalOpenBroker? OpenBroker { get; set; }
     private ApplicationPaths? _paths;
     public ApplicationPaths Paths => _paths ??= ApplicationPaths.ForCurrentProcess(ProfileDirectory);
     public string? DiagnosticsDirectory { get; private set; }
@@ -64,7 +66,7 @@ internal sealed class StartupOptions
         {
             if (args[i] == "--open" && i + 1 < args.Length)
             {
-                options.OpenSubtitlePath = Path.GetFullPath(args[++i]);
+                options.OpenPaths.Add(Path.GetFullPath(args[++i]));
                 continue;
             }
             if (args[i] is not ("--verify-ui-assistants" or "--verify-ui-options" or "--verify-ui-startup" or "--verify-ui-acceptance" or "--verify-ui-hotkeys" or "--verify-ui-timing" or "--verify-ui-timecodes" or "--verify-ui-audio-display" or "--verify-ui-selection" or "--verify-ui-audio-clip" or "--verify-ui-audio-playback" or "--verify-ui-audio-timing" or "--verify-ui-video" or "--verify-ui-video-navigation" or "--verify-ui-media-ownership" or "--verify-ui-video-utilities" or "--verify-ui-video-presentation" or "--verify-ui-original-paste" or "--verify-ui-recovery" or "--verify-ui-recovery-capture" or "--verify-ui-attachments-capture" or "--verify-ui-attachments-recovery" or "--verify-ui-karaoke" or "--verify-ui-karaoke-recovery" or "--verify-ui-resample" or "--verify-ui-font-collector" or "--verify-ui-automation-appearance" or "--verify-ui-automation-loading" or "--verify-ui-style-import-folds" or "--verify-ui-live-paint" or "--verify-ui-intelligent-editor" or "--verify-ui-context-help" or "--verify-ui-yohane" or "--verify-ui-drawing" or "--profile-directory" or "--diagnostics-directory" or "--verification-media")) continue;

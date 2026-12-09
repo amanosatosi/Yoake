@@ -445,6 +445,31 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     private Guid? _subtitleOpenMediaDocument;
     public bool OpeningSubtitle { get => _openingSubtitle; private set { SetField(ref _openingSubtitle, value); _registry.NotifyStateChanged(); } }
     public string OpeningSubtitleText { get; private set; } = "Opening subtitle…";
+    // Shell invocations own a new tab; in-app Video > Open still attaches to
+    // the current document. Never route an external video through ASS parsing.
+    public async Task<bool> OpenExternalFileAsync(string path)
+    {
+        var full=Path.GetFullPath(path);
+        var extension=Path.GetExtension(full).ToLowerInvariant();
+        if(extension is ".ass" or ".ssa" or ".srt")return await OpenDroppedSubtitleAsync(full);
+        if(extension is not (".mkv" or ".mp4" or ".webm" or ".avi" or ".mov" or ".m4v" or ".ts"))
+        {SubtitleStatus="Unsupported external file: "+Path.GetFileName(full);return false;}
+        if(!File.Exists(full)){SubtitleStatus="File not found: "+full;return false;}
+        var existing=_workspace.Documents.FirstOrDefault(session=>_documents.TryGetValue(session.Id,out var state)&&
+            state.Media?.VideoSourcePath is {} video&&SameMediaPath(video,full));
+        if(existing is not null)
+        {
+            await Registry.InvokeAsync(CommandIds.WorkspaceActivateTab,new(_activeId),existing.Id);
+            return _activeId==existing.Id;
+        }
+        var previous=_activeId;
+        await Registry.InvokeAsync(CommandIds.SubtitleNew,new(previous));
+        if(_activeId is not {} id||id==previous)return false;
+        if(!await OpenMediaAsync(full))return false;
+        if(_workspace.Documents.FirstOrDefault(s=>s.Id==id) is {} owner && owner.Path is null)
+            owner.Title=Path.GetFileName(full);
+        return true;
+    }
     public Task<bool> OpenDroppedSubtitleAsync(string path,bool openAssociatedMedia=true)
         => OpenSubtitleForUserAsync(path,openAssociatedMedia:openAssociatedMedia);
     private async Task<bool> OpenSubtitleForUserAsync(string path,System.Text.Encoding? encoding=null,bool openAssociatedMedia=true)

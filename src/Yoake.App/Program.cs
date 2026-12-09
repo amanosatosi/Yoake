@@ -28,6 +28,14 @@ internal static class Program
             using var installerLock = OperatingSystem.IsWindows() && !paths.IsPortable && _options.ProfileDirectory is null
                 ? new Mutex(false, @"Global\Yoake.Installed.Running")
                 : null;
+            using var broker = OperatingSystem.IsWindows() && !_options.NonInteractive && _options.VerificationReport is null && _options.ProfileDirectory is null
+                ? new ExternalOpenBroker(paths.User) : null;
+            if(broker is { IsPrimary:false })
+            {
+                broker.Forward(_options.OpenPaths);
+                return 0;
+            }
+            _options.OpenBroker=broker;
             AppDomain.CurrentDomain.UnhandledException += (_, e) => Fatal("AppDomain unhandled exception", e.ExceptionObject as Exception ?? new Exception(e.ExceptionObject?.ToString()));
             TaskScheduler.UnobservedTaskException += (_, e) => StartupDiagnostics.ReportFatal("Unobserved task exception (runtime policy unchanged)", e.Exception);
             WindowsNativeRuntime.ConfigurePackagedRuntime(AppContext.BaseDirectory);

@@ -100,8 +100,10 @@ public partial class App : Application
                 firstLayout = false;
                 StartupDiagnostics.Checkpoint("MainWindow first layout completed");
             };
+            bool startupOpened=false;
             window.Loaded += (_, _) =>
             {
+                if(startupOpened)return;startupOpened=true;
                 StartupDiagnostics.Checkpoint("MainWindow loaded");
                 Dispatcher.UIThread.Post(() =>
                 {
@@ -109,12 +111,7 @@ public partial class App : Application
                     if (_startup.VerificationReport is null)
                     {
                         StartupDiagnostics.Complete();
-                        if (_startup.OpenSubtitlePath is { } subtitlePath)
-                            _ = registry.InvokeAsync(CommandIds.SubtitleOpen, new(viewModel.ActiveDocumentId), subtitlePath);
-                        else
-                            _ = viewModel.RestoreStartupSubtitleAsync();
-                        if (!_startup.NonInteractive && _startup.ProfileDirectory is null && _startup.OpenSubtitlePath is null)
-                            _ = OfferInheritanceAsync(window, viewModel, paths);
+                        _ = InitializeExternalOpenAsync(window,viewModel,paths);
                     }
                 }, DispatcherPriority.Background);
             };
@@ -161,6 +158,45 @@ public partial class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private async Task InitializeExternalOpenAsync(MainWindow window,MainWindowViewModel model,ApplicationPaths paths)
+    {
+        var broker=_startup.OpenBroker;
+        bool draining=false;
+        async Task Open(string[] files)
+        {
+            if(window.WindowState==Avalonia.Controls.WindowState.Minimized)window.WindowState=Avalonia.Controls.WindowState.Normal;
+            window.Activate();
+            foreach(var file in files)
+            {
+                try{await model.OpenExternalFileAsync(file);}
+                catch(Exception error){model.Registry.ReportFailure(CommandIds.SubtitleOpen,error);}
+            }
+        }
+        async void Drain()
+        {
+            if(draining||broker is null||!window.IsVisible)return;
+            draining=true;
+            try{while(broker.TryTake(out var request)&&window.IsVisible)await Open(request);}
+            finally{draining=false;}
+        }
+        try
+        {
+            if(_startup.OpenPaths.Count>0)await Open(_startup.OpenPaths.ToArray());
+            else
+            {
+                await model.RestoreStartupSubtitleAsync();
+                if(!_startup.NonInteractive&&_startup.ProfileDirectory is null)
+                    await OfferInheritanceAsync(window,model,paths);
+            }
+        }
+        catch(Exception error){model.Registry.ReportFailure(CommandIds.SubtitleOpen,error);}
+        if(broker is not null)
+        {
+            broker.RequestAvailable+=()=>Dispatcher.UIThread.Post(Drain);
+            Drain();
+        }
     }
 
     private static async Task OfferInheritanceAsync(MainWindow window, MainWindowViewModel model, ApplicationPaths paths)

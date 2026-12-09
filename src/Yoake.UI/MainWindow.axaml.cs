@@ -128,6 +128,7 @@ public partial class MainWindow : Window, IEditorDialogs
     }
     private AssTextBox? _lastTextEditor;
     private AssTextBox ActiveTextEditor => _model?.ShowOriginal==true&&ReferenceEquals(_lastTextEditor,LargeSubtitleText)?LargeSubtitleText:SubtitleText;
+    private void ToggleActiveMotionBlock(int sourceStart)=>ActiveTextEditor.ToggleMotionBlock(sourceStart);
     private void RememberTextSelection()
     {
         if (_model is not { } model) return;
@@ -240,7 +241,7 @@ public partial class MainWindow : Window, IEditorDialogs
     {
         CloseDecorationFlyout();
         DetachDrawingWorkspace();
-        if(_model is not null){MoveVideoHost(false);_model.MotionBlockToggleRequested-=SubtitleText.ToggleMotionBlock;_model.VideoWindowZoomRequested-=ResizeDetachedVideo;_model.VideoSeekFocusRequested-=SeekFocusRequested;_model.FrameReady-=FrameReady;_model.TextFormattingApplied-=FormattingApplied;_model.SearchSelectionApplied-=SearchSelectionApplied;_model.PropertyChanged-=ModelChanged;_model.GridColumnContentChanged-=QueueGridColumnLayout;_model.WindowCloseRequested-=CloseRequested;if(_model.SelectedEvents is INotifyCollectionChanged old)old.CollectionChanged-=SelectionChanged;}
+        if(_model is not null){MoveVideoHost(false);_model.MotionBlockToggleRequested-=ToggleActiveMotionBlock;_model.VideoWindowZoomRequested-=ResizeDetachedVideo;_model.VideoSeekFocusRequested-=SeekFocusRequested;_model.FrameReady-=FrameReady;_model.TextFormattingApplied-=FormattingApplied;_model.SearchSelectionApplied-=SearchSelectionApplied;_model.PropertyChanged-=ModelChanged;_model.GridColumnContentChanged-=QueueGridColumnLayout;_model.WindowCloseRequested-=CloseRequested;if(_model.SelectedEvents is INotifyCollectionChanged old)old.CollectionChanged-=SelectionChanged;}
         SubtitleText.CloseFontWheel(accept: false, restore: false);
         LargeSubtitleText.CloseFontWheel(accept:false,restore:false);
         _model=DataContext as MainWindowViewModel;
@@ -258,7 +259,7 @@ public partial class MainWindow : Window, IEditorDialogs
         RefreshRecentKeyframes();
         RefreshRecentMedia();
         RefreshRecentTimecodes();
-        if(_model is not null){_model.Dialogs=this;_model.MotionBlockToggleRequested+=SubtitleText.ToggleMotionBlock;_model.VideoWindowZoomRequested+=ResizeDetachedVideo;_model.VideoSeekFocusRequested+=SeekFocusRequested;_model.FrameReady+=FrameReady;_model.TextFormattingApplied+=FormattingApplied;_model.SearchSelectionApplied+=SearchSelectionApplied;
+        if(_model is not null){_model.Dialogs=this;_model.MotionBlockToggleRequested+=ToggleActiveMotionBlock;_model.VideoWindowZoomRequested+=ResizeDetachedVideo;_model.VideoSeekFocusRequested+=SeekFocusRequested;_model.FrameReady+=FrameReady;_model.TextFormattingApplied+=FormattingApplied;_model.SearchSelectionApplied+=SearchSelectionApplied;
             _gridWidthOverrides=_model.GridColumnWidthOverrides.ToArray();
             _model.GridColumnContentChanged+=QueueGridColumnLayout;
             QueueGridColumnLayout();
