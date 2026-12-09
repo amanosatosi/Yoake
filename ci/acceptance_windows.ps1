@@ -13,6 +13,22 @@ $root = [IO.Path]::GetFullPath($VerificationRoot)
 # Within a suite, a failed capture/fresh launch still blocks its dependent
 # restart, and all failures remain fatal after the suite matrix completes.
 $results = [System.Collections.Generic.List[object]]::new()
+function New-AuthoredResolutionProfile([string]$Profile) {
+  New-Item -ItemType Directory -Force -Path $Profile | Out-Null
+  # These suites verify editing with the test document's authored geometry.
+  # Resample acceptance below starts with default preferences and drives the
+  # real resolution questions before testing the explicit resampler.
+  @{
+    editorPreferences = @{
+      useFirstVideoResolution = $false
+      defaultScriptWidth = 1920
+      defaultScriptHeight = 1080
+      scriptResolutionMismatch = 0
+      missingLayoutResolution = 0
+      layoutResolutionMismatch = 0
+    }
+  } | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $Profile 'settings.json') -Encoding utf8
+}
 function Invoke-AcceptanceSuite([string]$Name, [scriptblock]$Body) {
   Write-Host "=== Acceptance suite: $Name ==="
   $watch = [System.Diagnostics.Stopwatch]::StartNew()
@@ -30,14 +46,14 @@ function Invoke-AcceptanceSuite([string]$Name, [scriptblock]$Body) {
 Invoke-AcceptanceSuite 'hotkeys' {
   $caseRoot = Join-Path $root ('hotkeys-' + [Guid]::NewGuid().ToString('N'))
   $profile = Join-Path $caseRoot 'profile'
-  New-Item -ItemType Directory -Force -Path $profile | Out-Null
+  New-AuthoredResolutionProfile $profile
   # The second launch reuses the real settings written by the first. This is
   # independent of the unchanged startup/profile smoke matrix.
   foreach ($case in @('fresh', 'restored')) {
     $logs = Join-Path $caseRoot ($case + '-logs')
     $report = Join-Path $caseRoot ($case + '.txt')
     $arguments = @('--verify-ui-hotkeys', ('"{0}"' -f $report), '--profile-directory', ('"{0}"' -f $profile), '--diagnostics-directory', ('"{0}"' -f $logs), '--verification-media', ('"{0}"' -f ([IO.Path]::GetFullPath($MediaFixturesRoot))))
-    $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+    $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
     try {
       if (-not $process.WaitForExit(150000)) { throw "Packaged contextual hotkey acceptance timed out: $case" }
       $text = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw } else { '' }
@@ -58,14 +74,14 @@ Invoke-AcceptanceSuite 'hotkeys' {
 Invoke-AcceptanceSuite 'assistants' {
   $assistantsRoot = Join-Path $root ('assistants-' + [Guid]::NewGuid().ToString('N'))
   $profile = Join-Path $assistantsRoot 'profile'
-  New-Item -ItemType Directory -Force -Path $profile | Out-Null
+  New-AuthoredResolutionProfile $profile
   # The second launch reuses the real settings written by the first. This is
   # independent of the unchanged startup/profile smoke matrix.
   foreach ($case in @('fresh')) {
     $logs = Join-Path $assistantsRoot ($case + '-logs')
     $report = Join-Path $assistantsRoot ($case + '.txt')
     $arguments = @('--verify-ui-assistants', ('"{0}"' -f $report), '--profile-directory', ('"{0}"' -f $profile), '--diagnostics-directory', ('"{0}"' -f $logs), '--verification-media', ('"{0}"' -f ([IO.Path]::GetFullPath($MediaFixturesRoot))))
-    $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+    $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
     try {
       if (-not $process.WaitForExit(150000)) { throw "Packaged Assistant acceptance timed out: $case" }
       $text = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw } else { '' }
@@ -87,12 +103,12 @@ Invoke-AcceptanceSuite 'assistants' {
 Invoke-AcceptanceSuite 'timing' {
   $timingRoot = Join-Path $root ('timing-' + [Guid]::NewGuid().ToString('N'))
   $timingProfile = Join-Path $timingRoot 'profile'
-  New-Item -ItemType Directory -Force -Path $timingProfile | Out-Null
+  New-AuthoredResolutionProfile $timingProfile
   foreach ($case in @('fresh', 'restored')) {
     $logs = Join-Path $timingRoot ($case + '-logs')
     $report = Join-Path $timingRoot ($case + '.txt')
     $arguments = @('--verify-ui-timing', ('"{0}"' -f $report), '--profile-directory', ('"{0}"' -f $timingProfile), '--diagnostics-directory', ('"{0}"' -f $logs), '--verification-media', ('"{0}"' -f ([IO.Path]::GetFullPath($MediaFixturesRoot))))
-    $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+    $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
     try {
       if (-not $process.WaitForExit(150000)) { throw "Packaged timing acceptance timed out: $case" }
       $text = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw } else { '' }
@@ -113,12 +129,12 @@ Invoke-AcceptanceSuite 'timing' {
 Invoke-AcceptanceSuite 'timecodes' {
   $timecodeRoot = Join-Path $root ('timecodes-' + [Guid]::NewGuid().ToString('N'))
   $timecodeProfile = Join-Path $timecodeRoot 'profile'
-  New-Item -ItemType Directory -Force -Path $timecodeProfile | Out-Null
+  New-AuthoredResolutionProfile $timecodeProfile
   foreach ($case in @('fresh', 'restored')) {
     $logs = Join-Path $timecodeRoot ($case + '-logs')
     $report = Join-Path $timecodeRoot ($case + '.txt')
     $arguments = @('--verify-ui-timecodes', ('"{0}"' -f $report), '--profile-directory', ('"{0}"' -f $timecodeProfile), '--diagnostics-directory', ('"{0}"' -f $logs), '--verification-media', ('"{0}"' -f ([IO.Path]::GetFullPath($MediaFixturesRoot))))
-    $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+    $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
     try {
       if (-not $process.WaitForExit(150000)) { throw "Packaged timecode acceptance timed out: $case" }
       $text = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw } else { '' }
@@ -138,12 +154,12 @@ Invoke-AcceptanceSuite 'timecodes' {
 Invoke-AcceptanceSuite 'audio-display' {
   $audioRoot = Join-Path $root ('audio-display-' + [Guid]::NewGuid().ToString('N'))
   $audioProfile = Join-Path $audioRoot 'profile'
-  New-Item -ItemType Directory -Force -Path $audioProfile | Out-Null
+  New-AuthoredResolutionProfile $audioProfile
   foreach ($case in @('fresh', 'restored')) {
     $logs = Join-Path $audioRoot ($case + '-logs')
     $report = Join-Path $audioRoot ($case + '.txt')
     $arguments = @('--verify-ui-audio-display', ('"{0}"' -f $report), '--profile-directory', ('"{0}"' -f $audioProfile), '--diagnostics-directory', ('"{0}"' -f $logs), '--verification-media', ('"{0}"' -f ([IO.Path]::GetFullPath($MediaFixturesRoot))))
-    $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+    $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
     try {
       if (-not $process.WaitForExit(150000)) { throw "Packaged audio display acceptance timed out: $case" }
       $text = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw } else { '' }
@@ -163,12 +179,12 @@ Invoke-AcceptanceSuite 'audio-display' {
 Invoke-AcceptanceSuite 'selection' {
   $selectionRoot = Join-Path $root ('selection-' + [Guid]::NewGuid().ToString('N'))
   $selectionProfile = Join-Path $selectionRoot 'profile'
-  New-Item -ItemType Directory -Force -Path $selectionProfile | Out-Null
+  New-AuthoredResolutionProfile $selectionProfile
   foreach ($case in @('fresh', 'restored')) {
     $logs = Join-Path $selectionRoot ($case + '-logs')
     $report = Join-Path $selectionRoot ($case + '.txt')
     $arguments = @('--verify-ui-selection', ('"{0}"' -f $report), '--profile-directory', ('"{0}"' -f $selectionProfile), '--diagnostics-directory', ('"{0}"' -f $logs), '--verification-media', ('"{0}"' -f ([IO.Path]::GetFullPath($MediaFixturesRoot))))
-    $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+    $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
     try {
       if (-not $process.WaitForExit(150000)) { throw "Packaged selection acceptance timed out: $case" }
       $text = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw } else { '' }
@@ -188,11 +204,11 @@ Invoke-AcceptanceSuite 'selection' {
 Invoke-AcceptanceSuite 'audio-clip' {
   $clipRoot = Join-Path $root ('audio-clip-' + [Guid]::NewGuid().ToString('N'))
   $clipProfile = Join-Path $clipRoot 'profile'
-  New-Item -ItemType Directory -Force -Path $clipProfile | Out-Null
+  New-AuthoredResolutionProfile $clipProfile
   $logs = Join-Path $clipRoot 'logs'
   $report = Join-Path $clipRoot 'acceptance.txt'
   $arguments = @('--verify-ui-audio-clip', ('"{0}"' -f $report), '--profile-directory', ('"{0}"' -f $clipProfile), '--diagnostics-directory', ('"{0}"' -f $logs), '--verification-media', ('"{0}"' -f ([IO.Path]::GetFullPath($MediaFixturesRoot))))
-  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
   try {
     if (-not $process.WaitForExit(150000)) { throw 'Packaged audio clip acceptance timed out' }
     $text = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw } else { '' }
@@ -211,11 +227,11 @@ Invoke-AcceptanceSuite 'audio-clip' {
 Invoke-AcceptanceSuite 'audio-playback' {
   $playbackRoot = Join-Path $root ('audio-playback-' + [Guid]::NewGuid().ToString('N'))
   $playbackProfile = Join-Path $playbackRoot 'profile'
-  New-Item -ItemType Directory -Force -Path $playbackProfile | Out-Null
+  New-AuthoredResolutionProfile $playbackProfile
   $logs = Join-Path $playbackRoot 'logs'
   $report = Join-Path $playbackRoot 'acceptance.txt'
   $arguments = @('--verify-ui-audio-playback', ('"{0}"' -f $report), '--profile-directory', ('"{0}"' -f $playbackProfile), '--diagnostics-directory', ('"{0}"' -f $logs), '--verification-media', ('"{0}"' -f ([IO.Path]::GetFullPath($MediaFixturesRoot))))
-  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
   try {
     if (-not $process.WaitForExit(150000)) { throw 'Packaged audio playback acceptance timed out' }
     $text = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw } else { '' }
@@ -234,11 +250,11 @@ Invoke-AcceptanceSuite 'audio-playback' {
 Invoke-AcceptanceSuite 'audio-timing' {
   $audioTimingRoot = Join-Path $root ('audio-timing-' + [Guid]::NewGuid().ToString('N'))
   $audioTimingProfile = Join-Path $audioTimingRoot 'profile'
-  New-Item -ItemType Directory -Force -Path $audioTimingProfile | Out-Null
+  New-AuthoredResolutionProfile $audioTimingProfile
   $logs = Join-Path $audioTimingRoot 'logs'
   $report = Join-Path $audioTimingRoot 'acceptance.txt'
   $arguments = @('--verify-ui-audio-timing', ('"{0}"' -f $report), '--profile-directory', ('"{0}"' -f $audioTimingProfile), '--diagnostics-directory', ('"{0}"' -f $logs), '--verification-media', ('"{0}"' -f ([IO.Path]::GetFullPath($MediaFixturesRoot))))
-  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
   try {
     if (-not $process.WaitForExit(150000)) { throw 'Packaged audio timing acceptance timed out' }
     $text = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw } else { '' }
@@ -258,11 +274,11 @@ Invoke-AcceptanceSuite 'audio-timing' {
 Invoke-AcceptanceSuite 'video-tools' {
   $videoToolsRoot = Join-Path $root ('video-tools-' + [Guid]::NewGuid().ToString('N'))
   $videoToolsProfile = Join-Path $videoToolsRoot 'profile'
-  New-Item -ItemType Directory -Force -Path $videoToolsProfile | Out-Null
+  New-AuthoredResolutionProfile $videoToolsProfile
   $logs = Join-Path $videoToolsRoot 'logs'
   $report = Join-Path $videoToolsRoot 'acceptance.txt'
   $arguments = @('--verify-ui-video', ('"{0}"' -f $report), '--profile-directory', ('"{0}"' -f $videoToolsProfile), '--diagnostics-directory', ('"{0}"' -f $logs), '--verification-media', ('"{0}"' -f ([IO.Path]::GetFullPath($MediaFixturesRoot))))
-  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
   try {
     if (-not $process.WaitForExit(150000)) { throw 'Packaged Video tools acceptance timed out' }
     $text = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw } else { '' }
@@ -282,11 +298,11 @@ Invoke-AcceptanceSuite 'video-tools' {
 Invoke-AcceptanceSuite 'video-navigation' {
   $videoNavigationRoot = Join-Path $root ('video-navigation-' + [Guid]::NewGuid().ToString('N'))
   $videoNavigationProfile = Join-Path $videoNavigationRoot 'profile'
-  New-Item -ItemType Directory -Force -Path $videoNavigationProfile | Out-Null
+  New-AuthoredResolutionProfile $videoNavigationProfile
   $logs = Join-Path $videoNavigationRoot 'logs'
   $report = Join-Path $videoNavigationRoot 'acceptance.txt'
   $arguments = @('--verify-ui-video-navigation', ('"{0}"' -f $report), '--profile-directory', ('"{0}"' -f $videoNavigationProfile), '--diagnostics-directory', ('"{0}"' -f $logs), '--verification-media', ('"{0}"' -f ([IO.Path]::GetFullPath($MediaFixturesRoot))))
-  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
   try {
     if (-not $process.WaitForExit(150000)) { throw 'Packaged Video navigation acceptance timed out' }
     $text = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw } else { '' }
@@ -306,11 +322,11 @@ Invoke-AcceptanceSuite 'video-navigation' {
 Invoke-AcceptanceSuite 'media-ownership' {
   $mediaOwnershipRoot = Join-Path $root ('media-ownership-' + [Guid]::NewGuid().ToString('N'))
   $mediaOwnershipProfile = Join-Path $mediaOwnershipRoot 'profile'
-  New-Item -ItemType Directory -Force -Path $mediaOwnershipProfile | Out-Null
+  New-AuthoredResolutionProfile $mediaOwnershipProfile
   $logs = Join-Path $mediaOwnershipRoot 'logs'
   $report = Join-Path $mediaOwnershipRoot 'acceptance.txt'
   $arguments = @('--verify-ui-media-ownership', ('"{0}"' -f $report), '--profile-directory', ('"{0}"' -f $mediaOwnershipProfile), '--diagnostics-directory', ('"{0}"' -f $logs), '--verification-media', ('"{0}"' -f ([IO.Path]::GetFullPath($MediaFixturesRoot))))
-  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
   try {
     if (-not $process.WaitForExit(150000)) { throw 'Packaged Independent media ownership acceptance timed out' }
     $text = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw } else { '' }
@@ -330,11 +346,11 @@ Invoke-AcceptanceSuite 'media-ownership' {
 Invoke-AcceptanceSuite 'video-utilities' {
   $videoUtilitiesRoot = Join-Path $root ('video-utilities-' + [Guid]::NewGuid().ToString('N'))
   $videoUtilitiesProfile = Join-Path $videoUtilitiesRoot 'profile'
-  New-Item -ItemType Directory -Force -Path $videoUtilitiesProfile | Out-Null
+  New-AuthoredResolutionProfile $videoUtilitiesProfile
   $logs = Join-Path $videoUtilitiesRoot 'logs'
   $report = Join-Path $videoUtilitiesRoot 'acceptance.txt'
   $arguments = @('--verify-ui-video-utilities', ('"{0}"' -f $report), '--profile-directory', ('"{0}"' -f $videoUtilitiesProfile), '--diagnostics-directory', ('"{0}"' -f $logs), '--verification-media', ('"{0}"' -f ([IO.Path]::GetFullPath($MediaFixturesRoot))))
-  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
   try {
     if (-not $process.WaitForExit(150000)) { throw 'Packaged Video utilities acceptance timed out' }
     $text = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw } else { '' }
@@ -355,11 +371,11 @@ Invoke-AcceptanceSuite 'video-utilities' {
 Invoke-AcceptanceSuite 'original-paste' {
   $originalPasteRoot = Join-Path $root ('original-paste-' + [Guid]::NewGuid().ToString('N'))
   $originalPasteProfile = Join-Path $originalPasteRoot 'profile'
-  New-Item -ItemType Directory -Force -Path $originalPasteProfile | Out-Null
+  New-AuthoredResolutionProfile $originalPasteProfile
   $logs = Join-Path $originalPasteRoot 'logs'
   $report = Join-Path $originalPasteRoot 'acceptance.txt'
   $arguments = @('--verify-ui-original-paste', ('"{0}"' -f $report), '--profile-directory', ('"{0}"' -f $originalPasteProfile), '--diagnostics-directory', ('"{0}"' -f $logs), '--verification-media', ('"{0}"' -f ([IO.Path]::GetFullPath($MediaFixturesRoot))))
-  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
   try {
     if (-not $process.WaitForExit(150000)) { throw 'Packaged Original/Paste Over acceptance timed out' }
     $text = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw } else { '' }
@@ -380,11 +396,11 @@ Invoke-AcceptanceSuite 'original-paste' {
 Invoke-AcceptanceSuite 'karaoke' {
   $karaokeRoot = Join-Path $root ('karaoke-' + [Guid]::NewGuid().ToString('N'))
   $karaokeProfile = Join-Path $karaokeRoot 'profile'
-  New-Item -ItemType Directory -Force -Path $karaokeProfile | Out-Null
+  New-AuthoredResolutionProfile $karaokeProfile
   $captureReport = Join-Path $karaokeRoot 'capture.txt'
   $captureLogs = Join-Path $karaokeRoot 'capture-logs'
   $arguments = @('--verify-ui-karaoke', ('"{0}"' -f $captureReport), '--profile-directory', ('"{0}"' -f $karaokeProfile), '--diagnostics-directory', ('"{0}"' -f $captureLogs), '--verification-media', ('"{0}"' -f ([IO.Path]::GetFullPath($MediaFixturesRoot))))
-  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
   try {
     $deadline = [DateTime]::UtcNow.AddSeconds(150)
     while (-not (Test-Path -LiteralPath $captureReport) -and -not $process.HasExited -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 200 }
@@ -401,7 +417,7 @@ Invoke-AcceptanceSuite 'karaoke' {
   $report = Join-Path $karaokeRoot 'recovered.txt'
   $logs = Join-Path $karaokeRoot 'restart-logs'
   $arguments = @('--verify-ui-karaoke-recovery', ('"{0}"' -f $report), '--profile-directory', ('"{0}"' -f $karaokeProfile), '--diagnostics-directory', ('"{0}"' -f $logs))
-  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
   try {
     if (-not $process.WaitForExit(150000)) { throw 'Packaged restarted Toshiki recovery acceptance timed out' }
     $text = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw } else { '' }
@@ -426,7 +442,7 @@ Invoke-AcceptanceSuite 'recovery' {
   $captureReport = Join-Path $recoveryRoot 'capture.txt'
   $captureLogs = Join-Path $recoveryRoot 'capture-logs'
   $arguments = @('--verify-ui-recovery-capture', ('"{0}"' -f $captureReport), '--profile-directory', ('"{0}"' -f $recoveryProfile), '--diagnostics-directory', ('"{0}"' -f $captureLogs))
-  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
   try {
     $deadline = [DateTime]::UtcNow.AddSeconds(150)
     while (-not (Test-Path -LiteralPath $captureReport) -and -not $process.HasExited -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 200 }
@@ -443,7 +459,7 @@ Invoke-AcceptanceSuite 'recovery' {
   $report = Join-Path $recoveryRoot 'recovered.txt'
   $logs = Join-Path $recoveryRoot 'restart-logs'
   $arguments = @('--verify-ui-recovery', ('"{0}"' -f $report), '--profile-directory', ('"{0}"' -f $recoveryProfile), '--diagnostics-directory', ('"{0}"' -f $logs))
-  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
   try {
     if (-not $process.WaitForExit(150000)) { throw 'Packaged restarted Recovery acceptance timed out' }
     $text = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw } else { '' }
@@ -464,11 +480,11 @@ Invoke-AcceptanceSuite 'recovery' {
 Invoke-AcceptanceSuite 'attachments' {
   $attachmentRoot = Join-Path $root ('attachments-' + [Guid]::NewGuid().ToString('N'))
   $attachmentProfile = Join-Path $attachmentRoot 'profile'
-  New-Item -ItemType Directory -Force -Path $attachmentProfile | Out-Null
+  New-AuthoredResolutionProfile $attachmentProfile
   $captureReport = Join-Path $attachmentRoot 'capture.txt'
   $captureLogs = Join-Path $attachmentRoot 'capture-logs'
   $arguments = @('--verify-ui-attachments-capture', ('"{0}"' -f $captureReport), '--profile-directory', ('"{0}"' -f $attachmentProfile), '--diagnostics-directory', ('"{0}"' -f $captureLogs), '--verification-media', ('"{0}"' -f ([IO.Path]::GetFullPath($MediaFixturesRoot))))
-  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
   try {
     $deadline = [DateTime]::UtcNow.AddSeconds(150)
     while (-not (Test-Path -LiteralPath $captureReport) -and -not $process.HasExited -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 200 }
@@ -485,7 +501,7 @@ Invoke-AcceptanceSuite 'attachments' {
   $report = Join-Path $attachmentRoot 'recovered.txt'
   $logs = Join-Path $attachmentRoot 'restart-logs'
   $arguments = @('--verify-ui-attachments-recovery', ('"{0}"' -f $report), '--profile-directory', ('"{0}"' -f $attachmentProfile), '--diagnostics-directory', ('"{0}"' -f $logs))
-  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
   try {
     if (-not $process.WaitForExit(150000)) { throw 'Packaged attachment restart acceptance timed out' }
     $text = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw } else { '' }
@@ -509,7 +525,7 @@ Invoke-AcceptanceSuite 'resample' {
   $logs = Join-Path $resampleRoot 'logs'
   $report = Join-Path $resampleRoot 'acceptance.txt'
   $arguments = @('--verify-ui-resample', ('"{0}"' -f $report), '--profile-directory', ('"{0}"' -f $resampleProfile), '--diagnostics-directory', ('"{0}"' -f $logs), '--verification-media', ('"{0}"' -f ([IO.Path]::GetFullPath($MediaFixturesRoot))))
-  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
   try {
     if (-not $process.WaitForExit(150000)) { throw 'Packaged resolution resampling acceptance timed out' }
     $text = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw } else { '' }
@@ -527,11 +543,11 @@ Invoke-AcceptanceSuite 'resample' {
 Invoke-AcceptanceSuite 'font-collector' {
   $fontRoot = Join-Path $root ('font-collector-' + [Guid]::NewGuid().ToString('N'))
   $fontProfile = Join-Path $fontRoot 'profile'
-  New-Item -ItemType Directory -Force -Path $fontProfile | Out-Null
+  New-AuthoredResolutionProfile $fontProfile
   $logs = Join-Path $fontRoot 'logs'
   $report = Join-Path $fontRoot 'acceptance.txt'
   $arguments = @('--verify-ui-font-collector', ('"{0}"' -f $report), '--profile-directory', ('"{0}"' -f $fontProfile), '--diagnostics-directory', ('"{0}"' -f $logs), '--verification-media', ('"{0}"' -f ([IO.Path]::GetFullPath($MediaFixturesRoot))))
-  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
   try {
     if (-not $process.WaitForExit(150000)) { throw 'Packaged Fonts Collector acceptance timed out' }
     $text = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw } else { '' }
@@ -549,11 +565,11 @@ Invoke-AcceptanceSuite 'font-collector' {
 Invoke-AcceptanceSuite 'video-presentation' {
   $videoPresentationRoot = Join-Path $root ('video-presentation-' + [Guid]::NewGuid().ToString('N'))
   $videoPresentationProfile = Join-Path $videoPresentationRoot 'profile'
-  New-Item -ItemType Directory -Force -Path $videoPresentationProfile | Out-Null
+  New-AuthoredResolutionProfile $videoPresentationProfile
   $logs = Join-Path $videoPresentationRoot 'logs'
   $report = Join-Path $videoPresentationRoot 'acceptance.txt'
   $arguments = @('--verify-ui-video-presentation', ('"{0}"' -f $report), '--profile-directory', ('"{0}"' -f $videoPresentationProfile), '--diagnostics-directory', ('"{0}"' -f $logs), '--verification-media', ('"{0}"' -f ([IO.Path]::GetFullPath($MediaFixturesRoot))))
-  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -WindowStyle Hidden -PassThru
+  $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe -Parent) -PassThru
   try {
     if (-not $process.WaitForExit(150000)) { throw 'Packaged Video presentation acceptance timed out' }
     $text = if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report -Raw } else { '' }
