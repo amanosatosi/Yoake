@@ -668,8 +668,8 @@
           <StackPanel Orientation="Horizontal" Spacing="3" Margin="0,0,5,0">
             <ToggleButton Classes="authoring" IsThreeState="True" IsChecked="{Binding Formatting.Bold, Mode=OneWay}" Command="{Binding Actions[text/format/bold]}" ToolTip.Tip="{Binding Actions[text/format/bold].Tooltip}"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.FormatBold}" /></ToggleButton>
             <ToggleButton Classes="authoring" IsThreeState="True" IsChecked="{Binding Formatting.Italic, Mode=OneWay}" Command="{Binding Actions[text/format/italic]}" ToolTip.Tip="{Binding Actions[text/format/italic].Tooltip}"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.FormatItalic}" /></ToggleButton>
-            <ToggleButton Classes="authoring" IsThreeState="True" IsChecked="{Binding Formatting.Underline, Mode=OneWay}" Command="{Binding Actions[text/format/underline]}" ToolTip.Tip="{Binding Actions[text/format/underline].Tooltip}"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.FormatUnderline}" /></ToggleButton>
-            <ToggleButton Classes="authoring" IsThreeState="True" IsChecked="{Binding Formatting.Strikeout, Mode=OneWay}" Command="{Binding Actions[text/format/strikeout]}" ToolTip.Tip="Strikeout"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.FormatStrikeout}" /></ToggleButton>
+            <ToggleButton Name="SubtitleUnderlineButton" ContextRequested="DecorationContextRequested" Classes="authoring" IsThreeState="True" IsChecked="{Binding Formatting.Underline, Mode=OneWay}" Command="{Binding Actions[text/format/underline]}" ToolTip.Tip="Underline — right-click for extensions"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.FormatUnderline}" /></ToggleButton>
+            <ToggleButton Name="SubtitleStrikeoutButton" ContextRequested="DecorationContextRequested" Classes="authoring" IsThreeState="True" IsChecked="{Binding Formatting.Strikeout, Mode=OneWay}" Command="{Binding Actions[text/format/strikeout]}" ToolTip.Tip="Strikeout — right-click for extensions"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.FormatStrikeout}" /></ToggleButton>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Margin="0,0,5,0">
             <Button Name="SubtitleFontButton" Command="{Binding Actions[text/format/font]}" Padding="5,0" ToolTip.Tip="Font family and size for selection"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.FormatFont}" /></Button>
@@ -708,6 +708,11 @@
 
         <Grid Grid.Row="1" Name="SubtitleTextEditors" ColumnDefinitions="*,0,0">
           <controls:AssTextBox Name="SubtitleText" help:ContextHelp.Topic="editor" Grid.Column="0" FoldTags="{Binding FoldEditorTags}" Watermark="Subtitle text" ToolTip.Tip="{Binding EditorBreakShortcutTip}" FontFamily="{DynamicResource YoakeUiEditorFontFamily}" FontSize="{DynamicResource YoakeUiEditorFontSize}" SyntaxHighlighting="{Binding SyntaxHighlighting}" BreaksInsideOverrides="{Binding BreaksInsideOverrides}" SourceText="{Binding EventEditorText, Mode=TwoWay}" IsReadOnly="{Binding IsDrawingGesture}" BetterView="{Binding BetterView}" ShowMotionData="{Binding ExpandMotionData}" MotionToggleCommand="{Binding Actions[edit/motion-block/toggle]}" MotionCopyCommand="{Binding Actions[edit/motion-block/copy]}" AcceptsReturn="True" ClearSelectionOnLostFocus="False" TextWrapping="Wrap" VerticalContentAlignment="Top" MinHeight="64" />
+          <Popup Name="DecorationPopup" Placement="BottomEdgeAlignedLeft" IsLightDismissEnabled="True">
+            <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="7">
+              <StackPanel Name="DecorationFlyoutContent" Width="274" Spacing="4" />
+            </Border>
+          </Popup>
           <Popup Name="AlignmentShortcutPopup" PlacementTarget="{Binding #SubtitleText}" Placement="Top"
                  IsLightDismissEnabled="False" IsHitTestVisible="False">
             <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="6">

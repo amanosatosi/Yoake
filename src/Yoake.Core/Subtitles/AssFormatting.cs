@@ -83,7 +83,22 @@ public static class AssFormatting
         var left = Boundary(text, Math.Min(start,end), start==end);
         var right = hasSelection ? Boundary(text,Math.Max(start,end),true) : left;
         var restore = State(text,right,style,resolve);
-        var prefix = Block(values); var suffix = hasSelection ? Block(values.Keys.ToDictionary(k=>k,k=>restore.GetValueOrDefault(k,""))) : "";
+        var prefix = Block(values);
+        var restored = values.Keys.ToDictionary(k=>k,k=>restore.GetValueOrDefault(k,""));
+        // Decoration properties are not ordinary ASS style fields. Restore the
+        // exact preceding inline values, or a bare tag for the active style.
+        if (hasSelection)
+            foreach (var decoration in new[] { "u", "s" })
+            {
+                var old = AssDecorationEditing.ReadInline(text, right, decoration);
+                foreach (var key in values.Keys.Where(k => AssDecorationEditing.IsProperty(decoration, k)))
+                    restored[key] = old.GetValueOrDefault(key, "");
+                // A solid fill clears an attached gradient. Restore its previous
+                // gradient *after* restoring the color, if there was one.
+                if (values.ContainsKey(decoration+"c") && old.TryGetValue(decoration+"grd", out var gradient))
+                    restored[decoration+"grd"] = gradient;
+            }
+        var suffix = hasSelection ? Block(restored) : "";
         var selected = text[left..right];
         // Existing static overrides in the selection must not cancel the chosen
         // formatting. Splice only these parameters; unknown tags stay byte exact.
@@ -91,6 +106,8 @@ public static class AssFormatting
         {
             var name = tag.Name == "c" ? "1c" : tag.Name;
             if (values.TryGetValue(name,out var value)) selected = selected[..tag.ValueStart] + value + selected[tag.End..];
+            else if ((name is "ugrd" or "sgrd") && values.TryGetValue(name[..1]+"c", out var solid))
+                selected = selected[..tag.End] + "\\" + name[..1] + "c" + solid + selected[tag.End..];
             else if (tag.Name is "r" or "alpha")
             {
                 // A global alpha must keep affecting the other three channels.
