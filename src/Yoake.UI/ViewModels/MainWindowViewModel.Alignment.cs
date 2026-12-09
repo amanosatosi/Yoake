@@ -41,6 +41,18 @@ public sealed partial class MainWindowViewModel
             }, CanAlign);
         }
 
+        Register("edit/mangetsu/alignment/cycle","Cycle horizontal text alignment",(_,token)=>
+        {
+            token.ThrowIfCancellationRequested();
+            if(Draft is null||ActiveEditor is null)return ValueTask.CompletedTask;
+            var style=StyleDefaultProperties.Read(ActiveEditor.Document,FormattingStyle.Name,"ta");
+            var fallback=int.TryParse(style,out var stored)&&stored>=1&&stored<=9?stored:2;
+            var (value,inherited)=AssAlignmentEditing.ReadLogicalLine(Draft.Text,Math.Min(TextSelectionStart,TextSelectionEnd),fallback);
+            var current=value==0?inherited:value;
+            var next=4+current%3;
+            FormatText("Cycle Mangetsu text alignment",(text,start,end,_)=>AssAlignmentEditing.SetLogicalLine(text,start,end,next));
+            return ValueTask.CompletedTask;
+        }, context=>CanAlign(context)&&SelectedEvent is {IsComment:false});
         Register("edit/mangetsu/alignment", "Mangetsu Text Alignment…", async (_, token) =>
         {
             if (Dialogs is null || Draft is null || ActiveEditor is null || CaptureFormattingTarget() is not { } current) return;

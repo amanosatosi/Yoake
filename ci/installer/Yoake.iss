@@ -28,7 +28,7 @@ ChangesAssociations=yes
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
-Name: "associations"; Description: "Add Yoake to Open with for .ass, .ssa and .srt files"; Flags: unchecked
+Name: "associations"; Description: "Add Yoake to Open with for subtitle and video files"; Flags: unchecked
 
 [Files]
 Source: "{#Payload}\*"; DestDir: "{app}"; Excludes: "yoake.portable"; Flags: ignoreversion recursesubdirs
@@ -46,6 +46,13 @@ Root: HKLM64; Subkey: "Software\Classes\Applications\Yoake.exe\shell\open\comman
 Root: HKLM64; Subkey: "Software\Classes\Applications\Yoake.exe\SupportedTypes"; ValueType: string; ValueName: ".ass"; Tasks: associations
 Root: HKLM64; Subkey: "Software\Classes\Applications\Yoake.exe\SupportedTypes"; ValueType: string; ValueName: ".ssa"; Tasks: associations
 Root: HKLM64; Subkey: "Software\Classes\Applications\Yoake.exe\SupportedTypes"; ValueType: string; ValueName: ".srt"; Tasks: associations
+Root: HKLM64; Subkey: "Software\Classes\Applications\Yoake.exe\SupportedTypes"; ValueType: string; ValueName: ".mkv"; Tasks: associations
+Root: HKLM64; Subkey: "Software\Classes\Applications\Yoake.exe\SupportedTypes"; ValueType: string; ValueName: ".mp4"; Tasks: associations
+Root: HKLM64; Subkey: "Software\Classes\Applications\Yoake.exe\SupportedTypes"; ValueType: string; ValueName: ".webm"; Tasks: associations
+Root: HKLM64; Subkey: "Software\Classes\Applications\Yoake.exe\SupportedTypes"; ValueType: string; ValueName: ".avi"; Tasks: associations
+Root: HKLM64; Subkey: "Software\Classes\Applications\Yoake.exe\SupportedTypes"; ValueType: string; ValueName: ".mov"; Tasks: associations
+Root: HKLM64; Subkey: "Software\Classes\Applications\Yoake.exe\SupportedTypes"; ValueType: string; ValueName: ".m4v"; Tasks: associations
+Root: HKLM64; Subkey: "Software\Classes\Applications\Yoake.exe\SupportedTypes"; ValueType: string; ValueName: ".ts"; Tasks: associations
 
 [Code]
 const
