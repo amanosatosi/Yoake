@@ -28,7 +28,13 @@ internal sealed class MotionInputVerification(MainWindow window, MainWindowViewM
                 Invoke(CommandIds.SubtitleNew);
                 model.Draft!.Text = @"{\pos(400,300)\an7\fs120\1c&HFF00FF&\future(opaque)}Track\Nမြန်မာ";
                 model.Draft.Start = "0:00:00.00"; model.Draft.End = "0:00:01.60"; Invoke(CommandIds.EditCommit);
-                model.ActiveEditor!.MarkSaved(); _original = model.ActiveEditor.Document.Serialize();
+                var editor = model.ActiveEditor!;
+                editor.SetScriptInfo(new Dictionary<string, string>
+                {
+                    ["PlayResX"] = "1920", ["PlayResY"] = "1080",
+                    ["LayoutResX"] = "1920", ["LayoutResY"] = "1080"
+                });
+                editor.MarkSaved(); _original = editor.Document.Serialize();
                 _loading = model.OpenVideoAsync(Path.Combine(fixtures, "motion.avi")); return false;
             case 1:
                 if (!_loading!.IsCompleted) { _stage--; return false; }
