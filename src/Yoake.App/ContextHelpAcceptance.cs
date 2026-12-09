@@ -19,12 +19,13 @@ internal sealed class ContextHelpAcceptance(IClassicDesktopStyleApplicationLifet
 {
     private readonly Pointer _mouse = new(701, PointerType.Mouse, true);
 
-    public void Start() => window.Opened += async (_, _) =>
+    public void Start() => window.Loaded += async (_, _) =>
     {
-        await Layout();
-        options.MarkStartupVerified();
         try
         {
+            await Layout();
+            options.MarkStartupVerified();
+            options.BeginAcceptancePhase("contextual help controls and pointer routing", 30);
             await Verify();
             options.FinishVerification("PASS: packaged contextual help key repeat, introduction, cursor, click suppression, dismissal, current bindings, grid/audio/video hit testing, Settings and deactivation.");
             desktop.Shutdown(0);
@@ -89,6 +90,7 @@ internal sealed class ContextHelpAcceptance(IClassicDesktopStyleApplicationLifet
         KeyEvent(newMenu, Key.Escape);
         file.IsSubMenuOpen = false;
 
+        options.BeginAcceptancePhase("contextual help media and Settings", 40);
         Require(await model.OpenMediaAsync(Path.Combine(options.VerificationMedia!, "av.avi")), "Load packaged audio/video fixture.");
         await Layout();
         var audio = window.FindControl<AudioWaveformControl>("AudioDisplay")!;

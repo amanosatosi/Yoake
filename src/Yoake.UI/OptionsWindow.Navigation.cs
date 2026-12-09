@@ -23,7 +23,7 @@ public sealed partial class OptionsWindow
 
     private static readonly SettingsPage[] SettingsPages =
     [
-        new("General", IconGeometries.ScriptProperties, ["Default Styles"]),
+        new("General", IconGeometries.ScriptProperties, ["Default Styles", "Import from Aegisub"]),
         new("Subtitle Editing", IconGeometries.SelectLines, ["Edit Box", "Subtitle Grid", "Character Counter"]),
         new("Audio", IconGeometries.AudioOpen, ["Timing", "Display", "Karaoke"]),
         new("Video", IconGeometries.VideoOpen, ["Playback & Navigation", "Visual Tools", "Resolution & Color Matrix"]),
@@ -183,7 +183,8 @@ public sealed partial class OptionsWindow
             ThemeColors = EqualArray(_draft.ThemeColors, _baseline.ThemeColors),
             EditorPreferences = _draft.EditorPreferences?.Normalize(),
             AutomationAutoloadDirectories = EqualArray(_draft.AutomationAutoloadDirectories, _baseline.AutomationAutoloadDirectories),
-            AutomationIncludeDirectories = EqualArray(_draft.AutomationIncludeDirectories, _baseline.AutomationIncludeDirectories)
+            AutomationIncludeDirectories = EqualArray(_draft.AutomationIncludeDirectories, _baseline.AutomationIncludeDirectories),
+            AutomationBaseDirectories = EqualArray(_draft.AutomationBaseDirectories, _baseline.AutomationBaseDirectories)
         };
         _applyButton.IsEnabled = !_applying && comparable != _baseline;
     }

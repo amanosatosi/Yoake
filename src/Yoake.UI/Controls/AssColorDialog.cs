@@ -8,6 +8,7 @@ using Yoake.UI.Icons;
 using Avalonia.Media;
 using Yoake.Core.Commands;
 using Yoake.Core.Logging;
+using Yoake.Core.Settings;
 using Yoake.Core.Subtitles;
 using Yoake.Native;
 using Yoake.UI.Commands;
@@ -28,7 +29,7 @@ public class AssColorDialog : Window
     private readonly Border _transparencyGradient=new();
     private readonly TextBlock _error=new(){TextWrapping=TextWrapping.Wrap,FontSize=11};
     private readonly RecentColorStore _recent;
-    private readonly CommandRegistry _commands=new(new FileAppLog(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Yoake","authoring.log")));
+    private readonly CommandRegistry _commands;
     private readonly ScreenColorDropper _dropper=new();
     private IPointer? _lastPointer;
     private bool _sync,_valid=true;
@@ -39,7 +40,9 @@ public class AssColorDialog : Window
     public AssColorDialog(AssColor color,string? historyPath=null,Func<Window,AssColor,bool,Task<bool>>? editGradient=null,bool embedded=false,
         Action<AssColor>? previewColor=null)
     {
-        _color=color;_recent=new(historyPath??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Yoake","recent-colors.txt"));
+        var paths = ApplicationPaths.ForCurrentProcess();
+        _commands = new(new FileAppLog(Path.Combine(paths.Logs, "authoring.log")));
+        _color=color;_recent=new(historyPath??Path.Combine(paths.User,"recent-colors.txt"));
         _lastPublished = color;
         ColorChanged = previewColor;
         Title="Select Color";Width=624;SizeToContent=SizeToContent.Height;CanResize=false;ShowInTaskbar=false;WindowStartupLocation=WindowStartupLocation.CenterOwner;FontSize=12;FontWeight=FontWeight.Normal;

@@ -344,8 +344,8 @@ public partial class MainWindow : Window, IEditorDialogs
     public async Task<AssColor?> ChooseLiveColorAsync(ColorEditorRequest request, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var recent = _model?.RecentColorsPath ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "Yoake", "recent-colors.txt");
+        var recent = _model?.RecentColorsPath ?? Path.Combine(Yoake.Core.Settings.ApplicationPaths.ForCurrentProcess().User,
+            "recent-colors.txt");
         async Task<bool> Gradient(Window owner, AssColor initial, bool corners)
         {
             if (request.BeginGradient?.Invoke() is not { } publish) return false;

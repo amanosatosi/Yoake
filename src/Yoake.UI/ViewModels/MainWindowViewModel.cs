@@ -97,6 +97,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     private UndoManager _undo => ActiveEditor?.Undo ?? _emptyUndo;
     private readonly IThemeService _theme;
     private readonly SettingsStore _settingsStore;
+    private readonly ApplicationPaths _paths;
     private readonly BackgroundJobService _jobs = new();
     private readonly Dictionary<Guid, DocumentState> _documents = [];
     private readonly SemaphoreSlim _videoRequestGate = new(1, 1);
@@ -287,10 +288,12 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             if (!_clockUpdateFromPlayback && _media?.HasVideo==true) _=RefreshVideoFrameAsync(time);
         }
     }
-    public MainWindowViewModel(CommandRegistry registry, WorkspaceManager workspace, UndoManager undo, IThemeService theme, SettingsStore settingsStore, AppSettings settings)
+    public MainWindowViewModel(CommandRegistry registry, WorkspaceManager workspace, UndoManager undo, IThemeService theme,
+        SettingsStore settingsStore, AppSettings settings, ApplicationPaths? paths = null)
     {
         _registry=registry; _workspace=workspace; _theme=theme; _settingsStore=settingsStore; _settings=settings.Normalize();
-        FontCatalog = new(Path.GetDirectoryName(Path.GetFullPath(settingsStore.Path))!);
+        _paths = paths ?? ApplicationPaths.ForProfile(AppContext.BaseDirectory, Path.GetDirectoryName(Path.GetFullPath(settingsStore.Path))!);
+        FontCatalog = new(_paths.User, _paths.Local);
         InitializeHotkeyCommands();
         RegisterApplicationCommands();
         RegisterUiFontCommands();
@@ -330,6 +333,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         RegisterFontCollectorCommands();
         RegisterMotionTrackingCommands();
         InitializeAutomationCommands();
+        RegisterInheritanceCommand();
         _registry.CommandFailed+=(_,e)=>SubtitleStatus=e.Exception.Message;
         _workspace.Changed+=OnWorkspaceChanged;
         CreateNewDocument();

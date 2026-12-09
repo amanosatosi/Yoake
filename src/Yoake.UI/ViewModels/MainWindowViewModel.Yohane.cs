@@ -14,8 +14,21 @@ internal sealed record YohaneGeneration(YohaneTimedLine[] Lines, double Inferenc
 
 public sealed partial class MainWindowViewModel
 {
-    private string YohaneDataDirectory => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_settingsStore.Path))!, "yohane");
-    internal string YohaneModelDirectory => _settings.YohaneModelDirectory ?? Path.Combine(YohaneDataDirectory, "model");
+    private string YohaneDataDirectory => Path.Combine(_paths.Local, "yohane");
+    internal string YohaneModelDirectory
+    {
+        get
+        {
+            var current = Path.Combine(YohaneDataDirectory, "model");
+            if (_settings.YohaneModelDirectory is { } configured)
+            {
+                try { return _paths.ResolvePersistent(configured, YohaneDataDirectory); }
+                catch (ArgumentException) when (_paths.IsPortable) { return current; }
+            }
+            var legacy = Path.Combine(_paths.User, "yohane", "model");
+            return !Directory.Exists(current) && Directory.Exists(legacy) ? legacy : current;
+        }
+    }
     internal YohaneDevice PreferredYohaneDevice => _settings.YohaneUseCuda ? YohaneDevice.NvidiaCuda : YohaneDevice.Cpu;
     internal void SaveYohaneDevice(YohaneDevice device)
     {
@@ -30,9 +43,9 @@ public sealed partial class MainWindowViewModel
     internal string SaveYohaneLocation(string value)
     {
         if (string.IsNullOrWhiteSpace(value)) throw new ArgumentException("Choose a local model folder.");
-        var path = Path.GetFullPath(value, YohaneDataDirectory);
+        var path = _paths.ResolvePersistent(value, YohaneDataDirectory);
         if (path == YohaneModelDirectory) return path;
-        var settings = _settings with { YohaneModelDirectory = path };
+        var settings = _settings with { YohaneModelDirectory = _paths.IsPortable ? Path.GetRelativePath(YohaneDataDirectory, path) : path };
         _settingsStore.Save(settings);
         _settings = settings;
         return path;

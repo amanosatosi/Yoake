@@ -40,8 +40,12 @@ public sealed partial class MainWindowViewModel
         if (_disposed) throw new ObjectDisposedException(nameof(MainWindowViewModel));
         static T Pick<T>(T before, T after, T current) => EqualityComparer<T>.Default.Equals(before, after) ? current : after;
         if(baseline.RecoveryDirectory!=edited.RecoveryDirectory&&!string.IsNullOrWhiteSpace(edited.RecoveryDirectory))
-            _=Path.GetFullPath(edited.RecoveryDirectory,Path.GetDirectoryName(Path.GetFullPath(_settingsStore.Path))!);
-        if((edited.AutomationAutoloadDirectories??[]).Concat(edited.AutomationIncludeDirectories??[]).Any(path=>path is null||path.Contains('\0')))
+        {
+            var recovery = _paths.ResolvePersistent(edited.RecoveryDirectory, _paths.User);
+            if (_paths.IsPortable) edited = edited with { RecoveryDirectory = Path.GetRelativePath(_paths.User, recovery) };
+        }
+        if((edited.AutomationAutoloadDirectories??[]).Concat(edited.AutomationIncludeDirectories??[]).Concat(edited.AutomationBaseDirectories??[])
+            .Any(path=>path is null||path.Contains('\0')))
             throw new ArgumentException("Automation paths must not contain null characters.");
         var currentSkin = AutomationPreferences.GlobalSkin;
         var baselineSkin = baseline.AutomationWorkspace?.GlobalSkin ?? DefaultAutomationPreferences.GlobalSkin;
@@ -112,14 +116,16 @@ public sealed partial class MainWindowViewModel
             HotkeyOverrides=Pick(baseline.HotkeyOverrides, edited.HotkeyOverrides, _settings.HotkeyOverrides),
             AutomationAutoloadDirectories=Pick(baseline.AutomationAutoloadDirectories, edited.AutomationAutoloadDirectories, _settings.AutomationAutoloadDirectories),
             AutomationIncludeDirectories=Pick(baseline.AutomationIncludeDirectories, edited.AutomationIncludeDirectories, _settings.AutomationIncludeDirectories),
+            AutomationBaseDirectories=Pick(baseline.AutomationBaseDirectories, edited.AutomationBaseDirectories, _settings.AutomationBaseDirectories),
             AutomationWorkspace = nextSkin == currentSkin ? _settings.AutomationWorkspace : AutomationPreferences with { GlobalSkin = nextSkin }
         }).Normalize();
         if(candidate.AudioVolumeLinked)candidate=candidate with {PlaybackVolume=Yoake.Core.Audio.AudioViewportMath.LinkedVolume(candidate.AudioIntensity??1)};
         // Validate before writing or publishing any preference.
         var profile = new HotkeyProfile(AegisubHotkeyDefaults.ForYoake(), candidate.HotkeyOverrides);
-        var recoveryDirectory = Path.GetFullPath(candidate.RecoveryDirectory ?? "recovery", Path.GetDirectoryName(Path.GetFullPath(_settingsStore.Path))!);
+        var recoveryDirectory = ResolveRecoveryDirectory(candidate.RecoveryDirectory);
         var pathsChanged = !AutomationAutoloadDirectories.SequenceEqual(candidate.AutomationAutoloadDirectories ?? DefaultAutomationAutoloadDirectories)
-            || !AutomationIncludeDirectories.SequenceEqual(candidate.AutomationIncludeDirectories ?? DefaultAutomationIncludeDirectories);
+            || !AutomationIncludeDirectories.SequenceEqual(candidate.AutomationIncludeDirectories ?? DefaultAutomationIncludeDirectories)
+            || !AutomationBaseDirectories.SequenceEqual(candidate.AutomationBaseDirectories ?? DefaultAutomationBaseDirectories);
         var recoveryChanged = AutosaveEnabled != candidate.AutosaveEnabled || AutosaveIntervalSeconds != candidate.AutosaveIntervalSeconds || RecoveryDirectory != recoveryDirectory;
         if (candidate.EditorPreferences?.BackupDirectory is { } backup) _ = ProfilePath(backup);
         if (candidate.EditorPreferences?.ScreenshotDirectory is { } screenshots) _ = ProfilePath(screenshots);
@@ -219,9 +225,12 @@ public sealed partial class MainWindowViewModel
         {
             OnPropertyChanged(nameof(AutomationAutoloadDirectories));
             OnPropertyChanged(nameof(AutomationIncludeDirectories));
+            OnPropertyChanged(nameof(AutomationBaseDirectories));
+            _automationReferenceState.Clear();
             try
             {
                 await RescanAutomationAsync(token);
+                foreach (var id in _documents.Keys.ToArray()) await SynchronizeDocumentAutomationAsync(id, token);
                 foreach (var item in _automationEntries.Where(e => e.DocumentId is not null).ToArray()) await ReloadAutomationScriptAsync(item, token);
             }
             catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException or OperationCanceledException)

@@ -14,12 +14,13 @@ namespace Yoake.App;
 internal sealed class YohaneAcceptance(IClassicDesktopStyleApplicationLifetime desktop, MainWindow window,
     MainWindowViewModel model, StartupOptions options)
 {
-    public void Start() => window.Opened += async (_, _) =>
+    public void Start() => window.Loaded += async (_, _) =>
     {
-        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-        options.MarkStartupVerified();
         try
         {
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            options.MarkStartupVerified();
+            options.BeginAcceptancePhase("Yohane model setup", 30);
             await Verify();
             options.FinishVerification("PASS: local-only Yohane setup, missing and incomplete model discovery, packaged worker, staged Toshiki correction/commit/undo/discard, and native Mangetsu ruby pixels with one timing timeline. Inference was not run.");
             desktop.Shutdown(0);
@@ -75,6 +76,7 @@ internal sealed class YohaneAcceptance(IClassicDesktopStyleApplicationLifetime d
         dialog.Close();
         Require(await opening, "Close Automatic K-Timing cleanly.");
 
+        options.BeginAcceptancePhase("Yohane timing review and native render", 45);
         var script = Path.Combine(profile, "yohane-review.ass");
         File.WriteAllText(script, "[Events]\nFormat: " + string.Join(',', AssDocument.EventFormat) + "\n" +
             "Dialogue: 0,0:00:00.00,0:00:00.65,Default,,0,0,0,,{\\future(x)}<思|おも>い\n" +

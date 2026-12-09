@@ -56,7 +56,7 @@ public sealed class StylesWindow : Window
         _script=editor;_currentLine=currentLine;_fontCatalog=fontCatalog??FontCatalogService.Default;_recordFontUse=recordFontUse;
         var fontSections = editor.Document.CaptureFontSectionLines();
         Preview.FontSource = new(() => string.Join("\n", fontSections));
-        var libraryFile=libraryPath??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Yoake","style-library.json");
+        var libraryFile=libraryPath??Path.Combine(Yoake.Core.Settings.ApplicationPaths.ForCurrentProcess().User,"style-library.json");
         _library=new(libraryFile);_recentColorsPath=Path.Combine(Path.GetDirectoryName(libraryFile)!,"recent-colors.txt");
         if(_library.Collections.Count==0)_library.Create("Personal");
         Title="Style Manager";FontWeight=FontWeight.Normal;FontSize=12;ShowInTaskbar=false;Width=1320;Height=740;MinWidth=940;MinHeight=570;WindowStartupLocation=WindowStartupLocation.CenterOwner;

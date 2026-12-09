@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using Yoake.Core.Hotkeys;
 using Yoake.Core.Settings;
@@ -58,6 +59,14 @@ public sealed partial class OptionsWindow : Window
         NameScope.SetNameScope(this, _names);
         Register(_navigation); Register(_search); Register(_status);
         var defaults = new AppSettings().Normalize();
+        var inheritance = new Button
+        {
+            Content = "Open Aegisub Inheritance…", Command = model.Actions[MainWindowViewModel.InheritanceCommand],
+            CommandParameter = this
+        };
+        Add("General/Import from Aegisub", "Aegisub Inheritance",
+            "Preview and copy scripts, settings and libraries from Aegisub.", inheritance, () => { }, () => { },
+            allowReset: false);
         ChoiceSetting("Appearance/Themes", "Theme", "Use the system appearance, light or dark colors.", "ThemePreference", Enum.GetValues<ThemePreference>(), s => s.Theme, (s,v) => s with { Theme=v }, defaults);
         var font = new FontPicker { Name="UiFontFamily", HorizontalAlignment=HorizontalAlignment.Stretch, Catalog=model.FontCatalog };
         Add("Appearance/Fonts", "Application UI font", "Search installed families or enter a name. Blank means System Default. Missing fonts fall back; subtitle styles and rendered ASS are independent.", font,
@@ -123,8 +132,9 @@ public sealed partial class OptionsWindow : Window
             (s, v) => s with { VideoDefaultZoomEighths = Array.IndexOf(videoZoomChoices, v) + 1 }, defaults);
         Toggle("Video/Playback & Navigation", "Force default video zoom", "Use the configured zoom when restoring a subtitle project's video view.",
             "ForceDefaultVideoZoom", s => s.ForceDefaultVideoZoom, (s, v) => s with { ForceDefaultVideoZoom = v }, defaults);
-        Paths("Automation/Script Loading", "Autoload directories", "One path per line. Keeps the existing Automation directory structure. Scripts use the Aegisub 3.2.2 API. Applying changed paths reloads scripts.", "AutomationAutoload",s=>s.AutomationAutoloadDirectories??MainWindowViewModel.DefaultAutomationAutoloadDirectories,(s,v)=>s with { AutomationAutoloadDirectories=v });
-        Paths("Automation/Script Loading", "Include directories", "One path per line; ?data and ?user aliases are supported.", "AutomationIncludes",s=>s.AutomationIncludeDirectories??MainWindowViewModel.DefaultAutomationIncludeDirectories,(s,v)=>s with { AutomationIncludeDirectories=v });
+        Paths("Automation/Script Loading", "Autoload directories", "Use separate lines or | between directories. Applying changed paths reloads scripts.", "AutomationAutoload",s=>s.AutomationAutoloadDirectories??MainWindowViewModel.DefaultAutomationAutoloadDirectories,(s,v)=>s with { AutomationAutoloadDirectories=v });
+        Paths("Automation/Script Loading", "Include directories", "Additional include and module paths. Use ?user, ?data, or absolute paths.", "AutomationIncludes",s=>s.AutomationIncludeDirectories??MainWindowViewModel.DefaultAutomationIncludeDirectories,(s,v)=>s with { AutomationIncludeDirectories=v });
+        Paths("Automation/Script Loading", "Base directories", "Search order for base-relative scripts attached to subtitle documents.", "AutomationBases",s=>s.AutomationBaseDirectories??MainWindowViewModel.DefaultAutomationBaseDirectories,(s,v)=>s with { AutomationBaseDirectories=v });
         AddAutomationAppearanceSettings(defaults);
         Toggle("Backup & Recovery", "Automatically save recovery snapshots", "Retain up to ten versions per document within a 512 MiB profile budget.", "AutosaveEnabled",s=>s.AutosaveEnabled==true,(s,v)=>s with { AutosaveEnabled=v }, defaults);
         Number("Backup & Recovery", "Autosave interval", "Seconds between recovery snapshots. Does not overwrite the original subtitle file.", "AutosaveInterval",1,86400,s=>s.AutosaveIntervalSeconds!.Value,(s,v)=>s with { AutosaveIntervalSeconds=(int)v }, defaults);
@@ -262,8 +272,31 @@ public sealed partial class OptionsWindow : Window
     }
     private void Paths(string category,string label,string description,string name,Func<AppSettings,string[]> get,Func<AppSettings,string[],AppSettings> set)
     {
-        var control=TextSetting(category,label,description,name,s=>string.Join(Environment.NewLine,get(s)),(s,v)=>set(s,v.Split(['\r','\n'],StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries)),new AppSettings());
-        control.AcceptsReturn=true;control.TextWrapping=TextWrapping.Wrap;control.MinHeight=85;
+        var input = new TextBox { Name = name, AcceptsReturn = true, MinHeight = 58, TextWrapping = TextWrapping.Wrap };
+        var browse = new Button { Content = "Add folder…", VerticalAlignment = VerticalAlignment.Top };
+        var row = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 5 };
+        row.Children.Add(input);
+        Grid.SetColumn(browse, 1);
+        row.Children.Add(browse);
+        Register(input);
+        Add(category, label, description, row, () => input.Text = string.Join(Environment.NewLine, get(_draft)),
+            () => _draft = set(_draft, get(new AppSettings())), fullWidth: true, focusTarget: input);
+        input.TextChanging += (_, _) =>
+        {
+            if (!_loading)
+                _draft = set(_draft, Yoake.Core.Automation.AutomationPathResolver.SplitSearchPaths([input.Text ?? ""]).ToArray());
+        };
+        browse.Click += async (_, _) =>
+        {
+            try
+            {
+                var folders = await StorageProvider.OpenFolderPickerAsync(new() { Title = label, AllowMultiple = true });
+                foreach (var folder in folders)
+                    if (folder.TryGetLocalPath() is { } path)
+                        input.Text = string.Join(Environment.NewLine, new[] { input.Text, path }.Where(v => !string.IsNullOrWhiteSpace(v)));
+            }
+            catch (Exception error) { _status.Text = error.Message; }
+        };
     }
     private void ChoiceSetting<T>(string category,string label,string description,string name,T[] values,Func<AppSettings,T> get,Func<AppSettings,T,AppSettings> set,AppSettings defaults)
     {

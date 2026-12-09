@@ -11,10 +11,8 @@ public static class SettingsPathResolver
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(executableDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(roamingAppDataDirectory);
-        var portableMarker = Path.Combine(executableDirectory, "yoake.portable");
-        return File.Exists(portableMarker)
-            ? Path.Combine(executableDirectory, "config", "settings.json")
-            : Path.Combine(roamingAppDataDirectory, "Yoake", "settings.json");
+        return ApplicationPaths.Resolve(executableDirectory, roamingAppDataDirectory, roamingAppDataDirectory,
+            System.IO.Path.GetTempPath()).Settings;
     }
 }
 
@@ -76,7 +74,7 @@ public sealed class SettingsStore(string path)
         var audioStopMigrated=false;
         var ratio = defaults.MainSplitRatio; var height = defaults.GridHeight;
         double? volume=null,audioHeight=null,intensity=null,audioSpan=null;var muted=false;var linked=false;double[]? compact=null,styleSplit=null,gridOverrides=null;
-        string[]? autoload=null,includes=null;string? uiFontFamily=null;double? uiFontSize=null;
+        string[]? autoload=null,includes=null,automationBases=null;string? uiFontFamily=null;double? uiFontSize=null;
         Yoake.Core.Automation.AutomationWorkspacePreferences? automationWorkspace = null;
         bool? audioSpectrum=null,audioAutoScroll=null;
         bool? audioAutoCommit=null,audioAutoNext=null;
@@ -153,6 +151,7 @@ public sealed class SettingsStore(string path)
                 case "audioLeadOut":if(TryReadInt(member.Value,out var leadOut))audioLeadOut=leadOut;break;
                 case "automationAutoloadDirectories":autoload=ReadPaths(member.Value);break;
                 case "automationIncludeDirectories":includes=ReadPaths(member.Value);break;
+                case "automationBaseDirectories":automationBases=ReadPaths(member.Value);break;
                 case "automationWorkspace":
                     try { automationWorkspace=JsonSerializer.Deserialize(member.Value, SettingsJsonContext.Default.AutomationWorkspacePreferences); }
                     catch (JsonException) { }
@@ -182,7 +181,7 @@ public sealed class SettingsStore(string path)
             PlaybackVolume=volume,PlaybackMuted=muted,AudioDisplayHeight=audioHeight,AudioIntensity=intensity,AudioWindowSeconds=audioSpan,AudioVolumeLinked=linked,AudioSpectrum=audioSpectrum,AudioAutoScroll=audioAutoScroll,
             AudioAutoCommit=audioAutoCommit,AudioAutoNext=audioAutoNext,AudioDefaultDuration=audioDefaultDuration,AudioLeadIn=audioLeadIn,AudioLeadOut=audioLeadOut,
             AudioRangeMoveGesture=rangeMove,DialogTimeAutoPreview=dialogTimePreview,JoinNextAutoPreview=joinNextPreview,
-            AutomationAutoloadDirectories=autoload,AutomationIncludeDirectories=includes,AutomationWorkspace=automationWorkspace,CompactGridColumnWidths=compact,GridColumnWidthOverrides=gridOverrides,StyleSplitWeights=styleSplit };
+            AutomationAutoloadDirectories=autoload,AutomationIncludeDirectories=includes,AutomationBaseDirectories=automationBases,AutomationWorkspace=automationWorkspace,CompactGridColumnWidths=compact,GridColumnWidthOverrides=gridOverrides,StyleSplitWeights=styleSplit };
     }
 
     private static string[]? ReadPaths(JsonElement value) => value.ValueKind==JsonValueKind.Array

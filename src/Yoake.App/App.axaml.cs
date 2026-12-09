@@ -33,9 +33,8 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var settingsPath = _startup.ProfileDirectory is { } profile ? System.IO.Path.Combine(profile, "settings.json") : SettingsPathResolver.Resolve(
-                AppContext.BaseDirectory,
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
+            var paths = _startup.Paths;
+            var settingsPath = paths.Settings;
             StartupDiagnostics.Checkpoint($"Settings path resolved: {settingsPath}");
             if (_startup.AutomationLoadingAcceptance) AutomationLoadingAcceptance.Prepare(_startup.ProfileDirectory!);
             var settingsStore = new SettingsStore(settingsPath);
@@ -44,9 +43,7 @@ public partial class App : Application
             StartupDiagnostics.Checkpoint("Settings loaded and normalized");
             UiFontResources.Apply(settings.UiFontFamily, settings.UiFontSize, settings.EditorPreferences);
 
-            var logPath = System.IO.Path.Combine(
-                System.IO.Path.GetDirectoryName(settingsPath) ?? AppContext.BaseDirectory,
-                "logs", "yoake.log");
+            var logPath = System.IO.Path.Combine(paths.Logs, "yoake.log");
             IAppLog log = new FileAppLog(logPath);
             log.Info("Yoake foundation starting.");
             StartupDiagnostics.Checkpoint("Logger initialized");
@@ -60,13 +57,13 @@ public partial class App : Application
             StartupDiagnostics.Checkpoint("Undo constructed");
             _backgroundJobs = new BackgroundJobService();
             var theme = new ThemeService();
-            theme.LoadVisualPalette(System.IO.Path.GetDirectoryName(settingsPath) ?? AppContext.BaseDirectory, log.Info);
+            theme.LoadVisualPalette(paths.User, log.Info);
             theme.ApplyColors(settings.ThemeColors);
             theme.Apply(settings.Theme);
             StartupDiagnostics.Checkpoint($"Theme applied: {settings.Theme}");
 
             StartupDiagnostics.Checkpoint("MainWindowViewModel constructing");
-            var viewModel = new MainWindowViewModel(registry, workspace, undo, theme, settingsStore, settings);
+            var viewModel = new MainWindowViewModel(registry, workspace, undo, theme, settingsStore, settings, paths);
             var contextualHelp = new ContextHelpController(() => viewModel.HotkeyProfile,
                 id => viewModel.Actions.TryGetValue(id, out var command) && command is Yoake.UI.Commands.RegistryCommand action
                     ? action.Label : id);
@@ -95,7 +92,12 @@ public partial class App : Application
                     if (_startup.VerificationReport is null)
                     {
                         StartupDiagnostics.Complete();
-                        _ = viewModel.RestoreStartupSubtitleAsync();
+                        if (_startup.OpenSubtitlePath is { } subtitlePath)
+                            _ = registry.InvokeAsync(CommandIds.SubtitleOpen, new(viewModel.ActiveDocumentId), subtitlePath);
+                        else
+                            _ = viewModel.RestoreStartupSubtitleAsync();
+                        if (!_startup.NonInteractive && _startup.ProfileDirectory is null && _startup.OpenSubtitlePath is null)
+                            _ = OfferInheritanceAsync(window, viewModel, paths);
                     }
                 }, DispatcherPriority.Background);
             };
@@ -142,5 +144,19 @@ public partial class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private static async Task OfferInheritanceAsync(MainWindow window, MainWindowViewModel model, ApplicationPaths paths)
+    {
+        var marker = Path.Combine(paths.User, "inheritance-offered");
+        try
+        {
+            if (File.Exists(marker)) return;
+            Directory.CreateDirectory(paths.User);
+            using (new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
+            await model.Registry.InvokeAsync(MainWindowViewModel.InheritanceCommand, new(model.ActiveDocumentId), window);
+        }
+        catch (IOException) when (File.Exists(marker)) { }
+        catch (Exception error) { model.Registry.ReportFailure(MainWindowViewModel.InheritanceCommand, error); }
     }
 }

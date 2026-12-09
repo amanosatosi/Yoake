@@ -126,6 +126,7 @@ public sealed record AppSettings
     public double[]? StyleWindowSize {get;init;}
     public string[]? AutomationAutoloadDirectories { get; init; }
     public string[]? AutomationIncludeDirectories { get; init; }
+    public string[]? AutomationBaseDirectories { get; init; }
     public Yoake.Core.Automation.AutomationWorkspacePreferences? AutomationWorkspace { get; init; }
 
     [JsonExtensionData]
@@ -174,7 +175,9 @@ public sealed record AppSettings
             VideoDefaultZoomEighths=VideoDefaultZoomEighths is >=1 and <=24?VideoDefaultZoomEighths:8,
             ShiftPreferences=ShiftPreferences?.Normalize()??new SubtitleShiftPreferences(),
             ShiftHistory=(ShiftHistory??[]).Where(entry=>entry is not null&&entry.Preferences is not null&&entry.Document is {Length:<=512}&&entry.Rows is {Length:<=4096}).Take(50).Select(entry=>entry with{Preferences=entry.Preferences.Normalize()}).ToArray(),
-            AutomationAutoloadDirectories=NormalizePaths(AutomationAutoloadDirectories), AutomationIncludeDirectories=NormalizePaths(AutomationIncludeDirectories),
+            AutomationAutoloadDirectories=NormalizeAutomationPaths(AutomationAutoloadDirectories),
+            AutomationIncludeDirectories=NormalizeAutomationPaths(AutomationIncludeDirectories),
+            AutomationBaseDirectories=NormalizeAutomationPaths(AutomationBaseDirectories),
             GridColumnWidthOverrides=GridColumnWidthOverrides is {Length:10} overrides&&overrides.All(w=>double.IsFinite(w)&&(w==0||w>=24&&w<=600))?overrides:null,
             AutomationWorkspace=AutomationWorkspace?.Normalize(),
             CompactGridColumnWidths=CompactGridColumnWidths is {Length:7} compact&&compact.All(w=>double.IsFinite(w)&&w>=24&&w<=600)?compact:null,
@@ -219,6 +222,8 @@ public sealed record AppSettings
             AudioLeadOut=AudioLeadOut is >=0 and <=60000?AudioLeadOut:350,
             MainSplitRatio = ratio, GridHeight = height, SchemaVersion = SchemaVersion > 0 ? SchemaVersion : defaults.SchemaVersion };
     }
+    private static string[]? NormalizeAutomationPaths(string[]? paths) => paths is null ? null :
+        NormalizePaths(Yoake.Core.Automation.AutomationPathResolver.SplitSearchPaths(paths.Where(path => path is not null)).ToArray());
     private static string[]? NormalizePaths(string[]? paths) => paths?.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     private static string[] NormalizeSearchHistory(string[]? entries, int limit) =>
         (entries ?? []).Where(entry => entry is { Length: >0 and <=4096 }).Distinct(StringComparer.Ordinal).Take(limit).ToArray();

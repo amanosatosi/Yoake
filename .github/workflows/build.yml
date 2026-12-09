@@ -43,7 +43,7 @@ jobs:
         run: |
           $tokens = $null
           $parseErrors = $null
-          foreach ($path in @('ci/package_windows.ps1', 'ci/acceptance_windows.ps1', 'ci/setup_msvc.ps1')) {
+          foreach ($path in @('ci/package_windows.ps1', 'ci/build_windows_installer.ps1', 'ci/acceptance_distributions_windows.ps1', 'ci/acceptance_windows.ps1', 'ci/setup_msvc.ps1')) {
             $script = (Resolve-Path $path).Path
             $null = [System.Management.Automation.Language.Parser]::ParseFile($script, [ref]$tokens, [ref]$parseErrors)
             if ($parseErrors.Count -gt 0) {
@@ -339,45 +339,87 @@ jobs:
         run: python ci/create_myanmar_font_fixtures.py artifacts/editor-fixtures
       - name: Configure desktop for default workspace verification
         run: .\ci\set_ui_verification_display.ps1
+      - name: Cache pinned Inno Setup bootstrap
+        uses: actions/cache@v6
+        with:
+          path: .ci-cache/inno-setup
+          key: yoake-inno-setup-6.7.1-4d11e8050b61
+      - name: Build installer from the verified Windows payload
+        id: windows_installer
+        if: ${{ !cancelled() && steps.portable_native.conclusion == 'success' }}
+        shell: pwsh
+        env:
+          YOAKE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          $toolRoot = (New-Item -ItemType Directory -Force -Path .ci-cache/inno-setup).FullName
+          $bootstrap = Join-Path $toolRoot 'innosetup-6.7.1.exe'
+          if (!(Test-Path -LiteralPath $bootstrap)) {
+            Invoke-WebRequest -Uri 'https://files.jrsoftware.org/is/6/innosetup-6.7.1.exe' -OutFile $bootstrap
+          }
+          if ((Get-FileHash -LiteralPath $bootstrap).Hash -ne '4D11E8050B6185E0D49BD9E8CC661A7A59F44959A621D31D11033124C4E8A7B0') {
+            throw 'Inno Setup bootstrap hash did not match the pinned version.'
+          }
+          $toolkit = Join-Path $toolRoot 'compiler'
+          $process = Start-Process -FilePath $bootstrap -ArgumentList "/PORTABLE=1 /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$toolkit`"" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Inno Setup bootstrap failed: $($process.ExitCode)" }
+          $parameters = @{
+            Payload = 'artifacts/Yoake'; OutputRoot = 'artifacts'; Compiler = (Join-Path $toolkit 'ISCC.exe')
+            Revision = $env:YOAKE_REVISION; BuildNumber = $env:GITHUB_RUN_NUMBER
+          }
+          .\ci\build_windows_installer.ps1 @parameters
+          .\ci\build_windows_installer.ps1 @parameters -LifecycleFixture
+      - name: Verify installed and portable NativeAOT distributions
+        id: windows_distributions
+        if: ${{ !cancelled() && steps.windows_installer.conclusion == 'success' }}
+        shell: pwsh
+        env:
+          YOAKE_WIN32_COMPOSITION: default
+        run: .\ci\acceptance_distributions_windows.ps1 -OutputRoot artifacts
       - name: Verify packaged F1 contextual help
         if: ${{ !cancelled() && steps.portable_native.conclusion == 'success' }}
         shell: pwsh
+        env:
+          YOAKE_WIN32_COMPOSITION: default
         run: |
           $output = New-Item -ItemType Directory -Force -Path artifacts/context-help-verification
           $report = Join-Path $output.FullName 'verification.txt'
           $profile = Join-Path $output.FullName 'profile'
           $fixtures = (Resolve-Path artifacts/editor-fixtures).Path
-          $arguments = '--verify-ui-context-help "{0}" --profile-directory "{1}" --verification-media "{2}"' -f $report, $profile, $fixtures
-          $process = Start-Process -FilePath (Resolve-Path artifacts/Yoake/Yoake.exe).Path -ArgumentList $arguments -WindowStyle Hidden -PassThru
+          $arguments = '--verify-ui-context-help "{0}" --profile-directory "{1}" --verification-media "{2}" --diagnostics-directory "{3}"' -f $report, $profile, $fixtures, (Join-Path $output.FullName 'logs')
+          $process = Start-Process -FilePath (Resolve-Path artifacts/Yoake/Yoake.exe).Path -ArgumentList $arguments -PassThru
           try {
-            if (-not $process.WaitForExit(60000)) { throw 'Packaged contextual help verification timed out.' }
+            if (-not $process.WaitForExit(125000)) { throw 'Packaged contextual help verification exceeded the application watchdog deadline.' }
             if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
             if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report) -or
                 (Get-Content -LiteralPath $report -Raw) -notmatch '(?m)^PASS:') {
               throw "Packaged contextual help verification failed: $($process.ExitCode)"
             }
           } finally {
+            Get-ChildItem -LiteralPath (Join-Path $output.FullName 'logs') -Filter '*.log' -ErrorAction SilentlyContinue | Get-Content
             if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
             $process.Dispose()
           }
       - name: Verify packaged optional Yohane setup and Toshiki timing review
         if: ${{ !cancelled() && steps.portable_native.conclusion == 'success' }}
         shell: pwsh
+        env:
+          YOAKE_WIN32_COMPOSITION: default
         run: |
           $output = New-Item -ItemType Directory -Force -Path artifacts/yohane-verification
           $report = Join-Path $output.FullName 'verification.txt'
           $profile = Join-Path $output.FullName 'profile'
           $fixtures = (Resolve-Path artifacts/editor-fixtures).Path
-          $arguments = '--verify-ui-yohane "{0}" --profile-directory "{1}" --verification-media "{2}"' -f $report, $profile, $fixtures
-          $process = Start-Process -FilePath (Resolve-Path artifacts/Yoake/Yoake.exe).Path -ArgumentList $arguments -WindowStyle Hidden -PassThru
+          $arguments = '--verify-ui-yohane "{0}" --profile-directory "{1}" --verification-media "{2}" --diagnostics-directory "{3}"' -f $report, $profile, $fixtures, (Join-Path $output.FullName 'logs')
+          $process = Start-Process -FilePath (Resolve-Path artifacts/Yoake/Yoake.exe).Path -ArgumentList $arguments -PassThru
           try {
-            if (-not $process.WaitForExit(60000)) { throw 'Packaged Yohane verification timed out.' }
+            if (-not $process.WaitForExit(125000)) { throw 'Packaged Yohane verification exceeded the application watchdog deadline.' }
             if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
             if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report) -or
                 (Get-Content -LiteralPath $report -Raw) -notmatch '(?m)^PASS:') {
               throw "Packaged Yohane verification failed: $($process.ExitCode)"
             }
           } finally {
+            Get-ChildItem -LiteralPath (Join-Path $output.FullName 'logs') -Filter '*.log' -ErrorAction SilentlyContinue | Get-Content
             if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
             $process.Dispose()
           }
@@ -561,11 +603,11 @@ jobs:
           }
       - name: Download pre-change Automation loading benchmark package
         id: automation_benchmark_baseline
-        if: ${{ !cancelled() && steps.portable_native.conclusion == 'success' && (inputs.automation_loading_baseline_run != '' || contains(github.event.head_commit.message, '[automation-loading-benchmark]')) }}
+        if: ${{ !cancelled() && steps.portable_native.conclusion == 'success' && (inputs.automation_loading_baseline_run != '' || contains(github.event.head_commit.message, '[automation-loading-benchmark]') || contains(github.event.head_commit.message, '[windows-distribution-benchmark]')) }}
         uses: actions/download-artifact@v8
         with:
           name: Yoake-Windows-x64-NativeAOT-portable
-          run-id: ${{ inputs.automation_loading_baseline_run || '46758088187' }}
+          run-id: ${{ inputs.automation_loading_baseline_run || (contains(github.event.head_commit.message, '[windows-distribution-benchmark]') && '48190971873' || '46758088187') }}
           github-token: ${{ github.token }}
           path: artifacts/automation-loading-baseline
       - name: Compare Automation loading on the same Windows runner
@@ -573,7 +615,8 @@ jobs:
         shell: pwsh
         run: |
           $baseline = 'artifacts/automation-loading-baseline'
-          Expand-Archive -LiteralPath "$baseline/Yoake-Windows-x64-portable.zip" -DestinationPath "$baseline/package"
+          $zip = Get-ChildItem -LiteralPath $baseline -Filter '*portable.zip' -File | Select-Object -First 1
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath "$baseline/package"
           $old = Get-ChildItem -LiteralPath "$baseline/package" -Filter Yoake.exe -Recurse | Select-Object -First 1
           .\ci\benchmark_automation_loading.ps1 -Baseline $old.FullName -Candidate artifacts/Yoake/Yoake.exe -Output artifacts/automation-loading-measurements
       - uses: actions/upload-artifact@v7
@@ -617,6 +660,19 @@ jobs:
         if: ${{ always() && steps.portable_package.conclusion == 'success' && steps.portable_native.conclusion == 'success' }}
         with:
           name: Yoake-Windows-x64-NativeAOT-portable
-          path: artifacts/Yoake-Windows-x64-portable.zip
+          path: artifacts/Yoake-x64-portable.zip
           if-no-files-found: error
           compression-level: 0
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && steps.windows_installer.conclusion == 'success' }}
+        with:
+          name: Yoake-Windows-x64-NativeAOT-installer
+          path: artifacts/Yoake-x64-setup.exe
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && steps.windows_installer.conclusion == 'success' }}
+        with:
+          name: Yoake-Windows-x64-distribution-verification
+          path: artifacts/distribution-verification/
+          if-no-files-found: warn

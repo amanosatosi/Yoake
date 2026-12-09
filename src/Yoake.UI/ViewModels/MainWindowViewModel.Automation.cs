@@ -47,12 +47,18 @@ public sealed partial class MainWindowViewModel
     private IAppLog _automationLog = null!;
     private readonly bool _automationDiagnosticsEnabled = Environment.GetEnvironmentVariable("YOAKE_AUTOMATION_DIAGNOSTICS") == "1";
     public IAutomationRuntimeProvider AutomationRuntimeProvider { get; set; } = new LuaAutomationProvider(Path.Combine(AppContext.BaseDirectory, "automation", "host.lua"));
-    public string AutomationBaseDirectory => Path.Combine(AppContext.BaseDirectory, "automation");
-    public string AutomationUserDirectory => Path.Combine(Path.GetDirectoryName(_settingsStore.Path)!, "automation");
+    public string AutomationBaseDirectory => Path.Combine(_paths.Data, "automation");
+    public string AutomationUserDirectory => Path.Combine(_paths.User, "automation");
     public static readonly string[] DefaultAutomationAutoloadDirectories = ["?data/automation/autoload", "?user/automation/autoload", "?data/automation-3.5-above/depctrl-autoload", "?user/automation-3.5-above/autoload"];
     public static readonly string[] DefaultAutomationIncludeDirectories = ["?user/automation/include", "?data/automation/include"];
+    public static readonly string[] DefaultAutomationBaseDirectories = ["?data/automation", "?user/automation"];
     public IReadOnlyList<string> AutomationAutoloadDirectories => _settings.AutomationAutoloadDirectories ?? DefaultAutomationAutoloadDirectories;
     public IReadOnlyList<string> AutomationIncludeDirectories => _settings.AutomationIncludeDirectories ?? DefaultAutomationIncludeDirectories;
+    public IReadOnlyList<string> AutomationBaseDirectories => _settings.AutomationBaseDirectories ?? DefaultAutomationBaseDirectories;
+
+    private string[] ResolvedAutomationBases(Guid? id) => AutomationBaseDirectories
+        .Select(path => AutomationPathResolver.DecodeTokenPath(path, AutomationTokens(id)))
+        .Where(Path.IsPathFullyQualified).DefaultIfEmpty(AutomationBaseDirectory).ToArray();
     public IReadOnlyList<AutomationScriptItem> AutomationScripts => _automationEntries.Where(e => e.DocumentId is null || e.DocumentId == _activeId).ToArray();
     public IReadOnlyList<AutomationMenuEntry> AutomationMacros => _activeId is { } id
         ? _automationCatalog.Macros(id).Select(b => new AutomationMenuEntry(b.CommandId, b.Macro.Name, b.Validation.Help ?? b.Macro.Description,
@@ -61,7 +67,7 @@ public sealed partial class MainWindowViewModel
 
     private void InitializeAutomationCommands()
     {
-        _automationLog = new FileAppLog(Path.Combine(Path.GetDirectoryName(_settingsStore.Path)!, "automation.log"));
+        _automationLog = new FileAppLog(Path.Combine(_paths.Logs, "automation.log"));
         _automationCatalog = new(_registry, ExecuteAutomationMacroAsync);
         _automationCatalog.Changed += (_, _) => { OnPropertyChanged(nameof(AutomationScripts)); OnPropertyChanged(nameof(AutomationMacros)); };
         void Register(string id, string label, Func<CommandInvocation, CancellationToken, ValueTask> execute, Func<CommandContext, bool>? available = null)
@@ -130,7 +136,7 @@ public sealed partial class MainWindowViewModel
                 if (!CommitDraft()) return;
                 var session = _workspace.Documents.Single(s => s.Id == id);
                 var value = LocalAutomationReferences(_documents[id].Editor.Document);
-                var reference = AutomationScriptReference.Encode(path, session.Path, AutomationBaseDirectory);
+                var reference = AutomationScriptReference.Encode(path, session.Path, ResolvedAutomationBases(id)[0]);
                 var added = value.Length == 0 ? reference : value + "|" + reference;
                 _documents[id].Editor.SetProjectProperties(new Dictionary<string, string> { ["Automation Scripts"] = added });
                 await SynchronizeDocumentAutomationAsync(id, token);
@@ -184,15 +190,15 @@ public sealed partial class MainWindowViewModel
     private IReadOnlyDictionary<string, string> AutomationTokens(Guid? documentId)
     {
         var session = _workspace.Documents.FirstOrDefault(s => s.Id == documentId);
-        var media = documentId is { } id && _documents.TryGetValue(id, out var state) ? state.Media?.VideoSourcePath : null;
+        var media = documentId is { } id && _documents.TryGetValue(id, out var state) ? state.Media : null;
         return new Dictionary<string, string>
         {
-            ["?data"] = AppContext.BaseDirectory, ["?local"] = Path.GetDirectoryName(_settingsStore.Path)!,
-            ["?user"] = Path.GetDirectoryName(_settingsStore.Path)!, ["?temp"] = Path.GetTempPath(),
-            ["?dictionary"] = Path.Combine(AppContext.BaseDirectory, "dictionaries"),
+            ["?data"] = _paths.Data, ["?local"] = _paths.Local,
+            ["?user"] = _paths.User, ["?temp"] = _paths.Temp,
+            ["?dictionary"] = Path.Combine(_paths.Data, "dictionaries"),
             ["?script"] = session?.Path is { } script ? Path.GetDirectoryName(script)! : "",
-            ["?audio"] = media is null ? "" : Path.GetDirectoryName(media)!,
-            ["?video"] = media is null ? "" : Path.GetDirectoryName(media)!
+            ["?audio"] = media?.AudioSourcePath is { } audio ? Path.GetDirectoryName(audio) ?? "" : "",
+            ["?video"] = media?.VideoSourcePath is { } video ? Path.GetDirectoryName(video) ?? "" : ""
         };
     }
 

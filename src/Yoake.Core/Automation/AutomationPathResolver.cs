@@ -5,6 +5,7 @@ public sealed class AutomationPathResolver
     private readonly string _masterDirectory;
     private readonly IReadOnlyDictionary<string, string> _tokens;
     private readonly string[] _configuredIncludes;
+    private readonly string? _trustedInclude;
     private readonly bool _modernDirectory;
     private readonly bool _modern;
     public bool IsModern => _modern;
@@ -19,7 +20,7 @@ public sealed class AutomationPathResolver
         if (!Path.IsPathFullyQualified(masterScript)) throw new ArgumentException("Master script path must be absolute.");
         _masterDirectory = Path.GetDirectoryName(Path.GetFullPath(masterScript))!;
         _tokens = tokens ?? new Dictionary<string, string>();
-        _configuredIncludes = configuredIncludes.ToArray();
+        _configuredIncludes = SplitSearchPaths(configuredIncludes).ToArray();
         CompatibilityOverride = compatibilityOverride;
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var modernRoots = new[] { "?user", "?data" }.Where(_tokens.ContainsKey)
@@ -27,6 +28,8 @@ public sealed class AutomationPathResolver
         _modernDirectory = modernRoots.Any(root => IsWithin(masterScript, root));
         Compatibility = compatibilityOverride ?? (_modernDirectory ? AutomationCompatibility.Aegisub35 : AutomationCompatibility.Aegisub322);
         _modern = Compatibility != AutomationCompatibility.Aegisub322;
+        if (_tokens.TryGetValue("?data", out var data))
+            _trustedInclude = Path.Combine(data, _modern ? "automation-3.5-above" : "automation", "include");
         var includes = _modern ? modernRoots.Select(root => Path.Combine(root, "include")).Concat(_configuredIncludes.Select(DecodePath)) : _configuredIncludes.Select(DecodePath);
         IncludeDirectories = new[] { _masterDirectory }.Concat(includes
             .Where(p => Path.IsPathFullyQualified(p) && Directory.Exists(p)).Select(Path.GetFullPath)).Distinct(comparer).ToArray();
@@ -65,16 +68,33 @@ public sealed class AutomationPathResolver
 
     public string DecodePath(string path)
     {
-        path = RewriteProfilePath(path);
-        foreach (var token in new[] { "?audio", "?data", "?dictionary", "?local", "?script", "?temp", "?user", "?video" })
-            if (path.StartsWith(token, StringComparison.Ordinal) && _tokens.TryGetValue(token, out var root) && root.Length > 0)
-                return Path.Combine(root, path[token.Length..].TrimStart('/', '\\').Replace('/', Path.DirectorySeparatorChar));
-        return path.Replace('/', Path.DirectorySeparatorChar);
+        return DecodeTokenPath(RewriteProfilePath(path), _tokens);
     }
+
+    public static IEnumerable<string> SplitSearchPaths(IEnumerable<string> values) =>
+        values.SelectMany(value => value.Split(['|', '\r', '\n'],
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+    public static string DecodeTokenPath(string path, IReadOnlyDictionary<string, string> tokens)
+    {
+        if (path.StartsWith('?'))
+            foreach (var (token, root) in tokens)
+                if (root.Length > 0 && path.StartsWith(token, StringComparison.Ordinal))
+                    return path.Length == token.Length ? root :
+                        Path.Combine(root, Preferred(path[token.Length..].TrimStart('/', '\\')));
+        return Preferred(path);
+    }
+
+    private static string Preferred(string path) =>
+        path.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
 
     public string ResolveInclude(string name)
     {
         var normalized = name.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
+        if (TrustedModule(Path.ChangeExtension(normalized, null).Replace(Path.DirectorySeparatorChar, '.')) &&
+            _trustedInclude is { } trusted && Path.Combine(trusted, normalized) is { } protectedPath &&
+            IsWithin(protectedPath, trusted) && File.Exists(protectedPath))
+            return protectedPath;
         if (name.IndexOfAny(['/', '\\']) >= 0 || Path.IsPathFullyQualified(name))
         {
             var candidate = Path.GetFullPath(normalized, _masterDirectory);
@@ -92,7 +112,13 @@ public sealed class AutomationPathResolver
     public string? ResolveModule(string name, string? packagePath = null)
     {
         var module = name.Replace('.', Path.DirectorySeparatorChar);
-        foreach (var template in (packagePath ?? PackagePath).Split(';', StringSplitOptions.RemoveEmptyEntries))
+        var templates = (packagePath ?? PackagePath).Split(';', StringSplitOptions.RemoveEmptyEntries).AsEnumerable();
+        if (_trustedInclude is { } trusted && name.IndexOfAny(['/', '\\', ':']) < 0 && TrustedModule(name))
+        {
+            var candidates = new[] { Path.Combine(trusted, "?.lua"), Path.Combine(trusted, "?", "init.lua") };
+            templates = candidates.Concat(templates);
+        }
+        foreach (var template in templates)
         {
             var path = template.Replace("?", module, StringComparison.Ordinal);
             // Modified relative package.path entries remain master-relative,
@@ -107,6 +133,12 @@ public sealed class AutomationPathResolver
         }
         return null;
     }
+
+    private static bool TrustedModule(string name) =>
+        name is "aegisub" or "karaskel" or "karaskel-auto4" or "mangetsu-karaskel" or "moonscript"
+            or "utils" or "utils-auto4" or "unicode" or "unicode-monkeypatch" or "clipboard" or "re" or "lfs" ||
+        name.StartsWith("aegisub.", StringComparison.Ordinal) ||
+        name.StartsWith("moonscript.", StringComparison.Ordinal);
 
     public static IReadOnlyList<string> Discover(IEnumerable<string> directories, CancellationToken cancellationToken,
         Action<string, Exception>? report = null)

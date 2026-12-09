@@ -79,11 +79,11 @@ internal sealed class UiStartupVerification(IClassicDesktopStyleApplicationLifet
                 var toolbarButtons = toolbar.GetVisualDescendants().OfType<Button>().ToArray();
                 foreach (var id in new[]
                 {
-                    "video/open","video/close","timing/jump-start","timing/jump-end",
-                    "time/snap/start_video","time/snap/end_video","styles/manage","automation/manager",
+                    "video/open","video/close","styles/manage","automation/manager",
                 })
                 {
-                    var action = toolbarButtons.Single(b => ReferenceEquals(b.Command, model.Actions[id]));
+                    var action = toolbarButtons.SingleOrDefault(b => ReferenceEquals(b.Command, model.Actions[id]))
+                        ?? throw new InvalidOperationException($"Main toolbar is missing {id}.");
                     AcceptanceUiContract.IconAction(action,id);
                 }
                 Require(!toolbarButtons.Single(b => ReferenceEquals(b.Command, model.Actions["video/close"])).IsEffectivelyEnabled,
@@ -191,6 +191,7 @@ internal sealed class UiStartupVerification(IClassicDesktopStyleApplicationLifet
                 !model.Actions[CommandIds.AutomationRescan].CanExecute(null))) return;
             _loadedViews ??= new(window, model, options.VerificationReport!, true);
             if (!_loadedViews.Tick()) return;
+            VerifyVideoTimingActions();
             Finish($"PASS: full acceptance; real MainWindow opened/visible/loaded; native platform; {_layouts} layouts; dispatcher responsive; real model, grid row/selection, custom controls and command bindings; ASS syntax reaches shaped runs in dark/light themes; normal/narrow field bounds; preserved formatting selection; inline style draft/library switching and latest Mangetsu preview; 100/125/150/200% render captures; mixed-script fixed rows and 20,000-event virtualization; standard style fields with persistent preview; full color spectrum/recent area; font browser; independent audio controls and panner; hidden caption/measured tab clearance; actual keyframe ruler drawing/snapping; visual-tool toggles/features, all vector subtools, legacy distort preservation and visual LOCK, pointer/key gestures, one-step multi-line undo, live/cancelled Mangetsu pixels, color strip input, live desktop magnifier/latch/cancel, linked audio levels and real sash persistence; no binding warnings or Avalonia startup errors.\n");
         }
         catch (Exception exception)
@@ -198,6 +199,21 @@ internal sealed class UiStartupVerification(IClassicDesktopStyleApplicationLifet
             _timer.Stop();
             Program.Fatal("Real MainWindow startup verification", exception);
             desktop.Shutdown(1);
+        }
+    }
+
+    private void VerifyVideoTimingActions()
+    {
+        foreach (var (name, id) in new[]
+        {
+            ("VideoGoStart", "timing/jump-start"), ("VideoGoEnd", "timing/jump-end"),
+            ("VideoSetStart", "time/snap/start_video"), ("VideoSetEnd", "time/snap/end_video")
+        })
+        {
+            var action = window.FindControl<Button>(name)
+                ?? throw new InvalidOperationException($"Video controls are missing {name}.");
+            Require(ReferenceEquals(action.Command, model.Actions[id]), $"{name} must invoke {id}.");
+            AcceptanceUiContract.IconAction(action, id);
         }
     }
 

@@ -201,7 +201,8 @@ foreach ($file in $symbolFiles) {
 }
 Write-Host ("Separated {0} PDB files ({1:N2} MiB) from portable runtime." -f $symbolFiles.Count, ($symbolBytes / 1MB))
 
-$zip = Join-Path $OutputRoot 'Yoake-Windows-x64-portable.zip'
+$zip = Join-Path $OutputRoot 'Yoake-x64-portable.zip'
+[IO.File]::WriteAllText((Join-Path $portable 'yoake.portable'), "Yoake portable profile`n")
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 Compress-Archive -LiteralPath $portable -DestinationPath $zip -CompressionLevel Optimal
 # Run subsequent loader and GUI acceptance against bytes extracted from the
