@@ -157,8 +157,14 @@ internal sealed class OriginalAndPasteUiAcceptanceVerification(IClassicDesktopSt
                     }
                     Require(model.OriginalText==_original&&ReferenceEquals(model.FrameTimes,_times),"Tab switching restores original owner and media.");
                     var lyricsGrid=window.FindControl<ListBox>("SubtitleRows")!;
+                    window.Activate();
+                    var selectedIndex=model.SelectedEvent is null?-1:model.Events.ToList().IndexOf(model.SelectedEvent);
+                    if(selectedIndex<0){_stage--;return;}
+                    var selectedRow=lyricsGrid.ContainerFromIndex(selectedIndex) as Control;
+                    if(!window.IsActive||!lyricsGrid.IsEffectivelyVisible||lyricsGrid.Bounds.Width<=0||lyricsGrid.Bounds.Height<=0||
+                        selectedRow is not {IsEffectivelyVisible:true}||selectedRow.Bounds.Width<=0||selectedRow.Bounds.Height<=0){_stage--;return;}
                     await window.WriteClipboardAsync("<思|おも>い\r\n\r\n{\\bord2}きっと\\N続く\nမြန်မာ");
-                    Press(lyricsGrid,Key.V,KeyModifiers.Control);return;
+                    Press(selectedRow!,Key.V,KeyModifiers.Control);return;
                 case 16:
                     if(model.Events.Count!=_rows.Length+3){_stage--;return;}
                     Require(model.SelectedEvents.OrderBy(line=>line.Number).Select(line=>line.Text)
