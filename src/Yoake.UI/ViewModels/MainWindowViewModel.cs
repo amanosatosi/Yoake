@@ -126,9 +126,16 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         _previewSourceRevision=revision;return _previewSource;
     }
     private byte[]? _decodedPixels;
-    // Owned by the serialized video request gate; never handed to the
-    // compositor, which writes into the separate reusable working buffer.
-    private (IVideoProvider Provider,int Index,DecodedVideoFrame Frame)? _rawPreviewFrame;
+    // The cache is owned by the serialized video request gate. Only raw
+    // pixels enter it; the compositor writes into a separate working buffer.
+    private readonly RawVideoFrameCache _rawVideoCache = new();
+    private CancellationTokenSource? _queuedVideoRequest;
+    private bool _explicitSeekUpdatesTime;
+    private long _previewDecodeCount, _previewCacheHitCount;
+    public long PreviewDecodeCount => Interlocked.Read(ref _previewDecodeCount);
+    public long PreviewCacheHitCount => Interlocked.Read(ref _previewCacheHitCount);
+    public int? PresentedVideoFrameIndex => _successfulPreviewFrame is {} frame &&
+        frame.Document==_activeId && ReferenceEquals(frame.Provider,_media?.VideoProvider) ? frame.Index : null;
     public event EventHandler? FrameReady;
     private bool _disposed;
     private EventEditDraft? _draft;
@@ -286,7 +293,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                 FrameNavigation.AtTime(FrameTimes,time)!=FrameNavigation.AtTime(FrameTimes,_currentTimeSeconds)) frameState.FrameExtraction?.Cancel();
             _currentTimeSeconds=time; OnPropertyChanged(); OnPropertyChanged(nameof(TimeDisplay));OnPropertyChanged(nameof(FramePositionDisplay));OnPropertyChanged(nameof(RelativeTimingDisplay));
             _activeSubtitleDocument?.UpdateActiveTime((long)(time*1000));
-            if (!_clockUpdateFromPlayback && _media?.HasVideo==true) _=RefreshVideoFrameAsync(time);
+            if (!_clockUpdateFromPlayback && !_explicitSeekUpdatesTime && _media?.HasVideo==true) _=RefreshVideoFrameAsync(time);
         }
     }
     public MainWindowViewModel(CommandRegistry registry, WorkspaceManager workspace, UndoManager undo, IThemeService theme,
@@ -705,8 +712,23 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         var revision=Volatile.Read(ref _subtitleRevision);
         var progressiveGesture=allowGestureProgress?_gesture:null;
         var editingLine=SelectedEvent;var frameLocal=allowGestureProgress&&!IsPlaying;
+        var cacheBudget=(long)UserPreferences.VideoFrameCacheMiB*1024*1024;
+        // One running render, at most one waiting request. Do not cancel the
+        // native decoder mid-call; cancel only obsolete waiters, then fence
+        // their completed results with the existing generation checks.
+        using var queued=CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var previous=_queuedVideoRequest;
+        _queuedVideoRequest=queued;
+        previous?.Cancel();
+        var waitToken=queued.Token;
         try
         {
+            await _videoRequestGate.WaitAsync(waitToken);
+            if(ReferenceEquals(_queuedVideoRequest,queued))_queuedVideoRequest=null;
+            try
+            {
+            if(waitToken.IsCancellationRequested || _disposed || generation!=Volatile.Read(ref _seekGeneration) ||
+                revision!=Volatile.Read(ref _subtitleRevision) || !ReferenceEquals(session,_media))return;
             var times=session.FrameTimes;
             var index=FrameNavigation.AtTime(times,seconds);var frameTime=times[index];
             string? subtitleText;
@@ -729,24 +751,16 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                 catch(ArgumentException){subtitleText=PreviewSource();marker=null;}
             }
             else subtitleText=PreviewSource();
-            await _videoRequestGate.WaitAsync(cancellationToken);
-            try
-            {
-                if (cancellationToken.IsCancellationRequested || _disposed || generation!=Volatile.Read(ref _seekGeneration) || revision!=Volatile.Read(ref _subtitleRevision) || !ReferenceEquals(session,_media)) return;
                 var result=await Task.Run(()=>
                 {
-                    DecodedVideoFrame frame;
-                    if(frameLocal&&_rawPreviewFrame is {} raw&&ReferenceEquals(raw.Provider,provider)&&raw.Index==index)
-                    {
-                        if(_decodedPixels is null||_decodedPixels.Length!=raw.Frame.Pixels.Length)_decodedPixels=new byte[raw.Frame.Pixels.Length];
-                        raw.Frame.Pixels.CopyTo(_decodedPixels,0);
-                        frame=raw.Frame with {Pixels=_decodedPixels};
-                    }
-                    else
-                    {
-                        frame=provider.GetFrame(index,_decodedPixels);_decodedPixels=frame.Pixels;
-                        _rawPreviewFrame=frameLocal?(provider,index,frame with {Pixels=(byte[])frame.Pixels.Clone()}):null;
-                    }
+                    var frame=_rawVideoCache.GetFrame(provider,index,cacheBudget,_decodedPixels,out var hit);
+                    _decodedPixels=frame.Pixels;
+                    if(hit)Interlocked.Increment(ref _previewCacheHitCount);
+                    else Interlocked.Increment(ref _previewDecodeCount);
+                    // A newer seek during a slow decode need not composite
+                    // obsolete pixels. Raw pixels remain useful in the cache.
+                    if(cancellationToken.IsCancellationRequested || generation!=Volatile.Read(ref _seekGeneration))
+                        return (Frame:frame,Error:(string?)null,Perspective:(AssPerspectiveLayout?)null);
                     var error = CompositeSubtitles(frame, frameTime, subtitleText, revision, marker, out var perspective);
                     return (Frame: frame, Error: error, Perspective: perspective);
                 });
@@ -785,8 +799,9 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             }
             finally { _videoRequestGate.Release(); }
         }
-        catch(OperationCanceledException)when(cancellationToken.IsCancellationRequested){}
+        catch(OperationCanceledException)when(waitToken.IsCancellationRequested){}
         catch(Exception e) { if (!_disposed && generation==Volatile.Read(ref _seekGeneration)) MediaStatus=e.Message; }
+        finally { if(ReferenceEquals(_queuedVideoRequest,queued))_queuedVideoRequest=null; }
     }
     internal static WriteableBitmap CreateBitmap(DecodedVideoFrame frame)
     {

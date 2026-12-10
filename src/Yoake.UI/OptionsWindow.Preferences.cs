@@ -118,6 +118,9 @@ public sealed partial class OptionsWindow
             "AudioDragNearestMarker", p => p.AudioDragNearestMarker, (p, value) => p with { AudioDragNearestMarker = value });
         TogglePreference("Video/Playback & Navigation", "Automatically open audio with video", "Load embedded audio when the active document has no audio provider.",
             "AutoOpenVideoAudio", p => p.AutoOpenVideoAudio, (p, value) => p with { AutoOpenVideoAudio = value });
+        NumberPreference("Video/Playback & Navigation", "Decoded frame cache (MiB)",
+            "RAM limit for recently decoded video frames. Zero disables the cache; subtitle rendering remains live.",
+            "VideoFrameCacheMiB", 0, 1024, p => p.VideoFrameCacheMiB, (p, value) => p with { VideoFrameCacheMiB = value });
         TextPreference("Video/Playback & Navigation", "Screenshot directory", "Directory for PNG snapshots. Leave blank to use the existing video or subtitle location.",
             "ScreenshotDirectory", p => p.ScreenshotDirectory, (p, value) => p with { ScreenshotDirectory = value });
         NumberPreference("Video/Visual Tools", "Shape handle size", "Visual handle diameter in logical pixels. The hit area grows with the handle.",

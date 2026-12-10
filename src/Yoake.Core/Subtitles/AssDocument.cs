@@ -313,7 +313,7 @@ public sealed partial class AssDocument
         if(e.PropertyName is not "Number" and not "IsActive" and not "IsCurrent" and not nameof(AssEvent.Fold) and not nameof(AssEvent.HasFold) and not nameof(AssEvent.FoldIsCollapsed))
         {Touch();if(sender is AssEvent line)line.ShowDraft(null);}
     }
-    internal void Touch() { _cached = null; if(_updateDepth>0){_pendingChange=true;return;} Revision++; Changed?.Invoke(this, EventArgs.Empty); }
+    internal void Touch() { _cached = null; _activeBoundaries=null; if(_updateDepth>0){_pendingChange=true;return;} Revision++; Changed?.Invoke(this, EventArgs.Empty); }
     internal IDisposable BeginUpdate() { _updateDepth++;return new UpdateScope(this); }
     private sealed class UpdateScope(AssDocument owner) : IDisposable
     {
@@ -331,9 +331,43 @@ public sealed partial class AssDocument
         if(_currentEvent is not null)_currentEvent.IsCurrent=false;
         _currentEvent=line;if(line is not null)line.IsCurrent=true;
     }
+    // Grid highlighting changes only at start/end boundaries, not every
+    // video frame. Rebuild after an authored change (including undo/redo),
+    // then touch only the rows whose boundaries were crossed.
+    private (long Time,AssEvent Line)[]? _activeBoundaries;
+    private int _activeBoundaryCursor;
+    private static bool ActiveAt(AssEvent line,long time)=>!line.IsComment&&line.StartMilliseconds is {} start&&
+        line.EndMilliseconds is {} end&&time>=start&&time<end;
+    private static int BoundaryUpperBound((long Time,AssEvent Line)[] entries,long time)
+    {
+        var lo=0;var hi=entries.Length;
+        while(lo<hi){var mid=lo+(hi-lo)/2;if(entries[mid].Time<=time)lo=mid+1;else hi=mid;}
+        return lo;
+    }
     public void UpdateActiveTime(long milliseconds)
     {
-        foreach(var line in _events)line.IsActive=!line.IsComment&&line.StartMilliseconds is {} start&&line.EndMilliseconds is {} end&&milliseconds>=start&&milliseconds<end;
+        if(_activeBoundaries is not {} boundaries)
+        {
+            var entries=new List<(long Time,AssEvent Line)>();
+            foreach(var line in _events)
+            {
+                line.IsActive=ActiveAt(line,milliseconds);
+                if(!line.IsComment&&line.StartMilliseconds is {} start&&line.EndMilliseconds is {} end&&end>start)
+                {entries.Add((start,line));entries.Add((end,line));}
+            }
+            boundaries=entries.ToArray();
+            Array.Sort(boundaries,(a,b)=>a.Time.CompareTo(b.Time));
+            _activeBoundaries=boundaries;
+            _activeBoundaryCursor=BoundaryUpperBound(boundaries,milliseconds);
+            return;
+        }
+        var next=BoundaryUpperBound(boundaries,milliseconds);
+        for(var i=Math.Min(next,_activeBoundaryCursor);i<Math.Max(next,_activeBoundaryCursor);i++)
+        {
+            var line=boundaries[i].Line;
+            line.IsActive=ActiveAt(line,milliseconds);
+        }
+        _activeBoundaryCursor=next;
     }
     public AssEvent NewEvent() => new("Dialogue: ", EventFormat, ["0", "0:00:00.00", "0:00:02.00", Styles.FirstOrDefault()?.Name ?? "Default", "", "0", "0", "0", "", ""]);
     public AssStyle NewStyle() => new("Style: ", StyleFormat, ["Default", "Arial", "60", "&H00FFFFFF", "&H0000FFFF", "&H00000000", "&H64000000", "0", "0", "0", "0", "100", "100", "0", "0", "1", "2", "0", "2", "30", "30", "30", "1"]);

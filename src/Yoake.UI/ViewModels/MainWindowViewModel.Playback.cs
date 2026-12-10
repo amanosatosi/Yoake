@@ -211,12 +211,16 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    public async Task SeekPlaybackAsync(double seconds)
+    public async Task SeekPlaybackAsync(double seconds,bool resumePlayback=true)
     {
-        var resume = IsPlaying;var session=_media;var document=_activeId;
+        var resume = resumePlayback&&IsPlaying;var session=_media;var document=_activeId;
         StopPlayback();var generation=Volatile.Read(ref _playbackGeneration);
 
-        CurrentTimeSeconds = seconds;
+        // Keep gesture cancellation and the central timeline notifications,
+        // but do not let the property setter enqueue a second render.
+        _explicitSeekUpdatesTime=true;
+        try { CurrentTimeSeconds=seconds; }
+        finally { _explicitSeekUpdatesTime=false; }
         if (_media?.HasVideo == true)
             await RefreshVideoFrameAsync(CurrentTimeSeconds);
 

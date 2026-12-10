@@ -149,6 +149,7 @@ internal sealed class HotkeyUiAcceptanceVerification(IClassicDesktopStyleApplica
                     Require(model.IsAudioVideoView && model.ShowVideo && model.ShowAudio &&
                         model.Actions[CommandIds.ViewAudioVideo].CanExecute(null),
                         "Loading real audio and video must automatically enable and select their combined view.");
+                    await VerifyFrameSteppingAsync();
                     _frame=model.CurrentFrame;Press(Grid,Key.Right);return;
                 case 11:
                     Require(model.CurrentFrame==_frame+1,"Grid Right must advance exactly one media frame.");
@@ -307,6 +308,43 @@ internal sealed class HotkeyUiAcceptanceVerification(IClassicDesktopStyleApplica
         catch(Exception exception){_timer.Stop();Program.Fatal("Packaged contextual keyboard acceptance at stage "+(_stage-1),exception);desktop.Shutdown(1);}
         finally{_ticking=false;}
     }
+    private async Task VerifyFrameSteppingAsync()
+    {
+        var original=model.CurrentFrame;
+        // The real FFMS2 fixture exercises both cold decode and cache reuse.
+        // Report timings, never make CI success depend on runner speed.
+        async Task Move(string id)
+        {
+            Require(await model.Registry.InvokeAsync(id,new(model.ActiveDocumentId)),"Frame navigation command failed: "+id);
+            Require(model.PresentedVideoFrameIndex==model.CurrentFrame,"Awaited step must present the requested frame.");
+        }
+        await model.SeekPlaybackAsync(model.FrameTimes[0]);
+        var startDecode=model.PreviewDecodeCount;var startHit=model.PreviewCacheHitCount;
+        var timer=System.Diagnostics.Stopwatch.StartNew();
+        await Move(CommandIds.VideoFrameNext);
+        Require(model.PreviewDecodeCount-startDecode+model.PreviewCacheHitCount-startHit==1,
+            "Single Right step must perform exactly one frame request.");
+        await Move(CommandIds.VideoFrameNext);
+        var forward=timer.Elapsed.TotalMilliseconds;
+        timer.Restart();
+        var hits=model.PreviewCacheHitCount;
+        await Move(CommandIds.VideoFramePrevious);await Move(CommandIds.VideoFrameNext);
+        Require(model.PreviewCacheHitCount-hits==2,"Alternating recent frames must use the raw cache.");
+        var alternating=timer.Elapsed.TotalMilliseconds;
+        timer.Restart();
+        var pending=new List<Task>();
+        for(var i=0;i<20;i++)
+        {
+            var id=i%2==0?CommandIds.VideoFramePrevious:CommandIds.VideoFrameNext;
+            pending.Add(model.Registry.InvokeAsync(id,new(model.ActiveDocumentId)).AsTask());
+        }
+        await Task.WhenAll(pending);
+        Require(model.CurrentFrame==2&&model.PresentedVideoFrameIndex==2,
+            "Rapid alternating input must converge on the final exact target.");
+        Console.WriteLine($"Frame stepping diagnostic: two forward steps {forward:F2} ms; two cached alternating steps {alternating:F2} ms; twenty rapid alternating requests {timer.Elapsed.TotalMilliseconds:F2} ms.");
+        await model.SeekPlaybackAsync(model.FrameTimes[original]);
+    }
+
     private async Task Choose(string command)
     {
         InOptions<TextBox>("HotkeyFilter").Text=command;
