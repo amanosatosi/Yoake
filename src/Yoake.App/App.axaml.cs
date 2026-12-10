@@ -111,7 +111,7 @@ public partial class App : Application
                     if (_startup.VerificationReport is null)
                     {
                         StartupDiagnostics.Complete();
-                        _ = InitializeExternalOpenAsync(window,viewModel,paths);
+                        _ = InitializeExternalOpenAsync(window,viewModel);
                     }
                 }, DispatcherPriority.Background);
             };
@@ -160,7 +160,7 @@ public partial class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    private async Task InitializeExternalOpenAsync(MainWindow window,MainWindowViewModel model,ApplicationPaths paths)
+    private async Task InitializeExternalOpenAsync(MainWindow window,MainWindowViewModel model)
     {
         var broker=_startup.OpenBroker;
         bool draining=false;
@@ -184,12 +184,7 @@ public partial class App : Application
         try
         {
             if(_startup.OpenPaths.Count>0)await Open(_startup.OpenPaths.ToArray());
-            else
-            {
-                await model.RestoreStartupSubtitleAsync();
-                if(!_startup.NonInteractive&&_startup.ProfileDirectory is null)
-                    await OfferInheritanceAsync(window,model,paths);
-            }
+            else await model.RestoreStartupSubtitleAsync();
         }
         catch(Exception error){model.Registry.ReportFailure(CommandIds.SubtitleOpen,error);}
         if(broker is not null)
@@ -200,17 +195,4 @@ public partial class App : Application
         }
     }
 
-    private static async Task OfferInheritanceAsync(MainWindow window, MainWindowViewModel model, ApplicationPaths paths)
-    {
-        var marker = Path.Combine(paths.User, "inheritance-offered");
-        try
-        {
-            if (File.Exists(marker)) return;
-            Directory.CreateDirectory(paths.User);
-            using (new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
-            await model.Registry.InvokeAsync(MainWindowViewModel.InheritanceCommand, new(model.ActiveDocumentId), window);
-        }
-        catch (IOException) when (File.Exists(marker)) { }
-        catch (Exception error) { model.Registry.ReportFailure(MainWindowViewModel.InheritanceCommand, error); }
-    }
 }
