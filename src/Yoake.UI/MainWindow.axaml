@@ -88,7 +88,7 @@
       </Grid>
     </Border>
 
-    <Border Grid.Row="1" Background="{DynamicResource CommandBarBrush}"><Grid RowDefinitions="Auto,Auto"><Menu MinHeight="24">
+    <Border Grid.Row="1" Background="{DynamicResource CommandBarBrush}"><Grid RowDefinitions="Auto,Auto"><controls:EditorMainMenu Name="EditorMenu" MinHeight="24">
 <MenuItem Name="FileMenu" help:ContextHelp.Topic="menu.file" Header="File">
 <MenuItem Header="Recent files" ItemsSource="{Binding RecentFiles}"><MenuItem.ItemTemplate><DataTemplate x:DataType="x:String"><Button Content="{Binding}" Click="RecentFileClick" /></DataTemplate></MenuItem.ItemTemplate></MenuItem>
 <MenuItem Name="NewMenu" Header="New" InputGesture="{Binding Actions[subtitle/new].InputGesture}" Command="{Binding Actions[subtitle/new]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.New}" /></MenuItem.Icon></MenuItem>
@@ -413,7 +413,7 @@
 <MenuItem Name="FontManagerMenu" Header="Font Manager…" InputGesture="{Binding Actions[tool/font_manager].InputGesture}" Command="{Binding Actions[tool/font_manager]}"><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.FontCollector}" /></MenuItem.Icon></MenuItem>
 <MenuItem Name="FontCollectorMenu" Header="Fonts Collector…" InputGesture="{Binding Actions[tool/font_collector].InputGesture}" Command="{Binding Actions[tool/font_collector]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.FontCollector}" /></MenuItem.Icon></MenuItem>
 </MenuItem>
-</Menu><Grid Name="MainToolbar" help:ContextHelp.Topic="toolbar" MinHeight="42" IsVisible="{Binding ToolbarVisible}" Grid.Row="1" Margin="6,2" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+</controls:EditorMainMenu><Grid Name="MainToolbar" help:ContextHelp.Topic="toolbar" MinHeight="42" IsVisible="{Binding ToolbarVisible}" Grid.Row="1" Margin="6,2" ColumnDefinitions="*,Auto" ColumnSpacing="6">
 <ScrollViewer Name="MainActionScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
 <StackPanel Orientation="Horizontal" Spacing="2">
 <Button Command="{Binding Actions[subtitle/new]}" Padding="4,2" ToolTip.Tip="New subtitle"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.New}" /></Button>

@@ -120,6 +120,20 @@ internal sealed class HotkeyUiAcceptanceVerification(IClassicDesktopStyleApplica
                 case 9:
                     Text.Focus();Text.CaretIndex=Text.Text!.Length;var count=model.Events.Count;
                     var selected=model.SelectedEvent;var before=model.SelectedEvent!.Text;
+                    // Send the entire chord without re-focusing between events.
+                    // A single synthetic Alt+C key-down cannot detect menu focus
+                    // theft on the physical modifier's release.
+                    var menuBar=window.FindControl<EditorMainMenu>("EditorMenu")!;
+                    var wasComment=selected!.IsComment;
+                    Text.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.LeftAlt,KeyModifiers=KeyModifiers.Alt});
+                    Text.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.C,KeyModifiers=KeyModifiers.Alt});
+                    Text.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyUpEvent,Key=Key.C,KeyModifiers=KeyModifiers.Alt});
+                    Text.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyUpEvent,Key=Key.LeftAlt,KeyModifiers=KeyModifiers.None});
+                    Require(selected.IsComment!=wasComment&&Text.IsKeyboardFocusWithin&&!menuBar.IsOpen,"Alt-C must execute and release Alt without moving focus to the menu.");
+                    Invoke(CommandIds.EditUndo);
+                    Require(selected.IsComment==wasComment,"Undo must restore the comment flag after the Alt chord.");
+                    TapModifier(Text,Key.RightAlt,KeyModifiers.Alt);
+                    Require(Text.IsKeyboardFocusWithin&&!menuBar.IsOpen,"Right Alt must not activate the main menu.");
                     Press(Text,Key.A);Require(model.ActiveVisualTool=="Crosshair"&&model.Events.Count==count,"Typing must not select a video tool or mutate lines.");
                     Press(Text,Key.Delete,KeyModifiers.Control);Require(model.Events.Count==count&&ReferenceEquals(selected,model.SelectedEvent),"Native word deletion must not delete subtitle rows.");
                     var presenter=Text.GetVisualDescendants().OfType<TextPresenter>().Single();presenter.PreeditText="仮";
@@ -283,7 +297,7 @@ internal sealed class HotkeyUiAcceptanceVerification(IClassicDesktopStyleApplica
                     nanashi.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyUpEvent,Source=nanashi,Key=Key.LeftCtrl,KeyModifiers=KeyModifiers.Shift});
                     Require(ReferenceEquals(model.SelectedEvent,model.Events[0]),"Modifier chords must not advance Nanashi.");
                     TapModifier(nanashi,Key.LeftCtrl,KeyModifiers.Control);Require(ReferenceEquals(model.SelectedEvent,model.Events[1]),"A standalone Ctrl tap must advance in Nanashi.");
-                    TapModifier(nanashi,Key.LeftAlt,KeyModifiers.Alt);Require(ReferenceEquals(model.SelectedEvent,model.Events[0]),"A standalone Alt tap must return to the previous line.");return;
+                    TapModifier(nanashi,Key.LeftAlt,KeyModifiers.Alt);Require(ReferenceEquals(model.SelectedEvent,model.Events[0])&&nanashi.IsKeyboardFocusWithin&&!window.FindControl<EditorMainMenu>("EditorMenu")!.IsOpen,"A standalone Alt tap must return to the previous line without taking actor focus.");return;
                 case 38:
                     Require(StartupDiagnostics.BindingWarningCount==0&&StartupDiagnostics.FrameworkErrorCount==0,"Hotkey/settings workflow must produce no binding warnings or Avalonia errors.");
                     _timer.Stop();options.FinishVerification("PASS: separate real-window keyboard acceptance; visible new/activate/close document tab controls, distinct active tab styling and independent source; exact contexts; live capture/change/add/remove/clear/reset; conflict ownership and atomic rejection; effective menu shortcuts; persisted profile restored across launches; removed/new gestures through shipping router; F2 saves unknown tagged Unicode; native word deletion/typing and IME Enter isolation; edit-box commit/stay/next; Grid/Video/Audio focus precedence and real native media frame navigation; provider retention through view changes; real toolbar visibility/geometry/checked state and actual log viewer; cancellable background sorting through a real remapped grid gesture, multi-selection and exact undo/redo, radio tag-display projections preserving Mangetsu source; exact migrated Ctrl-D/Ctrl-Shift-D real keyboard frame splits with VFR-derived boundaries and complete one-step undo; persisted autoseek; real Ctrl-H and F3 in the modeless search window and grid, actual source highlighting without focus theft, protected-text replacement and exact undo.\n");

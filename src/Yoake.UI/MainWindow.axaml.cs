@@ -37,6 +37,14 @@ public partial class MainWindow : Window, IEditorDialogs
     private AssEvent? _fastActorModifierLine;
     private static readonly FilePickerFileType SubtitleFiles=new("ASS/SSA subtitles"){Patterns=["*.ass","*.ssa"]};
     private static readonly FilePickerFileType MediaFiles=new("Video/audio"){Patterns=["*.mkv","*.mp4","*.webm","*.avi","*.mov","*.m2ts","*.ts","*.mp3","*.flac","*.wav","*.m4a","*.ogg","*.opus"]};
+    static MainWindow()
+    {
+        // Class handlers run before the instance handlers installed by
+        // Avalonia's AccessKeyHandler, including on the Alt-release event.
+        KeyDownEvent.AddClassHandler<MainWindow>((window,args)=>window.TrackMenuAltDown(args),RoutingStrategies.Tunnel,handledEventsToo:true);
+        KeyUpEvent.AddClassHandler<MainWindow>((window,args)=>window.TrackMenuAltUp(args),RoutingStrategies.Tunnel,handledEventsToo:true);
+    }
+
     public MainWindow()
     {
         InitializeComponent();
@@ -124,7 +132,7 @@ public partial class MainWindow : Window, IEditorDialogs
         ConfigureGridContextStrip();
         Closing+=HandleClosing;
         Deactivated+=VideoHostDeactivated;
-        Deactivated+=(_,_)=>{ClearFastActorModifier();CancelAlignmentPicker();_alignmentRightAlt=false;};
+        Deactivated+=(_,_)=>{ClearFastActorModifier();CancelAlignmentPicker();_alignmentRightAlt=false;CancelMenuAltTap();};
         Closed+=(_,_)=>{_mediaProgressTimer.Stop();MoveVideoHost(false);if(_nativeVideoProbe is {} probe)probe.Model=null;AudioDisplay.Model=null;_model?.Dispose();};
     }
     private AssTextBox? _lastTextEditor;
