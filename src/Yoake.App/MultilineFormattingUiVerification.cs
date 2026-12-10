@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input.Raw;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -156,6 +157,34 @@ internal static class MultilineFormattingUiVerification
                 $"Canceling toolbar color {channel} must retain the pending draft.");
         }
         draft.Text=originalText;
+        // Both real formatting buttons share the compact popup builder.
+        // Exercise their context-request routes and inspect actual arranged
+        // controls, rather than asserting only the declared resource values.
+        foreach(var (name,title) in new[]{("SubtitleUnderlineButton","Underline"),("SubtitleStrikeoutButton","Strikeout")})
+        {
+            var anchor=window.FindControl<ToggleButton>(name)!;
+            var popup=window.FindControl<Popup>("DecorationPopup")!;
+            var context=new ContextRequestedEventArgs();
+            anchor.RaiseEvent(context);
+            await Layout();
+            Require(context.Handled&&popup.IsOpen&&ReferenceEquals(popup.PlacementTarget,anchor),
+                title+" must open the anchored decoration flyout.");
+            var content=popup.Child!;
+            var fields=content.GetVisualDescendants().OfType<TextBox>().ToArray();
+            var sliders=content.GetVisualDescendants().OfType<Slider>().ToArray();
+            Require(fields.Length==6&&sliders.Length==6,title+" retains all six numeric controls.");
+            Require(fields.All(box=>Math.Abs(box.Bounds.Height-24)<1),
+                title+" numeric fields must remain single-line 24 DIP controls.");
+            foreach(var slider in sliders)
+            {
+                var thumb=slider.GetVisualDescendants().OfType<Thumb>().Single();
+                Require(Math.Abs(slider.Bounds.Height-24)<1&&Math.Abs(thumb.Bounds.Width-6)<1&&Math.Abs(thumb.Bounds.Height-18)<1,
+                    title+" slider must use the compact vertical thumb.");
+            }
+            Require(content.Bounds.Height>0&&content.Bounds.Height<390,title+" flyout must remain compact.");
+            popup.IsOpen=false;await Layout();
+        }
+        Require(model.ActiveEditor.Document.Serialize()==saved,"Opening and dismissing compact flyouts must not change subtitle source.");
         if (model.ShowMangetsuMetadata != initialMetadataVisibility) await Invoke(toggleMetadata);
         Console.WriteLine("PASS: real grid multi-selection, native font/color dialogs and all four toolbar pointer routes, pending draft retention, mapped Unicode selections, protected metadata/inheritance, exact alpha and one-step batch undo/redo/save.");
     }

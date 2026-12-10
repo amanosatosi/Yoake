@@ -90,13 +90,14 @@ public partial class MainWindow
         }
         void Divider()
         {
-            var line = new Border { Height = 1, Margin = new Thickness(0,2) };
+            var line = new Border { Height = 1, Margin = new Thickness(0,1) };
             line.Bind(Border.BackgroundProperty, this.GetResourceObservable("DividerBrush"));
             panel.Children.Add(line);
         }
         Grid Row(string label)
         {
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 5 };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 5,
+                MinHeight = 24, VerticalAlignment = VerticalAlignment.Center };
             row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
             panel.Children.Add(row);
             return row;
@@ -111,9 +112,23 @@ public partial class MainWindow
             var row = Row(label);
             string Display(string raw) => alpha && AssColor.TryParse(raw,out var a)
                 ? a.Red.ToString(CultureInfo.InvariantCulture) : raw;
-            var input = new TextBox { Width = 82, MinHeight = 24, Padding = new Thickness(3,1),
+            var input = new TextBox { Width = 82, Height = 24, MinHeight = 24, MaxHeight = 24,
+                VerticalAlignment = VerticalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+                AcceptsReturn = false, Padding = new Thickness(3,0),
                 Watermark = watermark, Text = Display(Initial(suffix)), FontSize = 12 };
-            var slider = new Slider { Width = 72, MinHeight = 22, Minimum = min, Maximum = max, TickFrequency = step };
+            var slider = new Slider { Width = 72, Height = 24, MinHeight = 24, MaxHeight = 24,
+                VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(0),
+                Minimum = min, Maximum = max, TickFrequency = step };
+            // Override only this compact horizontal slider's Fluent geometry.
+            // Keep the real Track, Thumb, native keyboard controls and themed
+            // normal/hover/pressed/disabled brushes.
+            slider.Resources["SliderHorizontalThumbWidth"] = 6d;
+            slider.Resources["SliderHorizontalThumbHeight"] = 18d;
+            slider.Resources["SliderThumbCornerRadius"] = new CornerRadius(1.5);
+            slider.Resources["SliderHorizontalHeight"] = 24d;
+            slider.Resources["SliderPreContentMargin"] = new GridLength(3);
+            slider.Resources["SliderPostContentMargin"] = new GridLength(3);
+            slider.Resources["SliderTrackThemeHeight"] = 2d;
             bool syncing = false;
             void SyncSlider()
             {
@@ -149,7 +164,8 @@ public partial class MainWindow
         void Choice(string label, string suffix, string[] options, string[] values)
         {
             var row = Row(label);
-            var choice = new ComboBox { ItemsSource = options, Width = 150, MinHeight = 24, Padding = new Thickness(4,1),
+            var choice = new ComboBox { ItemsSource = options, Width = 150, Height = 24, MinHeight = 24, MaxHeight = 24,
+                VerticalAlignment = VerticalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(4,0),
                 SelectedIndex = Math.Max(0,Array.IndexOf(values,Initial(suffix))) };
             choice.SelectionChanged += (_, _) =>
             {
@@ -162,9 +178,10 @@ public partial class MainWindow
         {
             var row = Row(label);
             var swatch = new Border { Width = 25, Height = 15, BorderThickness = new Thickness(1), BorderBrush = Brushes.Gray };
-            var picker = new Button { Content = swatch, Padding = new Thickness(4,2), MinHeight = 24 };
+            var picker = new Button { Content = swatch, Padding = new Thickness(4,1), Height = 24, MinHeight = 24,
+                VerticalAlignment = VerticalAlignment.Center };
             var inherit = new CheckBox { Content = "Inherit", IsChecked = Initial(suffix).Length == 0,
-                MinHeight = 24, Padding = new Thickness(0) };
+                MinHeight = 24, Height = 24, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(0) };
             bool syncing = false;
             AssColor Effective()
             {

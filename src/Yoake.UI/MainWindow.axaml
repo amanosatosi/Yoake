@@ -744,7 +744,7 @@
           <controls:AssTextBox Name="LargeSubtitleText" ToolTip.ServiceEnabled="False" help:ContextHelp.Topic="editor" Grid.Column="2" IsVisible="{Binding ShowOriginal}" FoldTags="{Binding FoldEditorTags}" Watermark="Subtitle text" FontFamily="{DynamicResource YoakeUiEditorFontFamily}" FontSize="{DynamicResource YoakeUiEditorFontSize}" SyntaxHighlighting="{Binding SyntaxHighlighting}" BreaksInsideOverrides="{Binding BreaksInsideOverrides}" SourceText="{Binding EventEditorText, Mode=TwoWay}" IsReadOnly="{Binding IsDrawingGesture}" BetterView="{Binding BetterView}" ShowMotionData="{Binding ExpandMotionData}" MotionToggleCommand="{Binding Actions[edit/motion-block/toggle]}" MotionCopyCommand="{Binding Actions[edit/motion-block/copy]}" AcceptsReturn="True" ClearSelectionOnLostFocus="False" VerticalContentAlignment="Top" MinHeight="64" />
           <Popup Name="DecorationPopup" Placement="BottomEdgeAlignedLeft" IsLightDismissEnabled="True">
             <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="7">
-              <StackPanel Name="DecorationFlyoutContent" Width="274" Spacing="4" />
+              <StackPanel Name="DecorationFlyoutContent" Width="274" Spacing="2" />
             </Border>
           </Popup>
           <Popup Name="AlignmentShortcutPopup" PlacementTarget="{Binding #SubtitleText}" Placement="Top"
