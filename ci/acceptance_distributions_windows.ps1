@@ -16,10 +16,10 @@ $appKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{CC6749B5-A
 $settingsRoot = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Yoake'
 $localRoot = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Yoake'
 
-function Invoke-Setup([string]$File, [string]$Name, [switch]$Uninstall) {
+function Invoke-Setup([string]$File, [string]$Name, [switch]$Uninstall, [switch]$ImportAegisub) {
   $log = Join-Path $proof "$Name.log"
   $arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$log`""
-  if (-not $Uninstall) { $arguments += " /DIR=`"$installed`" /TASKS=associations" }
+  if (-not $Uninstall) { $arguments += " /DIR=`"$installed`" /TASKS=associations"; if ($ImportAegisub) { $arguments += ',inheritance' } }
   $process = Start-Process -FilePath $File -ArgumentList $arguments -PassThru
   try {
     if (-not $process.WaitForExit(90000)) { throw "$Name timed out." }
@@ -85,7 +85,44 @@ foreach ($row in $userData.GetEnumerator()) {
   [IO.File]::WriteAllText($row.Key, $row.Value)
 }
 
-Invoke-Setup $setup 'upgrade'
+# Real installer regression: no folder arguments, detect a registered
+# installation in a custom location and the original user's roaming profile.
+$aegisubData = Join-Path $proof 'Aegisub Yoake CI fixture'
+$aegisubUser = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Aegisub Yoake CI fixture'
+$aegisubKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\YoakeAegisubMigrationFixture'
+if ((Test-Path -LiteralPath $aegisubUser) -or (Test-Path -LiteralPath $aegisubKey)) {
+  throw 'Aegisub migration fixture already exists.'
+}
+$fixtureFiles = @{
+  (Join-Path $aegisubData 'automation/autoload/yoake-ci-legacy.lua') = '-- installer fixture'
+  (Join-Path $aegisubData 'automation/autoload/yoake-ci-modern.lua') = 'local v = aegisub.version'
+  (Join-Path $aegisubUser 'automation/autoload/yoake-ci-user.lua') = '-- user fixture'
+  (Join-Path $aegisubUser 'automation/autoload/yoake-ci-user-modern.moon') = 'v = aegisub.version'
+  (Join-Path $aegisubUser 'yoake-ci-script.conf') = 'script preset'
+}
+try {
+  foreach ($row in $fixtureFiles.GetEnumerator()) {
+    New-Item -ItemType Directory -Path (Split-Path $row.Key -Parent) -Force | Out-Null
+    [IO.File]::WriteAllText($row.Key, $row.Value)
+  }
+  New-Item -Path $aegisubKey -Force | Out-Null
+  New-ItemProperty -Path $aegisubKey -Name DisplayName -Value 'Aegisub Yoake CI fixture' -PropertyType String | Out-Null
+  New-ItemProperty -Path $aegisubKey -Name InstallLocation -Value $aegisubData -PropertyType String | Out-Null
+  Invoke-Setup $setup 'upgrade' -ImportAegisub
+  Assert-EqualFile (Join-Path $installed 'automation/autoload/yoake-ci-legacy.lua') '-- installer fixture'
+  Assert-EqualFile (Join-Path $installed 'automation-3.5-above/autoload/yoake-ci-modern.lua') 'local v = aegisub.version'
+  Assert-EqualFile (Join-Path $settingsRoot 'automation/autoload/yoake-ci-user.lua') '-- user fixture'
+  Assert-EqualFile (Join-Path $settingsRoot 'automation-3.5-above/autoload/yoake-ci-user-modern.moon') 'v = aegisub.version'
+  Assert-EqualFile (Join-Path $settingsRoot 'yoake-ci-script.conf') 'script preset'
+  foreach ($row in $fixtureFiles.GetEnumerator()) { Assert-EqualFile $row.Key $row.Value }
+  foreach ($migrationLog in @((Join-Path $installed 'aegisub-migration.log'), (Join-Path $localRoot 'logs/aegisub-migration.log'))) {
+    Assert-Exists $migrationLog
+    if ((Get-Content -LiteralPath $migrationLog -Raw) -match 'Error · ') { throw "Migration reported an error: $migrationLog" }
+  }
+} finally {
+  if (Test-Path -LiteralPath $aegisubKey) { Remove-Item -LiteralPath $aegisubKey -Recurse -Force }
+  if (Test-Path -LiteralPath $aegisubUser) { Remove-Item -LiteralPath $aegisubUser -Recurse -Force }
+}
 if (Test-Path -LiteralPath (Join-Path $installed 'retired-build-file.txt')) { throw 'Upgrade retained an obsolete shipped file.' }
 foreach ($row in $userData.GetEnumerator()) { Assert-EqualFile $row.Key $row.Value }
 Expand-YoakeArchive $archive $portableOne

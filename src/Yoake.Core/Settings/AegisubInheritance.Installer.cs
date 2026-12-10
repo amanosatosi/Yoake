@@ -33,7 +33,8 @@ public static partial class AegisubInheritance
         if (profile) ImportScriptSettings(source, destination, report);
     }
 
-    public static void ImportInstallerProfile(string? data, string user, ApplicationPaths target, List<string> report)
+    public static void ImportInstallerProfile(string? data, string user, ApplicationPaths target, List<string> report,
+        string? dataDestination = null)
     {
         user = Path.GetFullPath(user);
         ValidateInstallerRoots(user, target.User);
@@ -43,7 +44,7 @@ public static partial class AegisubInheritance
         // A portable installation's shared scripts were already copied by the
         // installation phase. Its profile settings still belong to the user.
         if (data is not null && Directory.Exists(data) && !HasReparseAncestor(data))
-            IndexAutoload(data, target.Data, targets);
+            IndexAutoload(data, dataDestination ?? target.Data, targets);
         ImportScriptSettings(user, target.User, report, portable);
 
         var options = ReadJson(Path.Combine(user, "config.json"));
