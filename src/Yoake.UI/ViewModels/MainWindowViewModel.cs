@@ -335,7 +335,6 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         RegisterFontCollectorCommands();
         RegisterMotionTrackingCommands();
         InitializeAutomationCommands();
-        RegisterInheritanceCommand();
         _registry.CommandFailed+=(_,e)=>SubtitleStatus=e.Exception.Message;
         _workspace.Changed+=OnWorkspaceChanged;
         CreateNewDocument();

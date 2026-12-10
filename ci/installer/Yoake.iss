@@ -29,6 +29,7 @@ ChangesAssociations=yes
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 Name: "associations"; Description: "Add Yoake to Open with for subtitle and video files"; Flags: unchecked
+Name: "inheritance"; Description: "Import Aegisub Automation scripts, presets and settings"; Flags: unchecked
 
 [Files]
 Source: "{#Payload}\*"; DestDir: "{app}"; Excludes: "yoake.portable"; Flags: ignoreversion recursesubdirs
@@ -75,6 +76,64 @@ begin
       Exit;
     end;
     Path := ExtractFileDir(Path);
+  end;
+end;
+
+var
+  InheritancePage: TInputQueryWizardPage;
+
+procedure InitializeWizard;
+var
+  Data: String;
+begin
+  Data := ExpandConstant('{pf64}\Aegisub');
+  if not DirExists(Data) then
+    Data := ExpandConstant('{pf32}\Aegisub');
+  if not DirExists(Data) then Data := '';
+  InheritancePage := CreateInputQueryPage(wpSelectTasks, 'Import from Aegisub',
+    'Bring your existing scripts and settings into Yoake.',
+    'Leave a field blank to detect the usual location. For portable Aegisub, enter its folder in both fields. Existing Yoake files are kept.');
+  InheritancePage.Add('Aegisub installation folder:', False);
+  InheritancePage.Add('Aegisub user/profile folder:', False);
+  InheritancePage.Values[0] := Data;
+  InheritancePage.Values[1] := '';
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = InheritancePage.ID) and not WizardIsTaskSelected('inheritance');
+end;
+
+function InheritanceArgument(Value: String): String;
+begin
+  Value := Trim(Value);
+  if Value = '' then Value := '-';
+  while (Length(Value) > 3) and (Value[Length(Value)] = '\') do
+    Delete(Value, Length(Value), 1);
+  Result := '"' + Value + '"';
+end;
+
+procedure ImportAegisub;
+var
+  Parameters, Executable: String;
+  ExitCode: Integer;
+  MachineOK, UserOK: Boolean;
+begin
+  if not WizardIsTaskSelected('inheritance') then Exit;
+  Executable := ExpandConstant('{app}\Yoake.exe');
+  Parameters := ' ' + InheritanceArgument(InheritancePage.Values[0]) +
+    ' ' + InheritanceArgument(InheritancePage.Values[1]);
+  WizardForm.StatusLabel.Caption := 'Importing Aegisub Automation and settings...';
+  MachineOK := Exec(Executable, '--installer-inherit-aegisub data' + Parameters,
+    ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ExitCode);
+  MachineOK := MachineOK and (ExitCode = 0);
+  UserOK := ExecAsOriginalUser(Executable, '--installer-inherit-aegisub user' + Parameters,
+    ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ExitCode);
+  UserOK := UserOK and (ExitCode = 0);
+  if not MachineOK or not UserOK then begin
+    Log('Aegisub inheritance incomplete; see Yoake migration logs.');
+    if not WizardSilent then
+      MsgBox('Some Aegisub files could not be imported. Existing files were kept. See Yoake migration logs for details.', mbError, MB_OK);
   end;
 end;
 
@@ -144,4 +203,5 @@ begin
     Entries.Free;
     Current.Free;
   end;
+  ImportAegisub;
 end;

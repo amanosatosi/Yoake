@@ -21,6 +21,9 @@ internal static class Program
             ?? assembly.GetName().Version?.ToString() ?? "unknown";
         try
         {
+            // The installer invokes this before any GUI, native runtime or Automation startup.
+            if (args.Length > 0 && args[0] == "--installer-inherit-aegisub")
+                return InstallerAegisubMigration.Run(args);
             _options = StartupOptions.Parse(args);
             var paths = _options.Paths;
             StartupDiagnostics.Initialize(version, _options.DiagnosticsDirectory ?? paths.Logs, !paths.IsPortable);

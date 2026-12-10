@@ -59,14 +59,6 @@ public sealed partial class OptionsWindow : Window
         NameScope.SetNameScope(this, _names);
         Register(_navigation); Register(_search); Register(_status);
         var defaults = new AppSettings().Normalize();
-        var inheritance = new Button
-        {
-            Content = "Open Aegisub Inheritance…", Command = model.Actions[MainWindowViewModel.InheritanceCommand],
-            CommandParameter = this
-        };
-        Add("General/Import from Aegisub", "Aegisub Inheritance",
-            "Preview and copy scripts, settings and libraries from Aegisub.", inheritance, () => { }, () => { },
-            allowReset: false);
         ChoiceSetting("Appearance/Themes", "Theme", "Use the system appearance, light or dark colors.", "ThemePreference", Enum.GetValues<ThemePreference>(), s => s.Theme, (s,v) => s with { Theme=v }, defaults);
         var font = new FontPicker { Name="UiFontFamily", HorizontalAlignment=HorizontalAlignment.Stretch, Catalog=model.FontCatalog };
         Add("Appearance/Fonts", "Application UI font", "Search installed families or enter a name. Blank means System Default. Missing fonts fall back; subtitle styles and rendered ASS are independent.", font,
