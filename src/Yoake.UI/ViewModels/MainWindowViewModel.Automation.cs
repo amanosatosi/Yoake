@@ -49,7 +49,7 @@ public sealed partial class MainWindowViewModel
     public IAutomationRuntimeProvider AutomationRuntimeProvider { get; set; } = new LuaAutomationProvider(Path.Combine(AppContext.BaseDirectory, "automation", "host.lua"));
     public string AutomationBaseDirectory => Path.Combine(_paths.Data, "automation");
     public string AutomationUserDirectory => Path.Combine(_paths.User, "automation");
-    public static readonly string[] DefaultAutomationAutoloadDirectories = ["?data/automation/autoload", "?user/automation/autoload", "?data/automation-3.5-above/depctrl-autoload", "?data/automation-3.5-above/autoload", "?user/automation-3.5-above/autoload"];
+    public static readonly string[] DefaultAutomationAutoloadDirectories = ["?user/automation/autoload", "?user/automation-3.5-above/autoload", "?data/automation/autoload", "?data/automation-3.5-above/depctrl-autoload", "?data/automation-3.5-above/autoload"];
     public static readonly string[] DefaultAutomationIncludeDirectories = ["?user/automation/include", "?data/automation/include"];
     public static readonly string[] DefaultAutomationBaseDirectories = ["?data/automation", "?user/automation"];
     public IReadOnlyList<string> AutomationAutoloadDirectories => _settings.AutomationAutoloadDirectories ?? DefaultAutomationAutoloadDirectories;

@@ -1,4 +1,7 @@
 # Preserve exact upstream bytes, including line endings, for provenance checks.
+third_party/automation/aegisub-3.5.1/** -text
+tests/Yoake.Automation.Tests/Fixtures/requireffi/requireffi.moon -text whitespace=-blank-at-eof
+third_party/licenses/requireffi-ISC.txt -text
 automation-3.5-above/** -text
 automation/include/cleantags.lua -text
 automation/include/clipboard.lua -text

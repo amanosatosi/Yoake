@@ -148,7 +148,8 @@ public static partial class AegisubInheritance
                 ImportAutomationDirectory(directory, destination, kind, report, targets);
             }
             foreach (var file in Directory.EnumerateFiles(root))
-                CopyInstallerFile(file, Path.Combine(destination, name, Path.GetFileName(file)), report);
+                CopyInstallerFile(file, Path.Combine(destination, name, Path.GetFileName(file)), report,
+                    allowAutomationLibrary: true);
         }
     }
 
@@ -176,8 +177,9 @@ public static partial class AegisubInheritance
                     var modern = IsScript(file) && InstallerModernScript(File.ReadAllText(file));
                     var modernPath = Path.Combine(destination, ModernAutomation, kind, relative);
                     if (!modern)
-                        CopyInstallerFile(file, Path.Combine(destination, LegacyAutomation, kind, relative), report);
-                    if (CopyInstallerFile(file, modernPath, report)) targets.TryAdd(file, modernPath);
+                        CopyInstallerFile(file, Path.Combine(destination, LegacyAutomation, kind, relative), report,
+                            allowAutomationLibrary: true);
+                    if (CopyInstallerFile(file, modernPath, report, allowAutomationLibrary: true)) targets.TryAdd(file, modernPath);
                 }
             }
             catch (IOException error) { report.Add("Error · " + file + ": " + error.Message); }
@@ -263,15 +265,32 @@ public static partial class AegisubInheritance
             token + "/" + Path.GetRelativePath(root, file).Replace('\\', '/');
     }
 
-    private static bool CopyInstallerFile(string source, string destination, List<string> report, string? text = null)
+    private static bool CopyInstallerFile(string source, string destination, List<string> report, string? text = null,
+        bool allowAutomationLibrary = false)
     {
-        if (BinaryExtensions.Contains(Path.GetExtension(source)) || HasReparseAncestor(source) || HasReparseAncestor(destination))
+        var extension = Path.GetExtension(source);
+        var library = allowAutomationLibrary && extension.Equals(".dll", StringComparison.OrdinalIgnoreCase);
+        if ((BinaryExtensions.Contains(extension) && !library) || HasReparseAncestor(source) || HasReparseAncestor(destination))
         {
             report.Add("Skipped unsafe file · " + source);
             return false;
         }
         try
         {
+            if (library)
+            {
+                if (WindowsAutomationLibrary.IsRuntimeName(Path.GetFileName(source)))
+                {
+                    report.Add("Skipped reserved runtime DLL · " + source);
+                    return false;
+                }
+                try { WindowsAutomationLibrary.ValidateImage(source); }
+                catch (Exception error) when (error is BadImageFormatException or InvalidDataException)
+                {
+                    report.Add("Skipped incompatible Automation DLL · " + source + ": " + error.Message);
+                    return false;
+                }
+            }
             if (File.Exists(destination))
             {
                 var same = text is null ? Hash(source, CancellationToken.None) == Hash(destination, CancellationToken.None)

@@ -6,13 +6,17 @@ public sealed class AutomationPathResolver
     private readonly IReadOnlyDictionary<string, string> _tokens;
     private readonly string[] _configuredIncludes;
     private readonly string? _trustedInclude;
+    private readonly string[] _nativeDirectories;
     private readonly bool _modernDirectory;
     private readonly bool _modern;
     public bool IsModern => _modern;
     public AutomationCompatibility Compatibility { get; }
     private AutomationCompatibility? CompatibilityOverride { get; }
     public IReadOnlyList<string> IncludeDirectories { get; }
-    public string PackagePath => string.Join(';', IncludeDirectories.SelectMany(p => new[] { Path.Combine(p, "?.lua"), Path.Combine(p, "?", "init.lua") })) + ";";
+    public string PackagePath => Templates(IncludeDirectories.SelectMany(p =>
+        new[] { Path.Combine(p, "?.lua"), Path.Combine(p, "?", "init.lua") }));
+    public string PackageCPath => Templates(_nativeDirectories.Select(p => Path.Combine(p, "?.dll")));
+    private static string Templates(IEnumerable<string> paths) => string.Join(';', paths.Select(path => path.Replace('\\', '/')));
 
     public AutomationPathResolver(string masterScript, IEnumerable<string> configuredIncludes,
         IReadOnlyDictionary<string, string>? tokens = null, AutomationCompatibility? compatibilityOverride = null)
@@ -30,9 +34,14 @@ public sealed class AutomationPathResolver
         _modern = Compatibility != AutomationCompatibility.Aegisub322;
         if (_tokens.TryGetValue("?data", out var data))
             _trustedInclude = Path.Combine(data, _modern ? "automation-3.5-above" : "automation", "include");
-        var includes = _modern ? modernRoots.Select(root => Path.Combine(root, "include")).Concat(_configuredIncludes.Select(DecodePath)) : _configuredIncludes.Select(DecodePath);
+        var roots = _modern ? modernRoots : new[] { "?user", "?data" }.Where(_tokens.ContainsKey)
+            .Select(key => Path.Combine(_tokens[key], "automation")).ToArray();
+        var includes = _configuredIncludes.Select(DecodePath).Concat(roots.SelectMany(root =>
+            new[] { Path.Combine(root, "include"), Path.Combine(root, "modules") }));
         IncludeDirectories = new[] { _masterDirectory }.Concat(includes
             .Where(p => Path.IsPathFullyQualified(p) && Directory.Exists(p)).Select(Path.GetFullPath)).Distinct(comparer).ToArray();
+        _nativeDirectories = IncludeDirectories.Concat(roots.SelectMany(root => new[] { Path.Combine(root, "bin"), root })
+            .Where(Directory.Exists)).Distinct(comparer).ToArray();
     }
 
     public AutomationPathResolver ForScriptSource(string masterScript, string source)
@@ -113,10 +122,11 @@ public sealed class AutomationPathResolver
     {
         var module = name.Replace('.', Path.DirectorySeparatorChar);
         var templates = (packagePath ?? PackagePath).Split(';', StringSplitOptions.RemoveEmptyEntries).AsEnumerable();
-        if (_trustedInclude is { } trusted && name.IndexOfAny(['/', '\\', ':']) < 0 && TrustedModule(name))
+        var reserved = TrustedModule(name);
+        if (_trustedInclude is { } trusted && name.IndexOfAny(['/', '\\', ':']) < 0 && reserved)
         {
             var candidates = new[] { Path.Combine(trusted, "?.lua"), Path.Combine(trusted, "?", "init.lua") };
-            templates = candidates.Concat(templates);
+            templates = candidates;
         }
         foreach (var template in templates)
         {
@@ -132,6 +142,62 @@ public sealed class AutomationPathResolver
             if (File.Exists(path)) return path;
         }
         return null;
+    }
+
+    public string? ResolveNativeLibrary(string name, string? packageCPath, bool module)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(['?', ';', '\0']) >= 0)
+            throw new ArgumentException($"Invalid native Automation library name: {name}");
+        var path = Preferred(name);
+        var explicitlyQualified = Path.IsPathFullyQualified(path) || path.Contains(Path.DirectorySeparatorChar);
+        if (explicitlyQualified)
+        {
+            if (module) return null;
+            if (!path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) path += ".dll";
+            return Existing(Path.GetFullPath(path, _masterDirectory));
+        }
+
+        var dllSuffix = path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+        var stem = dllSuffix ? path[..^4] : path;
+        if (stem.Length == 0 || stem.StartsWith('.') || stem.EndsWith('.') ||
+            stem.Contains("..", StringComparison.Ordinal) || stem.Contains(':'))
+            throw new ArgumentException($"Invalid native Automation library name: {name}");
+        var nested = stem.Replace('.', Path.DirectorySeparatorChar);
+        foreach (var template in (packageCPath ?? PackageCPath).Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var candidate = Path.GetFullPath(Preferred(template).Replace("?", nested), _masterDirectory);
+            if (candidate.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && Existing(candidate) is { } found)
+                return found;
+        }
+        // ffi.load also accepts Windows system names such as "kernel32".
+        // Pass the fully qualified System32 file to LuaJIT to avoid CWD/PATH.
+        if (!module && !stem.Contains('.'))
+        {
+            var system = Path.Combine(Environment.SystemDirectory, stem + ".dll");
+            if (File.Exists(system)) return system;
+        }
+        return null;
+
+        string? Existing(string candidate)
+        {
+            if (!File.Exists(candidate)) return null;
+            WindowsAutomationLibrary.ValidateForLoad(candidate, _modern);
+            return candidate;
+        }
+    }
+
+    internal string? BundledAutoloadIdentity(string path)
+    {
+        if (!_tokens.TryGetValue("?data", out var data)) return null;
+        var relative = Path.GetRelativePath(data, path).Replace('\\', '/');
+        var parts = relative.Split('/');
+        if (parts.Length != 3 || parts[0] is not ("automation" or "automation-3.5-above") || parts[1] != "autoload")
+            return null;
+        // These are paired entries in the shipped 3.2.2 and 3.5.1 packs.
+        return parts[2] is "cleantags-autoload.lua" or "kara-templater.lua" or "karaoke-auto-leadin.lua" or
+            "macro-1-edgeblur.lua" or "macro-2-mkfullwitdh.lua" or "select-overlaps.moon" or "strip-tags.lua"
+            ? "yoake.bundled/" + parts[2] : null;
     }
 
     private static bool TrustedModule(string name) =>

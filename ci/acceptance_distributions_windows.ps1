@@ -76,6 +76,7 @@ if (Test-Path -LiteralPath (Join-Path $settingsRoot 'settings.json')) { throw 'D
 $userData = @{
   (Join-Path $settingsRoot 'settings.json') = '{"toolbarVisible":true,"fixture":"installed"}'
   (Join-Path $settingsRoot 'automation/include/日本語.lua') = 'return {}'
+  (Join-Path $settingsRoot 'automation-3.5-above/autoload/yoake-ci-user-modern.moon') = '-- previously inherited, user-edited'
   (Join-Path $settingsRoot 'visual-palette-fixture.txt') = 'appearance'
   (Join-Path $localRoot 'yohane/models-fixture.txt') = 'optional local resources'
   (Join-Path $installed 'user document.ass') = 'unrelated file'
@@ -105,6 +106,17 @@ try {
     New-Item -ItemType Directory -Path (Split-Path $row.Key -Parent) -Force | Out-Null
     [IO.File]::WriteAllText($row.Key, $row.Value)
   }
+  # Exercise both scopes against real PE headers without loading the source
+  # libraries. The pre-existing script above models an incomplete old import.
+  $suffix = 'include/fixture/日本語 native'
+  $x64Library = Join-Path ([Environment]::SystemDirectory) 'version.dll'
+  $x86Library = Join-Path $env:SystemRoot 'SysWOW64/version.dll'
+  foreach ($aegisubRoot in $aegisubData, $aegisubUser) {
+    $source = Join-Path $aegisubRoot "automation/$suffix"
+    New-Item -ItemType Directory -Path $source -Force | Out-Null
+    Copy-Item -LiteralPath $x64Library -Destination (Join-Path $source 'version.dll')
+    Copy-Item -LiteralPath $x86Library -Destination (Join-Path $source 'x86.dll')
+  }
   New-Item -Path $aegisubKey -Force | Out-Null
   New-ItemProperty -Path $aegisubKey -Name DisplayName -Value 'Aegisub Yoake CI fixture' -PropertyType String | Out-Null
   New-ItemProperty -Path $aegisubKey -Name InstallLocation -Value $aegisubData -PropertyType String | Out-Null
@@ -112,12 +124,25 @@ try {
   Assert-EqualFile (Join-Path $installed 'automation/autoload/yoake-ci-legacy.lua') '-- installer fixture'
   Assert-EqualFile (Join-Path $installed 'automation-3.5-above/autoload/yoake-ci-modern.lua') 'local v = aegisub.version'
   Assert-EqualFile (Join-Path $settingsRoot 'automation/autoload/yoake-ci-user.lua') '-- user fixture'
-  Assert-EqualFile (Join-Path $settingsRoot 'automation-3.5-above/autoload/yoake-ci-user-modern.moon') 'v = aegisub.version'
+  Assert-EqualFile (Join-Path $settingsRoot 'automation-3.5-above/autoload/yoake-ci-user-modern.moon') '-- previously inherited, user-edited'
+  $nativeHash = (Get-FileHash -LiteralPath $x64Library).Hash
+  foreach ($destination in $installed, $settingsRoot) {
+    foreach ($engine in 'automation', 'automation-3.5-above') {
+      $target = Join-Path $destination "$engine/$suffix"
+      if ((Get-FileHash -LiteralPath (Join-Path $target 'version.dll')).Hash -ne $nativeHash) {
+        throw "Inherited x64 native dependency did not retain exact bytes: $target"
+      }
+      if (Test-Path -LiteralPath (Join-Path $target 'x86.dll')) { throw "Inheritance copied an incompatible x86 library: $target" }
+    }
+  }
   Assert-EqualFile (Join-Path $settingsRoot 'yoake-ci-script.conf') 'script preset'
   foreach ($row in $fixtureFiles.GetEnumerator()) { Assert-EqualFile $row.Key $row.Value }
   foreach ($migrationLog in @((Join-Path $installed 'aegisub-migration.log'), (Join-Path $localRoot 'logs/aegisub-migration.log'))) {
     Assert-Exists $migrationLog
     if ((Get-Content -LiteralPath $migrationLog -Raw) -match 'Error · ') { throw "Migration reported an error: $migrationLog" }
+    if ((Get-Content -LiteralPath $migrationLog -Raw) -notmatch 'Skipped incompatible Automation DLL .*x86\.dll') {
+      throw "Migration did not explain the x86 rejection: $migrationLog"
+    }
   }
 } finally {
   if (Test-Path -LiteralPath $aegisubKey) { Remove-Item -LiteralPath $aegisubKey -Recurse -Force }

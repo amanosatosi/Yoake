@@ -260,7 +260,7 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
         if ((op == "dialog" || op.StartsWith("file_dialog_", StringComparison.Ordinal)) && _mode != "run") throw new InvalidOperationException("This Automation invocation cannot open a dialog.");
         switch (op)
         {
-            case "load_options": return [_guardDependencyControl, _loadDiagnostics is not null];
+            case "load_options": return [_guardDependencyControl, _loadDiagnostics is not null, _paths.IsModern];
             case "guard_dependency":
                 GuardDependencyControl(Text(1));
                 return [];
@@ -315,6 +315,10 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
                 GuardDependencyControl(include);
                 return [_paths.ResolveInclude(include)];
             case "package_path": return [_paths.PackagePath];
+            case "package_cpath": return [_paths.PackageCPath];
+            case "native_library":
+                return [_paths.ResolveNativeLibrary(Text(1), Arg(2).ValueKind == JsonValueKind.String ? Text(2) : null,
+                    Arg(3).GetBoolean())];
             case "module_path":
                 var module = Text(1);
                 GuardDependencyControl(module);

@@ -6,14 +6,26 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(LUAJIT_ROOT "" CACHE PATH "Pinned LuaJIT source/build tree")
 set(YOAKE_AUTOMATION_TARGET "yoake-automation" CACHE STRING "Native automation bridge filename")
 set(YOAKE_LUAJIT_LIB "lua51.lib" CACHE STRING "LuaJIT import library filename")
+option(YOAKE_MODERN_AUTOMATION "Use the Aegisub 3.5.1 native module contracts" OFF)
 set(UPSTREAM "${CMAKE_CURRENT_SOURCE_DIR}/aegisub-3.2.2")
+set(MODULE_ROOT "${UPSTREAM}/libaegisub/lua/modules")
+set(FILESYSTEM_SOURCE lfs.cpp)
+if(YOAKE_MODERN_AUTOMATION)
+  set(MODERN "${CMAKE_CURRENT_SOURCE_DIR}/aegisub-3.5.1")
+  set(MODULE_ROOT "${MODERN}/libaegisub/lua/modules")
+  set(FILESYSTEM_SOURCE modern-lfs.cpp modern-ffi.cpp)
+endif()
 file(GLOB LUABINS_SOURCES CONFIGURE_DEPENDS "${UPSTREAM}/vendor/luabins/src/*.c")
-add_library(${YOAKE_AUTOMATION_TARGET} SHARED yoake_lua.c modules.cpp lfs.cpp
+add_library(${YOAKE_AUTOMATION_TARGET} SHARED yoake_lua.c modules.cpp ${FILESYSTEM_SOURCE}
   "${UPSTREAM}/libaegisub/lua/modules/lpeg.c"
-  "${UPSTREAM}/libaegisub/lua/modules/re.cpp"
-  "${UPSTREAM}/libaegisub/lua/modules/unicode.cpp"
+  "${MODULE_ROOT}/re.cpp"
+  "${MODULE_ROOT}/unicode.cpp"
   ${LUABINS_SOURCES})
 target_include_directories(${YOAKE_AUTOMATION_TARGET} PRIVATE "${LUAJIT_ROOT}/src" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+if(YOAKE_MODERN_AUTOMATION)
+  target_compile_definitions(${YOAKE_AUTOMATION_TARGET} PRIVATE YOAKE_MODERN_AUTOMATION)
+  target_include_directories(${YOAKE_AUTOMATION_TARGET} PRIVATE "${MODERN}/libaegisub/include")
+endif()
 # LPeg 0.10 / bundled luabins use the pre-5.1 spelling. Keep source bytes intact.
 target_compile_definitions(${YOAKE_AUTOMATION_TARGET} PRIVATE luaL_reg=luaL_Reg)
 find_package(Boost REQUIRED COMPONENTS regex locale)

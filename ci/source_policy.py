@@ -30,6 +30,12 @@ modern=json.loads((ROOT/'third_party/automation/aegisub-3.5.1-provenance.json').
 for entry in modern['files']:
     if hashlib.sha256((ROOT/entry['yoakePath']).read_bytes()).hexdigest()!=entry['sha256']:
         fail(f"Aegisub 3.5.1 source differs from recorded provenance: {entry['yoakePath']}")
+native_modern=json.loads((ROOT/'third_party/automation/modern-native-provenance.json').read_text(encoding='utf-8'))
+for source in native_modern['sources']:
+    if not re.fullmatch(r'[0-9a-f]{40}', source['commit']): fail('Modern native Automation sources must use immutable commits')
+    for entry in source['files']:
+        if hashlib.sha256((ROOT/entry['yoakePath']).read_bytes()).hexdigest()!=entry['sha256']:
+            fail(f"Modern native Automation source differs from recorded provenance: {entry['yoakePath']}")
 depctrl=json.loads((ROOT/'third_party/automation/dependencycontrol-provenance.json').read_text(encoding='utf-8'))
 if not re.fullmatch(r'[0-9a-f]{40}', depctrl['commit']): fail('DependencyControl must use an immutable commit')
 for entry in depctrl['files']:

@@ -60,7 +60,7 @@ if jit then jit.on = function() end end -- retain cancellable interpreter hooks
 -- Maintained LuaJIT 2.1 omits these deprecated 5.1 aliases by default.
 math.mod = math.mod or math.fmod
 string.gfind = string.gfind or string.gmatch
-local block_dependency, measure_loading = host('load_options')
+local block_dependency, measure_loading, modern = host('load_options')
 local load_profile = measure_loading and {parse=0, modules=0} or nil
 local original_require, loading_require = require
 if block_dependency or load_profile then
@@ -95,6 +95,10 @@ local function load_source(path)
     moon_sources['@'..path] = text
     moon_location(true)
     fn, err = require('moonscript').loadstring(text, '@'..path)
+    if not fn and path:lower():match('[/\\]trimhandler%.moon$') and
+       text:find('"#{(.-)}"', 1, true) then
+      err = err .. '\nThis TrimHandler uses a double-quoted interpolation expression for a literal token pattern. Aegisub-Motion v1.1.1 and later use a literal pattern.'
+    end
   else
     fn, err = compile(text, '@'..path)
   end
@@ -108,6 +112,37 @@ function include(name)
   return fn()
 end
 package.path = host('package_path')
+local ffi = original_require('ffi')
+if ffi.os == 'Windows' then
+  package.cpath = host('package_cpath')
+  local ffi_load, loadlib = ffi.load, package.loadlib
+  package.loadlib = function(name, symbol)
+    local ok, path = pcall(host, 'native_library', name, package.cpath, false)
+    if not ok then return nil, path, 'open' end
+    if not path then return nil, 'Native Automation library not found: '..name, 'open' end
+    return loadlib(path, symbol)
+  end
+  ffi.load = function(name, global)
+    local path = host('native_library', name, package.cpath, false)
+    if not path then error('Native Automation library not found: '..name, 2) end
+    return ffi_load(path, global)
+  end
+  local function c_loader(name, root)
+    local library = root and name:match('^([^.]+)%.') or not root and name
+    if not library then return end
+    local path = host('native_library', library, package.cpath, true)
+    if not path then return "\n\tno native Automation library '"..library.."'" end
+    local symbol = 'luaopen_' .. (name:match('^[^-]*%-(.*)$') or name):gsub('%.', '_')
+    local loader, err, where = loadlib(path, symbol)
+    if not loader then
+      if root and where == 'init' then return '\n\t'..err end
+      error(err, 2)
+    end
+    return loader
+  end
+  package.loaders[3] = function(name) return c_loader(name, false) end
+  package.loaders[4] = function(name) return c_loader(name, true) end
+end
 package.loaders[2] = function(name)
   local path = host('module_path', name, package.path)
   if not path then return "\n\tno Automation module '"..name.."'" end
@@ -157,6 +192,7 @@ do
   }}
 end
 aegisub = {lua_automation_version=4}
+if modern then aegisub.version = {major=3, minor=5, patch=1, string='3.5.1 (Yoake Automation)'} end
 local function feature(name, help, run, validate, active, filter, priority)
   if type(name) ~= 'string' and type(name) ~= 'number' then error('Feature name must be a string', 3) end
   if type(run) ~= 'function' then error('The processing function must be a function', 3) end

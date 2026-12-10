@@ -16,11 +16,11 @@ Setup keeps AppData on upgrade, downgrade and uninstall. The installer removes o
 
 ## Import from Aegisub
 
-Open **Settings → General → Import from Aegisub** to reopen Aegisub Inheritance after the first launch. Select a detected copy or browse for its installation and configuration folders. For a portable Aegisub with `config.json` alongside the executable, select that directory in both fields. When builds share one AppData profile, select the installation that contains the Automation resources you want.
+Select **Automatically import Aegisub Automation scripts, presets and settings** in Windows Setup. Setup detects registered installations, standard Aegisub folders, and portable copies in common user locations. It copies machine-level scripts under the Yoake installation and runs profile inheritance as the original Windows user.
 
-Select categories and choose **Preview import**. The preview lists copies, mappings, duplicates, conflicts and unsupported items. Existing files and hotkey overrides win on conflict. Select the preference replacement checkbox to import supported general and appearance settings over an existing Yoake profile. New style catalogs are added by name. Review the preview, then choose **Import**. Affected settings and style data are backed up under `inheritance-backups` in the profile. Import copies files from Aegisub and leaves the source untouched.
+Run setup again with the same task selected to repair an older inheritance. This fills in missing compatible DLLs and other files while retaining existing files and presets. Migration logs are written next to the installed app and to `%LocalAppData%\Yoake\logs`. [Automation compatibility and installer repair](compatibility/aegisub-modern-automation.md)
 
-Imported scripts stay outside active autoload directories until you explicitly select **Allow the imported scripts to run on the next launch**. Only activate scripts from sources you trust. The Automation paths editor accepts directories on separate lines or separated with `|` and offers folder browsing. Base directories are searched in order for subtitle-attached scripts. Script-relative requires and includes continue to use the script's directory.
+Inherited entry points use the appropriate legacy or modern autoload directories. The Automation paths editor accepts directories on separate lines or separated with `|` and offers folder browsing. Base directories are searched in order for subtitle-attached scripts. Script-relative requires and includes use the script's directory.
 
 ### Configuration mappings
 
@@ -42,7 +42,7 @@ Imported scripts stay outside active autoload directories until you explicitly s
 
 - Aegisub renderer, media provider, plugin and legacy native libraries stay in the original installation. System fonts remain managed by Windows. Font names in styles and mapped font settings are imported.
 - Lua and MoonScript compatibility depends on the script and its dependencies. Yoake's bundled compatibility modules take precedence for reserved module names. Imports preserve the nested module paths and script resources. DependencyControl package/configuration entries under known source paths are rebased. Absolute paths outside the selected source roots may need manual edits.
-- The selected Aegisub installation and configuration roots are scanned once per preview. Portable copies outside the common locations and unusual configuration names can be opened with the folder pickers. Use separate passes for different installation roots that share configuration. Conflicting files remain at their existing destinations.
+- Inheritance scans registered and common Aegisub locations when the setup task is selected. An unregistered portable copy outside the common user locations may require copying its package files into Yoake's Automation folders. Conflicting files remain at their existing destinations.
 - The first-run offer operates in Yoake under the interactive user's profile. Installers and dedicated verification runs bypass the offer.
 
 ### Source references

@@ -13,6 +13,19 @@ $binaryCache = Join-Path (Split-Path -Parent $OutputRoot) 'vcpkg-binaries'
 function Assert-LastExitCode([string]$operation) {
   if ($LASTEXITCODE -ne 0) { throw "$operation failed with exit code $LASTEXITCODE" }
 }
+function Set-AutomationLibraryLoader([string]$Source) {
+  $sourceDirectory = Join-Path $Source 'src'
+  Copy-Item -LiteralPath (Join-Path $repoRoot 'third_party/automation/yoake_windows_library.h') -Destination $sourceDirectory
+  foreach ($file in @('lj_clib.c', 'lib_package.c')) {
+    $path = Join-Path $sourceDirectory $file
+    $text = [IO.File]::ReadAllText($path)
+    $call = if ($file -eq 'lj_clib.c') { 'LJ_WIN_LOADLIBA(clib_extname(L, name))' } else { 'LJ_WIN_LOADLIBA(path);' }
+    if (!$text.Contains($call) -or !$text.Contains('#include <windows.h>')) { throw "Pinned LuaJIT library loader changed: $file" }
+    $text = $text.Replace($call, $call.Replace('LJ_WIN_LOADLIBA', 'yoake_load_utf8_library'))
+    $text = $text.Replace('#include <windows.h>', "#include <windows.h>`n#include `"yoake_windows_library.h`"")
+    [IO.File]::WriteAllText($path, $text)
+  }
+}
 function Checkout-Pinned([string]$url, [string]$commit, [string]$path, [bool]$versionedRegistry = $false) {
   if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
   if ($versionedRegistry) {
@@ -51,6 +64,7 @@ if ($Stage -in @('Automation', 'All')) {
   $luaSource = [IO.Path]::GetFullPath((Join-Path $workRoot 'luajit'))
   if (-not $luaSource.StartsWith([IO.Path]::GetFullPath($workRoot) + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Lua checkout escaped native build root.' }
   Checkout-Pinned $versions.luajit.repository $versions.luajit.commit $luaSource
+  Set-AutomationLibraryLoader $luaSource
   Push-Location (Join-Path $luaSource 'src')
   try { & .\msvcbuild.bat; Assert-LastExitCode 'LuaJIT build' } finally { Pop-Location }
   # A separate DLL name prevents the Windows loader from reusing the legacy
@@ -58,6 +72,7 @@ if ($Stage -in @('Automation', 'All')) {
   $modernLuaSource = [IO.Path]::GetFullPath((Join-Path $workRoot 'luajit-modern'))
   if (-not $modernLuaSource.StartsWith([IO.Path]::GetFullPath($workRoot) + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Modern Lua checkout escaped native build root.' }
   Checkout-Pinned $versions.luajit.repository $versions.luajit.commit $modernLuaSource
+  Set-AutomationLibraryLoader $modernLuaSource
   $modernBuildScript = Join-Path $modernLuaSource 'src\msvcbuild.bat'
   $modernScriptText = [IO.File]::ReadAllText($modernBuildScript)
   if (!$modernScriptText.Contains('@set LJDLLNAME=lua51.dll') -or !$modernScriptText.Contains('@set LJLIBNAME=lua51.lib')) { throw 'Pinned LuaJIT build script DLL names changed.' }
@@ -95,7 +110,7 @@ if ($Stage -in @('Automation', 'All')) {
   cmake --build $automationBuild --config Release
   Assert-LastExitCode 'Automation bridge build'
   $modernBuild = Join-Path $workRoot 'automation-modern-bridge'
-  cmake -S (Join-Path $repoRoot 'third_party\automation') -B $modernBuild -A x64 "-DLUAJIT_ROOT=$modernLuaSource" "-DYOAKE_AUTOMATION_TARGET=yoake-automation-modern" "-DYOAKE_LUAJIT_LIB=lua52-yoake.lib" "-DCMAKE_TOOLCHAIN_FILE=$(Join-Path $automationVcpkg 'scripts\buildsystems\vcpkg.cmake')" "-DVCPKG_OVERLAY_PORTS=$automationOverlays" -DVCPKG_TARGET_TRIPLET=x64-windows-static
+  cmake -S (Join-Path $repoRoot 'third_party\automation') -B $modernBuild -A x64 "-DLUAJIT_ROOT=$modernLuaSource" "-DYOAKE_AUTOMATION_TARGET=yoake-automation-modern" "-DYOAKE_LUAJIT_LIB=lua52-yoake.lib" -DYOAKE_MODERN_AUTOMATION=ON "-DCMAKE_TOOLCHAIN_FILE=$(Join-Path $automationVcpkg 'scripts\buildsystems\vcpkg.cmake')" "-DVCPKG_OVERLAY_PORTS=$automationOverlays" -DVCPKG_TARGET_TRIPLET=x64-windows-static
   Assert-LastExitCode 'Modern Automation bridge configure'
   cmake --build $modernBuild --config Release
   Assert-LastExitCode 'Modern Automation bridge build'

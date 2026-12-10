@@ -1,0 +1,54 @@
+{
+  "sources": [
+    {
+      "repository": "https://github.com/TypesettingTools/Aegisub",
+      "commit": "088ca6caa878209e279871f8897273f49342372b",
+      "license": "ISC",
+      "files": [
+        {
+          "sourcePath": "libaegisub/include/libaegisub/lua/ffi.h",
+          "yoakePath": "third_party/automation/aegisub-3.5.1/libaegisub/include/libaegisub/lua/ffi.h",
+          "sha256": "840191d5ebec1a65ce221bf796047f20675443c01d5856503ba2afd88205b875",
+          "modifications": "Allocate returned buffers in LuaJIT's shared CRT; include initializer_list explicitly."
+        },
+        {
+          "sourcePath": "libaegisub/include/libaegisub/type_name.h",
+          "yoakePath": "third_party/automation/aegisub-3.5.1/libaegisub/include/libaegisub/type_name.h",
+          "sha256": "1a5f9c33fb244f7ac5f2dd3d5d28d57af351b3593c9b26d1930185d01cd7bcd0",
+          "modifications": "none"
+        },
+        {
+          "sourcePath": "libaegisub/lua/modules/re.cpp",
+          "yoakePath": "third_party/automation/aegisub-3.5.1/libaegisub/lua/modules/re.cpp",
+          "sha256": "a18d834d92b1e14a73b1c9840497063fc2054bb20b212b70ad6af580c88e21f6",
+          "modifications": "Match allocation to ffi.C.free, explicitly include standard headers, and guard native ranges."
+        },
+        {
+          "sourcePath": "libaegisub/lua/modules/unicode.cpp",
+          "yoakePath": "third_party/automation/aegisub-3.5.1/libaegisub/lua/modules/unicode.cpp",
+          "sha256": "9a5930733d4deb58c1f17fa930e2149b5d7f899852f829a21c0667febd26693c",
+          "modifications": "Match allocation to ffi.C.free and contain native exceptions."
+        }
+      ]
+    },
+    {
+      "repository": "https://github.com/TypesettingTools/ffi-experiments",
+      "commit": "3d31f77b752a95c1e4186582dcaf39a21301c5a9",
+      "license": "ISC",
+      "files": [
+        {
+          "sourcePath": "requireffi/requireffi.moon",
+          "yoakePath": "tests/Yoake.Automation.Tests/Fixtures/requireffi/requireffi.moon",
+          "sha256": "a00a31816ef66fbb9a5901abb30613dbf36bebc616a9fa09bab0393e3f164a1e",
+          "modifications": "none"
+        },
+        {
+          "sourcePath": "LICENSE",
+          "yoakePath": "third_party/licenses/requireffi-ISC.txt",
+          "sha256": "d7e025baafe5507257ce3cbf451675fb98af6f2a30e078a0fafe9455f3a5b03d",
+          "modifications": "none"
+        }
+      ]
+    }
+  ]
+}
