@@ -122,7 +122,10 @@ public sealed partial class MainWindowViewModel
                 return GridIndexOf(visible)>=0?visible:null;
             }
             var active=Visible(location.Active)??GridEvents.ElementAtOrDefault(Math.Clamp(location.Row,0,Math.Max(0,GridEvents.Count-1)));
-            var selection=location.Selection.Select(Visible).OfType<AssEvent>().Distinct().ToArray();
+            // Semantic selections can include hidden metadata and folded rows.
+            // Only the active row must be visible; the grid adapter filters its
+            // own visual selection without discarding these document identities.
+            var selection=location.Selection.Where(Events.Contains).Distinct().ToArray();
             SelectedEvent=active;
             SetSelectedEvents(selection.Length>0||active is null||location.Selection.Length==0?selection:[active]);
             ReloadDraft();

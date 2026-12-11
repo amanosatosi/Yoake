@@ -75,9 +75,9 @@ internal sealed class ContextHelpAcceptance(IClassicDesktopStyleApplicationLifet
         Require(Help(window).Length == 0, "An outside click must dismiss the card.");
         Require(cardPopup.Parent is null && cardPopup.Child is null,
             "Closing the contextual card must release its logical parent and content.");
-        var layer = row.Children.OfType<Control>().Single(cell => Grid.GetColumn(cell) == 1);
+        var layer = row.Children.OfType<TextBlock>().Single(cell => Grid.GetColumn(cell) == 1);
         Inspect(layer, Center(layer), "Layer");
-        var start = grid.Children.OfType<Control>().Single(cell => Grid.GetColumn(cell) == 2);
+        var start = grid.Children.OfType<TextBlock>().Single(cell => Grid.GetColumn(cell) == 2);
         Inspect(start, Center(start), "Start");
         KeyEvent(grid, Key.Escape);
 
