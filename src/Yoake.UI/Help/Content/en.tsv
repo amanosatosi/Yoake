@@ -1,7 +1,7 @@
 # ID	Title	Description	Instructions	Tip	Commands
 help.intro		Hold F1 and left-click any part of Yoake to learn how to use it.
 help.unavailable	Contextual help	There is no help entry for this part of Yoake.	Try the nearest toolbar button, panel, or menu item.
-grid	Subtitle grid	The active row supplies the editor and timing controls. Batch operations use the selected rows.	Click a row to edit it. Use Ctrl or Shift to select several rows, then right-click for batch operations. Drag the header dividers to resize columns.		grid/line/next,grid/line/previous
+grid	Subtitle grid	The active row supplies the editor and timing controls. Batch operations use the selected rows.	Click a row to edit it. Use Ctrl or Shift to select several rows, then right-click for batch operations. Column widths automatically fit the document metadata; unused columns are hidden.		grid/line/next,grid/line/previous
 grid.column.number	Line number	The event’s position in the script.	Click the number to select the row. The arrow beside a number expands or collapses its fold.		grid/fold/toggle
 grid.column.layer	Layer	Controls drawing order when events overlap.	Set Layer in the edit area. For example, give a sign a higher layer to display it over dialogue at the same time.
 grid.column.start	Start	When the event becomes visible.	Edit Start above the grid or drag the orange marker on the audio timeline. Use video snap to align it precisely.		time/snap/start_video

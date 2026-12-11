@@ -55,13 +55,16 @@ public sealed partial class MainWindowViewModel
         var next = operation is null ? null : new MediaLoadDisplay(operation, operation.Snapshot, operation.Cancellation.IsCancellationRequested);
         if (Equals(_mediaLoadDisplay, next)) return;
         _mediaLoadDisplay = next;
-        foreach (var name in new[] { nameof(MediaLoadingVisible), nameof(MediaLoadingStage), nameof(MediaLoadingFile),
+        foreach (var name in new[] { nameof(MediaLoadingVisible), nameof(OpeningSubtitleOverlayVisible), nameof(MediaLoadingStage), nameof(MediaLoadingFile),
             nameof(MediaLoadingIndeterminate), nameof(MediaLoadingPercent), nameof(MediaLoadingCanCancel), nameof(MediaLoadingDetail) })
             OnPropertyChanged(name);
     }
     public void CancelVisibleMediaLoading()
     {
         if (_mediaLoadDisplay is not { } display || !_mediaLoadOperations.ContainsKey(display.Operation.Cancellation)) return;
+        // Cancel the owning subtitle-open operation as well, preventing a
+        // linked audio-stream fallback from restarting indexing after Cancel.
+        if (_subtitleOpenMediaDocument == display.Operation.Document) CancelSubtitleOpen();
         try { display.Operation.Cancellation.Cancel(); } catch (ObjectDisposedException) { }
         RefreshMediaLoadingProgress();
     }

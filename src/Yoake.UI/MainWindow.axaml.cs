@@ -298,7 +298,6 @@ public partial class MainWindow : Window, IEditorDialogs
         RefreshRecentMedia();
         RefreshRecentTimecodes();
         if(_model is not null){_model.Dialogs=this;_model.MotionBlockToggleRequested+=ToggleActiveMotionBlock;_model.VideoWindowZoomRequested+=ResizeDetachedVideo;_model.VideoSeekFocusRequested+=SeekFocusRequested;_model.FrameReady+=FrameReady;_model.TextFormattingApplied+=FormattingApplied;_model.SearchSelectionApplied+=SearchSelectionApplied;
-            _gridWidthOverrides=_model.GridColumnWidthOverrides.ToArray();
             _model.GridColumnContentChanged+=QueueGridColumnLayout;
             QueueGridColumnLayout();
             UpdateWorkspaceView();UpdateEmbeddedVideoHost();
@@ -306,34 +305,6 @@ public partial class MainWindow : Window, IEditorDialogs
             Dispatcher.UIThread.Post(SyncSelection);
             AttachDrawingWorkspace(_model);
             RefreshAutomationMenu(); StartupDiagnostics.Checkpoint("MainWindow model attached; grid layout queued");}
-    }
-    private int _resizeColumn=-1;
-    private double _resizeStart, _resizeWidth;
-    private void HeaderPressed(object? sender,PointerPressedEventArgs e)
-    {
-        if(!e.GetCurrentPoint(ColumnHeader).Properties.IsLeftButtonPressed)return;
-        var x=e.GetPosition(ColumnHeader).X;double boundary=0;
-        for(var i=0;i<GridMetadataColumnCount;i++)
-        {
-            var width=ColumnHeader.ColumnDefinitions[i].ActualWidth;
-            if(width<=0)continue;
-            boundary+=width;
-            if(Math.Abs(x-boundary)>7)continue;
-            _resizeColumn=i;_resizeStart=e.GetPosition(this).X;_resizeWidth=ColumnHeader.ColumnDefinitions[i].ActualWidth;e.Pointer.Capture(ColumnHeader);e.Handled=true;break;
-        }
-    }
-    private void HeaderMoved(object? sender,PointerEventArgs e)
-    {
-        if(_resizeColumn<0)return;
-        ColumnHeader.ColumnDefinitions[_resizeColumn].Width=new GridLength(Math.Clamp(_resizeWidth+e.GetPosition(this).X-_resizeStart,24*_uiColumnScale,600*_uiColumnScale));ApplyRowWidths();e.Handled=true;
-    }
-    private async void HeaderReleased(object? sender,PointerReleasedEventArgs e)
-    {
-        if(_resizeColumn<0)return;
-        _gridWidthOverrides[_resizeColumn]=Math.Clamp(ColumnHeader.ColumnDefinitions[_resizeColumn].Width.Value/_uiColumnScale,24,600);
-        _resizeColumn=-1;e.Pointer.Capture(null);
-        if(_model is not null)await _model.Registry.InvokeAsync(CommandIds.GridColumnWidths,new(),(double[])_gridWidthOverrides.Clone());
-        QueueGridColumnLayout();
     }
     private void ApplyRowWidths()
     {

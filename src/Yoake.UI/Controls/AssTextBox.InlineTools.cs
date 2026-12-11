@@ -369,20 +369,9 @@ public sealed partial class AssTextBox
                 SelectionEnd = Math.Clamp(SelectionEnd, drag.Start, drag.End);
             }
         }
-        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || _wheel is not null || HitFold(e) is not { } fold)
-        {
-            CloseTagHover();
-            return;
-        }
-        if (_hoveredBlock == fold.SourceStart || _presenter is not { } presenter) return;
-        _hoveredBlock = fold.SourceStart;
-        var original = SourceText[fold.SourceStart..fold.SourceEnd];
-        var display = new TextBlock { FontFamily = FontFamily, FontSize = FontSize, Padding = new Thickness(6, 2),
-            MaxWidth = 600, TextWrapping = TextWrapping.Wrap };
-        var inlines = display.Inlines!;
-        foreach (var token in AssSyntax.Tokenize(original))
-            inlines.Add(new Run(original.Substring(token.Start, token.Length)) { Foreground = presenter.SyntaxBrush(token.Kind) });
-        ShowEditorOverlay(_hover, presenter.TextLayout.HitTestTextRange(fold.DisplayStart, 1).FirstOrDefault(), display);
+        // Hovering over text must not open passive popups. Click-to-expand
+        // and the caret-driven font completion wheel remain available.
+        CloseTagHover();
     }
 
     private void CloseTagHover()

@@ -462,7 +462,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     private bool _openingSubtitle;
     private CancellationTokenSource? _subtitleOpenCancellation;
     private Guid? _subtitleOpenMediaDocument;
-    public bool OpeningSubtitle { get => _openingSubtitle; private set { SetField(ref _openingSubtitle, value); _registry.NotifyStateChanged(); } }
+    public bool OpeningSubtitle { get => _openingSubtitle; private set { SetField(ref _openingSubtitle, value); OnPropertyChanged(nameof(OpeningSubtitleOverlayVisible)); _registry.NotifyStateChanged(); } }
+    public bool OpeningSubtitleOverlayVisible => OpeningSubtitle && !MediaLoadingVisible;
     public string OpeningSubtitleText { get; private set; } = "Opening subtitle…";
     // Shell invocations own a new tab; in-app Video > Open still attaches to
     // the current document. Never route an external video through ASS parsing.
@@ -678,10 +679,10 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         }
         finally{IsSynchronizingSelection=false;}
     }
-    public async Task<bool> OpenMediaAsync(string path,int? audioTrackIndex=null)
+    public async Task<bool> OpenMediaAsync(string path,int? audioTrackIndex=null,CancellationToken parent=default)
     {
         if (_activeId is not { } id || !_documents.TryGetValue(id,out var state)) return false;
-        CancelGesture(); StopPlayback(); state.FrameExtraction?.Cancel(); ResetAudioAnalysis(state); state.AudioExport?.Cancel();state.Editing?.Cancel();state.TimecodeLoading?.Cancel();state.KeyframeLoading?.Cancel();state.VideoLoading?.Cancel();state.AudioLoading?.Cancel();state.Loading?.Cancel(); state.Loading?.Dispose(); var cts=new CancellationTokenSource(); state.Loading=cts; var token=cts.Token;
+        CancelGesture(); StopPlayback(); state.FrameExtraction?.Cancel(); ResetAudioAnalysis(state); state.AudioExport?.Cancel();state.Editing?.Cancel();state.TimecodeLoading?.Cancel();state.KeyframeLoading?.Cancel();state.VideoLoading?.Cancel();state.AudioLoading?.Cancel();state.Loading?.Cancel(); state.Loading?.Dispose(); var cts=CancellationTokenSource.CreateLinkedTokenSource(parent); state.Loading=cts; var token=cts.Token;
         MediaStatus=$"FFMS2 indexing {Path.GetFileName(path)}窶ｦ";
         DocumentMedia? opened=null;FrameTiming? frameTiming=null;Exception? boundaryError=null;
         var loading=BeginMediaLoading(id,cts,Path.GetFileName(path));

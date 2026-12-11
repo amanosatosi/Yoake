@@ -8,7 +8,6 @@ namespace Yoake.UI;
 public partial class MainWindow
 {
     private const int GridMetadataColumnCount=10;
-    private double[] _gridWidthOverrides=new double[GridMetadataColumnCount];
     private bool _gridLayoutQueued;
 
     private void QueueGridColumnLayout()
@@ -18,16 +17,18 @@ public partial class MainWindow
         Dispatcher.UIThread.Post(()=>
         {
             _gridLayoutQueued=false;
-            if(_model is null||_resizeColumn>=0)return;
-            var size=Application.Current is {} app&&app.Resources.TryGetResource("YoakeUiFontSizeSmall",null,out var value)&&value is double fontSize?fontSize:11;
-            var probe=new TextBlock{FontFamily=FontFamily,FontSize=size};
+            if(_model is null)return;
+            var app=Application.Current;
+            var size=app is not null&&app.Resources.TryGetResource("YoakeUiGridFontSizeSmall",null,out var value)&&value is double fontSize?fontSize:11;
+            var family=app is not null&&app.Resources.TryGetResource("YoakeUiGridFontFamily",null,out var font)&&font is Avalonia.Media.FontFamily gridFont?gridFont:FontFamily;
+            var probe=new TextBlock{FontFamily=family,FontSize=size};
             double Measure(string text)
             {
                 probe.Text=text;
                 probe.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
                 return probe.DesiredSize.Width;
             }
-            var widths=SubtitleGridColumns.Calculate(_model.Events,Measure,_uiColumnScale,_gridWidthOverrides);
+            var widths=SubtitleGridColumns.Calculate(_model.Events,Measure,Math.Max(.75,size/11),[]);
             for(var i=0;i<GridMetadataColumnCount;i++)
             {
                 var width=new GridLength(widths[i]);

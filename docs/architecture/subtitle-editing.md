@@ -26,3 +26,6 @@ Undo transactions defer document change notifications. Gesture updates therefore
 ### Dialog Time Changer
 
 Shift+left-drag captures the active editor's raw ASS caret along with the timing and draft revision. Middle cuts split the text at that caret; inward drags from the previous or next row transfer the corresponding text fragment to that row. Outward drags and edge trims only modify timing. Unsafe or non-collapsed text selections reject a middle cut; boundary changes can remain timing-only. Timing, text, and row changes share one undo transaction. Restoring the source caret does not steal focus from the waveform.
+
+
+Subtitle grid metadata columns are automatically sized against the configured grid font and document content. Header and realized row dividers follow the same widths, collapsed unused fields, and never capture pointer input. Old saved manual widths are ignored by the live grid. Passive text/grid hover tips are disabled; explicit F1 help and caret-triggered font completion remain available.

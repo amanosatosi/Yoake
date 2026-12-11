@@ -20,6 +20,7 @@ internal static class GridLayoutVerification
             events.Any(e=>Used(e.DisplayActor)),events.Any(e=>Used(e.DisplayEffect)),
             events.Any(e=>NonZero(e.DisplayMarginL)),events.Any(e=>NonZero(e.DisplayMarginR)),
             events.Any(e=>NonZero(e.DisplayMarginV)),true];
+        Require(!ToolTip.GetServiceEnabled(header)&&!ToolTip.GetServiceEnabled(list),"Grid header and rows must suppress passive tooltips.");
         var headers=header.Children.OfType<TextBlock>().OrderBy(t=>Grid.GetColumn(t)).ToArray();
         Require(header.ColumnDefinitions.Count==labels.Length&&headers.Select(t=>t.Text).SequenceEqual(labels),
             "Grid header must contain the eleven columns in the expected order.");
@@ -34,6 +35,11 @@ internal static class GridLayoutVerification
                 $"Header {labels[i]} must be {(visible[i]?"visible":"collapsed")}; actual width {width}.");
             Require(headers[i].IsVisible==visible[i]&&Grid.GetColumn(headers[i])==i,
                 $"Header {labels[i]} visibility or position differs from the document.");
+            if(i<labels.Length-1)
+            {
+                var divider=header.Children.OfType<Border>().Single(b=>b.Classes.Contains("column-divider")&&Grid.GetColumn(b)==i);
+                Require(divider.IsVisible==visible[i]&&!divider.IsHitTestVisible,"Header divider must follow visible columns and never capture input.");
+            }
             foreach(var row in rows)
             {
                 // The fold toggle and row number now share a single number cell.
@@ -47,8 +53,12 @@ internal static class GridLayoutVerification
                 Require(cell.IsVisible==visible[i]&&double.IsFinite(actual)&&(visible[i]?actual>0:actual==0),
                     $"Row cell {labels[i]} visibility/width differs from its header (width {actual}).");
                 if(i<labels.Length-1)
+                {
+                    var divider=row.Children.OfType<Border>().Single(b=>b.Classes.Contains("column-divider")&&Grid.GetColumn(b)==i);
+                    Require(divider.IsVisible==visible[i]&&!divider.IsHitTestVisible,"Row divider must follow visible columns and never capture input.");
                     Require(row.ColumnDefinitions[i].Width==column.Width&&Math.Abs(actual-width)<=1,
                         $"Row cell {labels[i]} must align with its header: {actual} vs {width}.");
+                }
             }
         }
     }
