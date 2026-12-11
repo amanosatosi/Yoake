@@ -81,6 +81,7 @@ public sealed partial class MainWindowViewModel
         var cancellation = new CancellationTokenSource();
         _playbackCancellation = cancellation;
         var token = cancellation.Token;
+        _audioPlaybackLine=range is not null?SelectedEvent:null;
         ActiveAudioPlayback=range;SetVideoPlaybackEnd(range is null&&hadVideo?endSeconds:null);
         _isLineVideoPlayback = linePlayback;
         IsPlaying = true;
@@ -217,7 +218,7 @@ public sealed partial class MainWindowViewModel
 
             if (!_disposed && generation == Volatile.Read(ref _playbackGeneration))
             {
-                ActiveAudioPlayback=null;SetVideoPlaybackEnd(null);_isLineVideoPlayback=false;IsPlaying=false;
+                _audioPlaybackLine=null;ActiveAudioPlayback=null;SetVideoPlaybackEnd(null);_isLineVideoPlayback=false;IsPlaying=false;
                 // An edit can invalidate the last in-flight composite. Retry
                 // the final frame using the latest revision after playback ends.
                 EnsureStoppedPreview();
@@ -259,7 +260,7 @@ public sealed partial class MainWindowViewModel
 
         var player = Interlocked.Exchange(ref _audioPlayer, null);
         player?.Stop();
-        ActiveAudioPlayback=null;SetVideoPlaybackEnd(null);_isLineVideoPlayback=false;
+        _audioPlaybackLine=null;ActiveAudioPlayback=null;SetVideoPlaybackEnd(null);_isLineVideoPlayback=false;
         IsPlaying = false;
         if(wasPlaying&&refreshPreview)EnsureStoppedPreview();
     }

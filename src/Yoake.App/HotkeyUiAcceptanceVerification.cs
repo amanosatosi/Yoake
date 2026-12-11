@@ -135,7 +135,10 @@ internal sealed class HotkeyUiAcceptanceVerification(IClassicDesktopStyleApplica
                     TapModifier(Text,Key.RightAlt,KeyModifiers.Alt);
                     Require(Text.IsKeyboardFocusWithin&&!menuBar.IsOpen,"Right Alt must not activate the main menu.");
                     Press(Text,Key.A);Require(model.ActiveVisualTool=="Crosshair"&&model.Events.Count==count,"Typing must not select a video tool or mutate lines.");
-                    Press(Text,Key.Delete,KeyModifiers.Control);Require(model.Events.Count==count&&ReferenceEquals(selected,model.SelectedEvent),"Native word deletion must not delete subtitle rows.");
+                    var beforeDelete=model.ActiveEditor!.Document.Serialize();
+                    Press(Text,Key.Delete,KeyModifiers.Control);Require(model.Events.Count<count,"Aegisub Ctrl-Delete in the subtitle edit box deletes selected subtitle rows.");
+                    Invoke(CommandIds.EditUndo);Require(model.Events.Count==count&&model.ActiveEditor.Document.Serialize()==beforeDelete,"Ctrl-Delete undo restores exact rows.");
+                    model.SelectedEvent=selected;Text.Focus();
                     var presenter=Text.GetVisualDescendants().OfType<TextPresenter>().Single();presenter.PreeditText="仮";
                     var draft=Text.Text;Press(Text,Key.Enter);Require(ReferenceEquals(selected,model.SelectedEvent)&&selected!.Text==before&&Text.Text==draft&&presenter.PreeditText=="仮","IME Enter must not commit or navigate.");
                     presenter.PreeditText=null;Text.SetCurrentValue(TextBox.TextProperty,Source+" edited");

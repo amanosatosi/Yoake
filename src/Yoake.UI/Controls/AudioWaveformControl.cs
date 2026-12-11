@@ -36,6 +36,7 @@ public sealed class AudioWaveformControl : Control
     private static readonly Pen RulerPen=new(RulerBrush,1);
     private readonly HashSet<int> _boundaryPixels=[];
     private double _pointerTime;
+    private bool _newRangeDrag;
     private AudioClipInterval? _dragRange;
     private double? _hoverTime;
     private int _part;
@@ -340,9 +341,11 @@ public sealed class AudioWaveformControl : Control
             }
             e.Handled=true;return;
         }
-        if(!point.Properties.IsLeftButtonPressed)return;
+        var leftClick=point.Properties.IsLeftButtonPressed;var rightClick=point.Properties.IsRightButtonPressed;
+        if(!leftClick&&!rightClick)return;
+        _newRangeDrag=false;
         _pointerTime=Time(point.Position.X);_dragRange= model.PrimaryAudioRange;
-        if (e.KeyModifiers == KeyModifiers.Shift && model.DialogTimeChangerEnabled)
+        if (leftClick && e.KeyModifiers == KeyModifiers.Shift && model.DialogTimeChangerEnabled)
         {
             if (model.BeginDialogTimeChange(DialogTimeAt(model, point.Position.X)))
             {
@@ -362,16 +365,43 @@ public sealed class AudioWaveformControl : Control
             Yoake.Core.Settings.AudioRangeMoveModifier.AltShift => KeyModifiers.Alt | KeyModifiers.Shift,
             _ => KeyModifiers.Control
         };
-        var moveRange = e.KeyModifiers == rangeMoveModifier && _pointerTime >= start && _pointerTime <= end;
-        var dragNearest = model.AudioDragNearestMarker && e.KeyModifiers == KeyModifiers.None && range is not null && !nearStart && !nearEnd;
-        if(line is not null && (nearStart||nearEnd||moveRange||dragNearest))
+        var moveRange = leftClick && e.KeyModifiers == rangeMoveModifier && _pointerTime >= start && _pointerTime <= end;
+        var plain=e.KeyModifiers==KeyModifiers.None;
+        if(line is not null&&range is not null&&(nearStart||nearEnd||moveRange||plain))
         {
-            var adjustStart = nearStart || dragNearest && Math.Abs(_pointerTime-start) <= Math.Abs(_pointerTime-end);
-            _part = moveRange ? 2 : adjustStart ? 0 : 1;
-            if (dragNearest) _pointerTime = _part == 0 ? start : end;
-            if(model.BeginAudioTimingGesture()){_drag=true;_timingPointer=e.Pointer;e.Pointer.Capture(this);}
+            AudioMarkerPress? press=null;
+            if(moveRange)_part=2;
+            else if(rightClick)
+            {
+                _part=1;press=new(1,Snap(model,_pointerTime,e.KeyModifiers));
+            }
+            else if(nearStart||nearEnd)
+            {
+                _part=nearStart&&(!nearEnd||Math.Abs(_pointerTime-start)<=Math.Abs(_pointerTime-end))?0:1;
+                if(_part==0&&plain)press=new(0,Snap(model,_pointerTime,e.KeyModifiers));
+            }
+            else
+            {
+                // An ordinary click sets START immediately. Dragging from
+                // that click can then establish a new END, as in Aegisub.
+                // Keep the optional nearest-marker workflow when enabled.
+                if(model.AudioDragNearestMarker)
+                {
+                    _part=Math.Abs(_pointerTime-start)<=Math.Abs(_pointerTime-end)?0:1;
+                    press=new(_part,Snap(model,_pointerTime,e.KeyModifiers));
+                }
+                else
+                {
+                    _part=1;_newRangeDrag=true;press=new(0,Snap(model,_pointerTime,e.KeyModifiers));
+                }
+            }
+            if(model.BeginAudioTimingGesture(press))
+            {
+                _dragRange=model.PrimaryAudioRange;
+                _drag=true;_timingPointer=e.Pointer;e.Pointer.Capture(this);
+            }
         }
-        else _=model.Registry.InvokeAsync(CommandIds.VideoSeek,new(),AssTime.Format((long)(_pointerTime*1000)));
+        else if(leftClick&&!plain)_=model.Registry.InvokeAsync(CommandIds.VideoSeek,new(),AssTime.Format((long)(_pointerTime*1000)));
         e.Handled=true;
     }
     protected override void OnPointerMoved(PointerEventArgs e)
@@ -387,7 +417,7 @@ public sealed class AudioWaveformControl : Control
                 else if(_dragRange is {} range&&_part!=2)
                 {
                     var original=(_part==0?range.StartMilliseconds:range.EndMilliseconds)/1000d;
-                    var target=Snap(model,original+time-_pointerTime,e.KeyModifiers);
+                    var target=Snap(model,_newRangeDrag?time:original+time-_pointerTime,e.KeyModifiers);
                     model.UpdateAudioTimingGesture(_part,target-original);
                 }
                 else model.UpdateAudioTimingGesture(_part,time-_pointerTime);

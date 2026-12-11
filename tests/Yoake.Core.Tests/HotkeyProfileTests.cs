@@ -139,6 +139,17 @@ public sealed class HotkeyProfileTests
     }
 
     [Theory]
+    [InlineData("Ctrl-Delete","grid/delete")]
+    [InlineData("Ctrl-Left","video/frame/prev/boundary")]
+    [InlineData("Ctrl-Right","video/frame/next/boundary")]
+    public void ExplicitSubtitleEditorShortcutsOverrideNativeTextNavigation(string shortcut,string command)
+    {
+        var gesture=HotkeyGesture.Parse(shortcut);var binding=new HotkeyBinding(command,HotkeyContext.Default,gesture);
+        Assert.True(HotkeyInputPolicy.MayRoute(binding,gesture,true,subtitleEditor:true));
+        Assert.False(HotkeyInputPolicy.MayRoute(binding,gesture,true));
+    }
+
+    [Theory]
     [InlineData("Ctrl-C",HotkeyContext.Default,false)]
     [InlineData("Ctrl-Delete",HotkeyContext.Default,false)]
     [InlineData("Right",HotkeyContext.Video,false)]

@@ -152,7 +152,12 @@ internal sealed class VideoNavigationUiAcceptanceVerification(IClassicDesktopSty
                     Press(window.FindControl<TextBox>("VideoPosition")!,Key.Space,KeyModifiers.Shift);
                     Require(!model.IsPlaying,"Space typing in a focused Video text input must not invoke play-line.");
                     Press(Video,Key.Space,KeyModifiers.Shift);Require(model.IsPlaying&&model.ActiveVideoPlaybackEndSeconds==expected.End&&Math.Abs(model.CurrentTimeSeconds-expected.Start)<.000001,"Real Video Shift-Space play-line starts at the pending primary START frame.");
-                    Press(Video,Key.Escape);Require(model.HasPendingAudioTiming&&model.ActiveEditor!.Document.Serialize()==_source,"Play-line and Stop preserve pending timing/source/undo.");
+                    var playingLine=model.SelectedEvent;var playbackEnd=model.ActiveVideoPlaybackEndSeconds;
+                    model.SelectedEvent=_rows.First(row=>!ReferenceEquals(row,playingLine));
+                    Require(model.IsPlaying&&model.ActiveVideoPlaybackEndSeconds==playbackEnd&&!model.HasPendingAudioTiming,"Changing selected rows during line playback retains the captured endpoint but discards pending timing.");
+                    model.SelectedEvent=playingLine;Require(model.IsPlaying&&model.ActiveVideoPlaybackEndSeconds==playbackEnd,"Returning to the played row must not interrupt playback.");
+                    Press(Video,Key.Escape);Require(model.ActiveEditor!.Document.Serialize()==_source,"Play-line and Stop preserve source/undo.");
+                    await Invoke("time/lead/out");
                     Require(!await model.Registry.InvokeAsync("video/jump",new(Guid.NewGuid()),new VideoJumpRequest(Frame:10)),"Foreign-document seek is rejected.");
                     using(var c=new CancellationTokenSource()){c.Cancel();Require(!await model.Registry.InvokeAsync("video/jump",new(_document),new VideoJumpRequest(Frame:10),c.Token),"Canceled jump is rejected before changing frame.");}
                     Require(ReferenceEquals(_frames,model.FrameTimes)&&ReferenceEquals(_samples,model.WaveformSamples)&&ReferenceEquals(_keys,model.Keyframes)&&!model.ActiveEditor.Undo.CanUndo,"Navigation retains actual providers/timeline/history.");

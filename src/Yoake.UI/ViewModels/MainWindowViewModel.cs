@@ -234,9 +234,13 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             if (ReferenceEquals(_selectedEvent,value)) return;
             CancelGesture();
             if (!CommitDraft()) { OnPropertyChanged(); return; }
-            // Aegisub stops synchronized video on active-line changes.
-            // Do not interrupt independent audio-only timing previews.
-            if(IsPlaying&&_media?.HasVideo==true&&(!_suppressSelectionSeek&&VideoAutoSeek||_isLineVideoPlayback))StopPlayback(refreshPreview:false);
+            // Audition playback owns its originally requested interval, not
+            // the editor selection. Ordinary synchronized video may still seek.
+            if(IsPlaying&&_media?.HasVideo==true&&!_isLineVideoPlayback&&ActiveAudioPlayback is null&&!_suppressSelectionSeek&&VideoAutoSeek)
+                StopPlayback(refreshPreview:false);
+            _audioPlaybackLine=null; // freeze dynamic audio endpoint on navigation
+            if(_selectedEvent is {} previousLine&&Events.Contains(previousLine))AudioTiming?.Clear(previousLine);
+            OnPropertyChanged(nameof(HasPendingAudioTiming));
             var previousActor=_selectedEvent?.Actor;
             _selectedEvent?.ShowDraft(null);_selectedEvent=value; _activeSubtitleDocument?.UpdateCurrentEvent(value); ReloadDraft();EnsureKaraokeSafe();NotifyKaraoke();
             // A programmatic jump outside the bulk selection must select its

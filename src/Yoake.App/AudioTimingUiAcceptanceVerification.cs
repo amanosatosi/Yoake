@@ -44,7 +44,8 @@ internal sealed class AudioTimingUiAcceptanceVerification(IClassicDesktopStyleAp
                     Press(Audio,Key.C);Require(model.PrimaryAudioRange==new AudioClipInterval(200,1400)&&_rows[0].StartMilliseconds==300&&!_editor.Undo.CanUndo,"Real Audio C stages lead-in without editing source.");
                     Press(Audio,Key.V);Require(model.PrimaryAudioRange==new AudioClipInterval(200,1750),"Real Audio V stages lead-out.");
                     Press(Audio,Key.X);Require(ReferenceEquals(model.SelectedEvent,_rows[1])&&!_editor.Undo.CanUndo,"Real Audio X navigates without committing.");
-                    Press(Audio,Key.Z);Require(model.PrimaryAudioRange==new AudioClipInterval(200,1750)&&_editor.Document.Serialize()==_source,"Real Audio Z returns to retained markers.");
+                    Press(Audio,Key.Z);Require(model.PrimaryAudioRange==new AudioClipInterval(300,1400)&&!model.HasPendingAudioTiming&&_editor.Document.Serialize()==_source,"Real Audio Z returns to original stored markers.");
+                    Press(Audio,Key.C);Press(Audio,Key.V);
                     window.FindControl<MenuItem>("AudioMenu")!.IsSubMenuOpen=true;return;
                 case 2:window.FindControl<MenuItem>("AudioTimingMenu")!.IsSubMenuOpen=true;return;
                 case 3:
@@ -56,6 +57,9 @@ internal sealed class AudioTimingUiAcceptanceVerification(IClassicDesktopStyleAp
                     Press(Grid,Key.Z,KeyModifiers.Control);Require(_editor!.Document.Serialize()==_source&&!_editor.Undo.CanUndo,"One real Ctrl-Z restores exact timing/source.");
                     model.AudioWindowSeconds=2;return;
                 case 5:
+                    ClickMarker(.6,false);Require(model.PrimaryAudioRange==new AudioClipInterval(600,1400)&&_editor!.Document.Serialize()==_source,"Waveform left click stages START without commit.");
+                    ClickMarker(1.2,true);Require(model.PrimaryAudioRange==new AudioClipInterval(600,1200)&&_editor.Document.Serialize()==_source,"Waveform right click stages END without commit.");
+                    Press(Audio,Key.X);Press(Audio,Key.Z);Require(model.PrimaryAudioRange==new AudioClipInterval(300,1400)&&!model.HasPendingAudioTiming,"Leaving the row discards both markers.");
                     Drag(false);Require(model.PrimaryAudioRange==new AudioClipInterval(300,1400)&&_editor!.Document.Serialize()==_source,"Capture loss restores prior markers/source.");
                     Drag(true);Require(model.PrimaryAudioRange==new AudioClipInterval(300,1600)&&_rows[0].EndMilliseconds==1400&&!_editor!.Undo.CanUndo,"Released drag remains pending with auto-commit off.");
                     Press(Audio,Key.Enter);Require(_rows[0].EndMilliseconds==1600&&ReferenceEquals(model.SelectedEvent,_rows[1]),"Real Audio Enter commits and follows auto-next.");
@@ -112,6 +116,15 @@ internal sealed class AudioTimingUiAcceptanceVerification(IClassicDesktopStyleAp
     }
     private AudioWaveformControl Audio=>window.FindControl<AudioWaveformControl>("AudioDisplay")!;
     private Control Grid=>window.FindControl<ListBox>("SubtitleRows")!;
+    private void ClickMarker(double seconds,bool right)
+    {
+        var audio=Audio;var point=audio.TranslatePoint(new Point((seconds-audio.ViewportStart)/audio.VisibleSeconds*audio.Bounds.Width,audio.Bounds.Height/2),window)!.Value;
+        var pointer=new Pointer(919,PointerType.Mouse,true);
+        audio.RaiseEvent(new PointerPressedEventArgs(audio,pointer,window,point,0,new(right?RawInputModifiers.RightMouseButton:RawInputModifiers.LeftMouseButton,right?PointerUpdateKind.RightButtonPressed:PointerUpdateKind.LeftButtonPressed),KeyModifiers.None));
+        Require(model.HasGesture,"Marker click begins a transient gesture.");
+        audio.RaiseEvent(new PointerReleasedEventArgs(audio,pointer,window,point,0,new(RawInputModifiers.None,right?PointerUpdateKind.RightButtonReleased:PointerUpdateKind.LeftButtonReleased),KeyModifiers.None,right?MouseButton.Right:MouseButton.Left));
+        Require(!model.HasGesture,"Marker click release finishes staging.");
+    }
     private void Drag(bool release)
     {
         var audio=Audio;Require(audio.Bounds.Width>100&&audio.Bounds.Height>40,"Waveform has usable geometry.");

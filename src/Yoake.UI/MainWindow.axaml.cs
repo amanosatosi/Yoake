@@ -829,7 +829,7 @@ public partial class MainWindow : Window, IEditorDialogs
         var alignmentShortcut=alignmentArrow||binding?.CommandId.StartsWith("subtitle/set_alignment/an",StringComparison.Ordinal)==true;
         if(alignmentShortcut&&_alignmentRightAlt)return;
         if(binding is not null&&!(alignmentShortcut&&ActiveTextEditor.IsKeyboardFocusWithin)&&
-            !HotkeyInputPolicy.MayRoute(binding,gesture,ancestors.Any(input=>input is TextBox or AutoCompleteBox)))return;
+            !HotkeyInputPolicy.MayRoute(binding,gesture,ancestors.Any(input=>input is TextBox or AutoCompleteBox),ActiveTextEditor.IsKeyboardFocusWithin))return;
         var commandId=e.Key==Key.Escape&&_model.HasGesture?CommandIds.EditCancel:binding?.CommandId;
         if(commandId is null)return;
         if(commandId is CommandIds.TextHardNewline or CommandIds.TextSoftNewline)
