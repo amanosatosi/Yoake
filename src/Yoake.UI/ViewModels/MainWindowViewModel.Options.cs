@@ -24,8 +24,8 @@ public sealed partial class MainWindowViewModel
     public bool AudioAutoFocus=>_settings.AudioAutoFocus??false;
     public int AudioMarkerSensitivity=>_settings.AudioMarkerSensitivity??8;
     public int AudioBoundaryThickness=>_settings.AudioBoundaryThickness??2;
-    public AudioInactiveLineMode AudioInactiveLines=>_settings.AudioInactiveLines??AudioInactiveLineMode.All;
-    public bool AudioInactiveComments=>_settings.AudioInactiveComments??false;
+    public AudioInactiveLineMode AudioInactiveLines=>_settings.AudioInactiveLines??AudioInactiveLineMode.Previous;
+    public bool AudioInactiveComments=>_settings.AudioInactiveComments??true;
     public bool AudioDialogueKeyframes=>_settings.AudioDialogueKeyframes??true;
     public bool AudioKaraokeKeyframes=>_settings.AudioKaraokeKeyframes??true;
     public bool AudioCursorTime=>_settings.AudioCursorTime??true;

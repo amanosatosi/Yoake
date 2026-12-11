@@ -161,7 +161,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     public IReadOnlyList<string> RecentFiles => _settings.RecentFiles;
     private readonly EventSelection _selection=[];
     public IList<AssEvent> SelectedEvents=>_selection;
-    public void SetSelectedEvents(IEnumerable<AssEvent> lines) { _selection.Replace(lines);_registry.NotifyStateChanged(); if (_automationCatalog is not null) ScheduleAutomationValidation(); }
+    public void SetSelectedEvents(IEnumerable<AssEvent> lines) { _selection.Replace(lines);OnPropertyChanged(nameof(SelectedEvents));_registry.NotifyStateChanged(); if (_automationCatalog is not null) ScheduleAutomationValidation(); }
     public bool IsSynchronizingSelection { get; private set; }
     public int TextCursor {get=>_textCursor;set{if(_textCursor==value)return;_textCursor=value;_registry.NotifyStateChanged();}}
     public EventEditDraft? Draft

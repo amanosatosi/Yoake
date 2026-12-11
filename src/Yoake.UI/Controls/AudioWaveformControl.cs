@@ -184,7 +184,24 @@ public sealed class AudioWaveformControl : Control
             var right = Math.Clamp(X(end),0,Bounds.Width);
             if (right > left) context.FillRectangle(ColorResource(key,fallback), new Rect(left,RulerHeight,right-left,area.Height));
         }
-        var neighbor=new Pen(ColorResource("AudioInactiveBoundaryBrush",Color.FromArgb(90,180,180,180)),1);
+        var inactiveBrush=ColorResource("AudioInactiveBoundaryBrush",Color.FromRgb(190,190,190));
+        var neighbor=new Pen(inactiveBrush,model.AudioBoundaryThickness);
+        var selectedRows=model.SelectedEvents.ToHashSet();
+        var inactive=AudioNeighborTiming.Inactive(model.Events,model.SelectedEvent,selectedRows,model.AudioInactiveLines,model.AudioInactiveComments).ToArray();
+        var otherSelected=selectedRows.Where(row=>!ReferenceEquals(row,model.SelectedEvent)).ToArray();
+        IEnumerable<AudioNeighborRange> TimingRegions()
+        {
+            foreach(var line in inactive)if(line.StartMilliseconds is {} start&&line.EndMilliseconds is {} end)yield return new(start,end,AudioNeighborStyle.Inactive);
+            foreach(var line in otherSelected)if(line.StartMilliseconds is {} start&&line.EndMilliseconds is {} end)yield return new(start,end,AudioNeighborStyle.Selected);
+            if(model.PrimaryAudioRange is {} primary)yield return new(primary.StartMilliseconds,primary.EndMilliseconds,AudioNeighborStyle.Primary);
+        }
+        foreach(var range in AudioNeighborTiming.VisibleRanges(TimingRegions(),(long)Math.Floor(ViewportStart*1000),(long)Math.Ceiling((ViewportStart+VisibleSeconds)*1000)))
+        {
+            if(range.Style==AudioNeighborStyle.Primary)continue;
+            var l=Math.Clamp(X(range.Start/1000d),0,Bounds.Width);var r=Math.Clamp(X(range.End/1000d),0,Bounds.Width);
+            var brush=range.Style==AudioNeighborStyle.Selected?ColorResource("AudioSelectedRangeBrush",Color.FromArgb(128,82,107,213)):ColorResource("AudioInactiveRangeBrush",Color.FromArgb(80,63,70,83));
+            if(r>l)context.FillRectangle(brush,new Rect(l,RulerHeight,r-l,area.Height));
+        }
         _boundaryPixels.Clear();
         if(model.AudioSecondsBoundaries&&Bounds.Width/VisibleSeconds>=4)
         {
@@ -192,10 +209,17 @@ public sealed class AudioWaveformControl : Control
             for(var second=Math.Ceiling(ViewportStart);second<=ViewportStart+VisibleSeconds;second++)
             {var x=X(second);context.DrawLine(secondsPen,new(x,RulerHeight),new(x,Bounds.Height));}
         }
-        foreach(var line in InactiveLines(model))
+        foreach(var line in inactive.Concat(otherSelected))
         {
-            void Boundary(long? boundary){if(boundary is {} ms){var x=X(ms/1000d);if(x>=0&&x<=Bounds.Width&&_boundaryPixels.Add((int)x))context.DrawLine(neighbor,new(x,0),new(x,Bounds.Height));}}
-            Boundary(line.StartMilliseconds);Boundary(line.EndMilliseconds);
+            void Boundary(long? boundary,bool start)
+            {
+                if(boundary is not {} ms)return;
+                var x=X(ms/1000d);if(x<0||x>Bounds.Width)return;
+                if(_boundaryPixels.Add((int)x))context.DrawLine(neighbor,new(x,RulerHeight),new(x,Bounds.Height));
+                var direction=start?1:-1;
+                context.DrawGeometry(inactiveBrush,null,Geometry.Parse(FormattableString.Invariant($"M{x},{RulerHeight} L{x+direction*6},{RulerHeight} L{x},{RulerHeight+6} Z M{x},{Bounds.Height} L{x+direction*6},{Bounds.Height} L{x},{Bounds.Height-6} Z")));
+            }
+            Boundary(line.StartMilliseconds,true);Boundary(line.EndMilliseconds,false);
         }
         if(model.ActiveAudioPlayback is {} preview)
         {
@@ -305,20 +329,9 @@ public sealed class AudioWaveformControl : Control
     }
     private static IEnumerable<AssEvent> InactiveLines(MainWindowViewModel model)
     {
-        bool Eligible(AssEvent line)=>line!=model.SelectedEvent&&(model.AudioInactiveComments||!line.IsComment);
-        var events=model.Events;
-        if(model.AudioInactiveLines==AudioInactiveLineMode.None)yield break;
-        if(model.AudioInactiveLines==AudioInactiveLineMode.All)
-        {
-            foreach(var line in events)if(Eligible(line))yield return line;
-            yield break;
-        }
-        var index=-1;
-        for(var i=0;i<events.Count;i++)if(ReferenceEquals(events[i],model.SelectedEvent)){index=i;break;}
-        if(index<0)yield break;
-        for(var i=index-1;i>=0;i--)if(Eligible(events[i])){yield return events[i];break;}
-        if(model.AudioInactiveLines==AudioInactiveLineMode.PreviousAndNext)
-            for(var i=index+1;i<events.Count;i++)if(Eligible(events[i])){yield return events[i];break;}
+        var selected=model.SelectedEvents.ToHashSet();
+        return AudioNeighborTiming.Inactive(model.Events,model.SelectedEvent,selected,model.AudioInactiveLines,model.AudioInactiveComments)
+            .Concat(selected.Where(row=>!ReferenceEquals(row,model.SelectedEvent)));
     }
     protected override void OnPointerEntered(PointerEventArgs e)
     {

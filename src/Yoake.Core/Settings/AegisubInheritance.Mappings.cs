@@ -63,6 +63,8 @@ public static partial class AegisubInheritance
                 AudioSpectrum = Read<bool>("Audio/Spectrum") ?? settings.AudioSpectrum,
                 AudioAutoCommit = Read<bool>("Audio/Auto/Commit") ?? settings.AudioAutoCommit,
                 AudioAutoScroll = Read<bool>("Audio/Auto/Scroll") ?? settings.AudioAutoScroll,
+                AudioInactiveLines = Read<int>("Audio/Inactive Lines Display Mode") is >=0 and <=3 and var inactiveMode ? (AudioInactiveLineMode)inactiveMode : settings.AudioInactiveLines,
+                AudioInactiveComments = Read<bool>("Audio/Display/Draw/Inactive Comments") ?? settings.AudioInactiveComments,
                 AudioAutoNext = Read<bool>("Audio/Next Line on Commit") ?? settings.AudioAutoNext,
                 AudioLeadIn = Read<int>("Audio/Lead/IN") ?? settings.AudioLeadIn,
                 AudioLeadOut = Read<int>("Audio/Lead/OUT") ?? settings.AudioLeadOut,
