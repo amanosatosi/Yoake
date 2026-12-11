@@ -1,70 +1,123 @@
 using System.Globalization;
-using System.Text;
 
 namespace Yoake.Core.Subtitles;
 
-// Word-start movement follows the observable Scintilla behavior shipped in
-// Toshi-ban's wxWidgets 3.2.10 (Document::NextWordStart and WordCharacterClass).
-// This implementation operates on .NET text elements rather than UTF-8
-// code points, so every destination is a complete grapheme boundary.
+// Only override Avalonia's native word motion where Myanmar marks or ASS
+// syntax change the boundary. All other input remains owned by TextBox.
 public static class AssWordNavigation
 {
-    private enum Kind { Space, Newline, Word, Punctuation }
+    private const int Space = 0, Word = 1, Punctuation = 2;
 
-    public static int Move(string text,int position,bool forward)
+    private static int NativeClass(char c) =>
+        char.IsWhiteSpace(c) ? Space : char.IsLetterOrDigit(c) ? Word : Punctuation;
+
+    private static bool MyanmarMark(char c) =>
+        (c is >= '\u1000' and <= '\u109f' or >= '\uaa60' and <= '\uaa7f' or >= '\ua9e0' and <= '\ua9ff') &&
+        char.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
+
+    private static bool Eol(char c) => c is '\r' or '\n';
+
+    // Match Avalonia 12's direction-dependent whitespace and line semantics.
+    private static int Boundary(string text, int position, bool forward, Func<int, int> at)
     {
-        ArgumentNullException.ThrowIfNull(text);
-        position=Math.Clamp(position,0,text.Length);
-        if(text.Length==0||forward&&position==text.Length||!forward&&position==0)return position;
-        var starts=StringInfo.ParseCombiningCharacters(text);
-        var index=position==text.Length?starts.Length:Array.BinarySearch(starts,position);
-        if(index<0)
+        if (forward)
         {
-            // A programmatic caret may be inside a cluster. Repair it in the
-            // requested direction without skipping a second cluster.
-            var next=~index;
-            return forward?(next==starts.Length?text.Length:starts[next]):starts[next-1];
+            if (position == text.Length) return position;
+            if (Eol(text[position]))
+                return position + (text[position] == '\r' && position + 1 < text.Length && text[position + 1] == '\n' ? 2 : 1);
+            while (position < text.Length && !Eol(text[position]) && at(position) == Space) position++;
+            if (position == text.Length || Eol(text[position])) return position;
+            var kind = at(position);
+            while (position < text.Length && !Eol(text[position]) && at(position) == kind) position++;
+            return position;
         }
-        Kind At(int i)=>Classify(text,starts[i]);
-        if(forward)
+        if (position == 0) return 0;
+        if (Eol(text[position - 1]))
+            return position - (text[position - 1] == '\n' && position > 1 && text[position - 2] == '\r' ? 2 : 1);
+        var previous = at(position - 1);
+        while (position > 0 && !Eol(text[position - 1]) && at(position - 1) == previous) position--;
+        if (previous == Space && position > 0 && !Eol(text[position - 1]))
         {
-            var kind=At(index);
-            do{index++;}while(index<starts.Length&&At(index)==kind);
-            while(index<starts.Length&&At(index)==Kind.Space)index++;
+            previous = at(position - 1);
+            while (position > 0 && !Eol(text[position - 1]) && at(position - 1) == previous) position--;
         }
-        else
-        {
-            while(index>0&&At(index-1)==Kind.Space)index--;
-            if(index>0)
-            {
-                var kind=At(index-1);
-                do{index--;}while(index>0&&At(index-1)==kind);
-            }
-        }
-        return index==starts.Length?text.Length:starts[index];
+        return position;
     }
 
-    private static Kind Classify(string text,int start)
+    private static bool VisibleRange(AssEditorProjection projection, int start, int end, out (int Start, int End) range)
     {
-        if(!Rune.TryGetRuneAt(text,start,out var rune))return Kind.Space;
-        var value=rune.Value;
-        if(value is 10 or 13)return Kind.Newline;
-        if(value<128)
+        range = (projection.ToDisplay(start), projection.ToDisplay(end));
+        // Folded/motion placeholders and projected line breaks are not raw tags.
+        return range.End - range.Start == end - start &&
+            projection.Display.AsSpan(range.Start, range.End - range.Start)
+                .SequenceEqual(projection.Source.AsSpan(start, end - start));
+    }
+
+    private static IEnumerable<(int Start, int End)> FontRanges(AssEditorProjection projection)
+    {
+        foreach (var tag in projection.FontArguments)
+            if (tag.ValueStart < tag.End && VisibleRange(projection, tag.ValueStart, tag.End, out var range))
+                yield return range;
+    }
+
+    // Toshi-ban-style double-click: select the full visible \fn payload,
+    // including spaces and punctuation, not the slash/name or next tag.
+    public static (int Start, int End)? FontAt(AssEditorProjection projection, int displayPosition)
+    {
+        foreach (var range in FontRanges(projection))
+            if (displayPosition >= range.Start && displayPosition < range.End) return range;
+        return null;
+    }
+
+    public static bool TryMove(AssEditorProjection projection, int position, bool forward, out int target)
+    {
+        var text = projection.Display;
+        position = Math.Clamp(position, 0, text.Length);
+        target = position;
+        if (text.Length == 0) return false;
+
+        int[]? classes = null;
+        void EnsureClasses()
         {
-            if(value<32||value==32)return Kind.Space;
-            if(value is >=65 and <=90 or >=97 and <=122 or >=48 and <=57 or 95)return Kind.Word;
-            return Kind.Punctuation;
+            if (classes is not null) return;
+            classes = new int[text.Length];
+            for (var i = 0; i < text.Length; i++) classes[i] = NativeClass(text[i]);
         }
-        return Rune.GetUnicodeCategory(rune) switch
+        for (var i = 0; i < text.Length; i++)
+            if (MyanmarMark(text[i]))
+            {
+                EnsureClasses();
+                classes![i] = Word;
+            }
+
+        var nextClass = 3;
+        void Mark((int Start, int End) range)
         {
-            UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator=>Kind.Newline,
-            UnicodeCategory.SpaceSeparator or UnicodeCategory.Control or UnicodeCategory.Format or
-                UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned=>Kind.Space,
-            UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter or UnicodeCategory.TitlecaseLetter or
-                UnicodeCategory.ModifierLetter or UnicodeCategory.OtherLetter or UnicodeCategory.DecimalDigitNumber or
-                UnicodeCategory.LetterNumber or UnicodeCategory.OtherNumber or UnicodeCategory.NonSpacingMark or
-                UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark=>Kind.Word,
-            _=>Kind.Punctuation
-        };
+            EnsureClasses();
+            Array.Fill(classes!, nextClass++, range.Start, range.End - range.Start);
+        }
+        foreach (var token in AssSyntax.Tokenize(projection.Source))
+            if (token.Kind is AssSyntaxKind.Tag or AssSyntaxKind.MangetsuTag or AssSyntaxKind.Karaoke or AssSyntaxKind.Escape &&
+                projection.Source[token.Start] == '\\' &&
+                VisibleRange(projection, token.Start, token.Start + token.Length, out var range))
+                Mark(range);
+        foreach (var range in FontRanges(projection)) Mark(range);
+
+        if (classes is null) return false;
+        var native = Boundary(text, position, forward, i => NativeClass(text[i]));
+        var changed = Boundary(text, position, forward, i => classes[i]);
+        if (changed == native) return false;
+
+        // Only our new destinations need this guard; native motion stays native.
+        var starts = StringInfo.ParseCombiningCharacters(text);
+        var index = changed == text.Length ? starts.Length : Array.BinarySearch(starts, changed);
+        if (index < 0)
+        {
+            var next = ~index;
+            changed = forward ? (next == starts.Length ? text.Length : starts[next]) : starts[next - 1];
+        }
+        if (forward ? changed <= position : changed >= position) return false;
+        target = changed;
+        return true;
     }
 }

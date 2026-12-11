@@ -1,58 +1,75 @@
-using System.Globalization;
 using Yoake.Core.Subtitles;
 
 namespace Yoake.Core.Tests;
 
 public sealed class AssWordNavigationTests
 {
-    [Fact] public void MyanmarCombiningMarksStayWithinWords()
+    [Fact]
+    public void MyanmarUsesEnglishWordEndAndStartRatherThanSyllableBoundaries()
     {
-        const string text="မြန်မာ စာသား";
-        var second=text.IndexOf(' ');
-        Assert.Equal(second+1,AssWordNavigation.Move(text,0,true));
-        Assert.Equal(text.Length,AssWordNavigation.Move(text,second+1,true));
-        Assert.Equal(second+1,AssWordNavigation.Move(text,text.Length,false));
-        Assert.Equal(0,AssWordNavigation.Move(text,second+1,false));
+        const string text = "ကောင်းတယ် မြန်မာစာ။ next";
+        var p = new AssEditorProjection(text, betterView: false);
+        var space = text.IndexOf(' ');
+        var punctuation = text.IndexOf('။');
+        Assert.True(AssWordNavigation.TryMove(p, 0, true, out var right));
+        Assert.Equal(space, right);
+        Assert.True(AssWordNavigation.TryMove(p, space, false, out var left));
+        Assert.Equal(0, left);
+        Assert.True(AssWordNavigation.TryMove(p, space, true, out right));
+        Assert.Equal(punctuation, right);
+        Assert.True(AssWordNavigation.TryMove(p, punctuation, false, out left));
+        Assert.Equal(space + 1, left);
+        Assert.False(AssWordNavigation.TryMove(p, punctuation, true, out _));
+        Assert.False(AssWordNavigation.TryMove(p, text.Length, false, out _));
     }
 
-    [Fact] public void WordStartsSkipFollowingWhitespaceButKeepPunctuationAndNewlinesDistinct()
+    [Theory]
+    [InlineData("hello world!")]
+    [InlineData("私は日本語を話します。")]
+    [InlineData("é 👩‍👩‍👧‍👦 🇲🇲")]
+    [InlineData("hello \r\n world")]
+    public void OrdinaryTextAlwaysDelegatesToAvalonia(string text)
     {
-        const string text="abc_def  !? 日本語\nnext";
-        var punctuation=text.IndexOf('!');
-        var japanese=text.IndexOf('日');
-        var newline=text.IndexOf('\n');
-        Assert.Equal(punctuation,AssWordNavigation.Move(text,0,true));
-        Assert.Equal(japanese,AssWordNavigation.Move(text,punctuation,true));
-        Assert.Equal(newline,AssWordNavigation.Move(text,japanese,true));
-        Assert.Equal(newline+1,AssWordNavigation.Move(text,newline,true));
-        Assert.Equal(japanese,AssWordNavigation.Move(text,newline,false));
-        Assert.Equal(punctuation,AssWordNavigation.Move(text,japanese,false));
-        Assert.Equal(0,AssWordNavigation.Move(text,punctuation,false));
-    }
-
-    [Fact] public void EveryDestinationIsAGraphemeBoundaryIncludingEmojiAndCombiningSequences()
-    {
-        const string text="မြန်မာ é 👩‍👩‍👧‍👦 🇲🇲 日本語";
-        var boundaries=StringInfo.ParseCombiningCharacters(text).Append(text.Length).ToHashSet();
-        for(var i=0;i<=text.Length;i++)
+        var p = new AssEditorProjection(text, betterView: false);
+        for (var i = 0; i <= text.Length; i++)
         {
-            Assert.Contains(AssWordNavigation.Move(text,i,true),boundaries);
-            Assert.Contains(AssWordNavigation.Move(text,i,false),boundaries);
-            if(i<text.Length)Assert.True(AssWordNavigation.Move(text,i,true)>i);
-            if(i>0)Assert.True(AssWordNavigation.Move(text,i,false)<i);
+            Assert.False(AssWordNavigation.TryMove(p, i, true, out _));
+            Assert.False(AssWordNavigation.TryMove(p, i, false, out _));
         }
-        var latin=text.IndexOf("é",StringComparison.Ordinal);
-        var emoji=text.IndexOf("👩",StringComparison.Ordinal);
-        Assert.Equal(emoji,AssWordNavigation.Move(text,latin,true));
-        Assert.Equal(latin,AssWordNavigation.Move(text,emoji,false));
-        Assert.Equal(latin+2,AssWordNavigation.Move(text,latin+1,true));
-        Assert.Equal(latin,AssWordNavigation.Move(text,latin+1,false));
     }
 
-    [Fact] public void EmptyAndBoundaryNavigationIsStable()
+    [Fact]
+    public void FontPayloadIncludesSpacesPunctuationAndNonLatinNames()
     {
-        Assert.Equal(0,AssWordNavigation.Move("",0,true));
-        Assert.Equal(0,AssWordNavigation.Move("abc",0,false));
-        Assert.Equal(3,AssWordNavigation.Move("abc",3,true));
+        const string text = @"{\fnNoto Sans Myanmar (UI)-Bold\fs40\furim(2,3)}abc";
+        var p = new AssEditorProjection(text, betterView: false);
+        var start = text.IndexOf("Noto", StringComparison.Ordinal);
+        var end = text.IndexOf(@"\fs", StringComparison.Ordinal);
+        for (var i = start; i < end; i++)
+            Assert.Equal<(int Start, int End)?>((start, end), AssWordNavigation.FontAt(p, i));
+        Assert.Null(AssWordNavigation.FontAt(p, start - 1));
+        Assert.Null(AssWordNavigation.FontAt(p, end));
+        Assert.True(AssWordNavigation.TryMove(p, start, true, out var right));
+        Assert.Equal(end, right);
+        Assert.True(AssWordNavigation.TryMove(p, end, false, out var left));
+        Assert.Equal(start, left);
+        var extension = text.IndexOf(@"\furim", StringComparison.Ordinal);
+        Assert.True(AssWordNavigation.TryMove(p, extension, true, out right));
+        Assert.Equal(extension + @"\furim".Length, right);
+        Assert.True(AssWordNavigation.TryMove(p, extension + @"\furim".Length, false, out left));
+        Assert.Equal(extension, left);
+        Assert.Equal(text, p.Source);
+    }
+
+    [Fact]
+    public void FoldedTagsNeverExposeHiddenFontArguments()
+    {
+        var p = new AssEditorProjection(@"{\fnNoto Sans\fs40}abc", foldTags: true);
+        for (var i = 0; i <= p.Display.Length; i++)
+        {
+            Assert.Null(AssWordNavigation.FontAt(p, i));
+            Assert.False(AssWordNavigation.TryMove(p, i, true, out _));
+            Assert.False(AssWordNavigation.TryMove(p, i, false, out _));
+        }
     }
 }

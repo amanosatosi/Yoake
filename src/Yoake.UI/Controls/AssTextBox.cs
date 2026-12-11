@@ -283,6 +283,7 @@ public sealed partial class AssTextBox : TextBox
     }
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
+        _fontWordDrag = null;
         if (TryExpandFold(e)) return;
         if(e.GetCurrentPoint(this).Properties.IsRightButtonPressed)
         {
@@ -322,7 +323,19 @@ public sealed partial class AssTextBox : TextBox
             menu.ItemsSource=entries;
             ContextMenu=menu;
         }
+        var font = e.ClickCount == 2 && e.Pointer.Type == PointerType.Mouse &&
+            e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && !HasPreedit &&
+            Text == _projection.Display && _presenter is { } fontPresenter
+            ? fontPresenter.TextLayout.HitTestPoint(e.GetPosition(fontPresenter)) : default;
+        var fontRange = font.IsInside ? AssWordNavigation.FontAt(_projection, font.TextPosition) : null;
         base.OnPointerPressed(e);
+        if (fontRange is { } range)
+        {
+            _fontWordDrag = (Text ?? "", range.Start, range.End);
+            CaretIndex = range.End;
+            SelectionStart = range.Start;
+            SelectionEnd = range.End;
+        }
     }
     protected override void OnKeyDown(KeyEventArgs e)
     {
@@ -338,11 +351,13 @@ public sealed partial class AssTextBox : TextBox
             var extend=e.KeyModifiers.HasFlag(KeyModifiers.Shift);
             var anchor=SelectionStart==SelectionEnd?CaretIndex:SelectionStart;
             var position=SelectionStart==SelectionEnd?CaretIndex:SelectionEnd;
-            var target=AssWordNavigation.Move(Text??"",position,e.Key==Key.Right);
-            SetCurrentValue(CaretIndexProperty,target);
-            SetCurrentValue(SelectionStartProperty,extend?anchor:target);
-            SetCurrentValue(SelectionEndProperty,target);
-            e.Handled=true;return;
+            if (Text == _projection.Display && AssWordNavigation.TryMove(_projection, position, e.Key == Key.Right, out var target))
+            {
+                SetCurrentValue(CaretIndexProperty,target);
+                SetCurrentValue(SelectionStartProperty,extend?anchor:target);
+                SetCurrentValue(SelectionEndProperty,target);
+                e.Handled=true;return;
+            }
         }
         if (!e.Handled && !HasPreedit && e.KeyModifiers == KeyModifiers.None && e.Key is (Key.Back or Key.Delete))
             PrepareFontTyping();

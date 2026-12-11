@@ -43,6 +43,7 @@ public sealed partial class AssTextBox
     private bool _inlineUpdateQueued;
     private Popup? _hover, _above, _below;
     private int? _hoveredBlock;
+    private (string Text, int Start, int End)? _fontWordDrag;
     private bool HasPreedit => !string.IsNullOrEmpty(_presenter?.PreeditText);
 
     private void PresenterChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
@@ -358,6 +359,16 @@ public sealed partial class AssTextBox
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
+        if (_fontWordDrag is { } drag)
+        {
+            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || Text != drag.Text)
+                _fontWordDrag = null;
+            else
+            {
+                SelectionStart = Math.Clamp(SelectionStart, drag.Start, drag.End);
+                SelectionEnd = Math.Clamp(SelectionEnd, drag.Start, drag.End);
+            }
+        }
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || _wheel is not null || HitFold(e) is not { } fold)
         {
             CloseTagHover();
@@ -396,6 +407,7 @@ public sealed partial class AssTextBox
 
     protected override void OnLostFocus(FocusChangedEventArgs e)
     {
+        _fontWordDrag = null;
         CloseFontWheel(accept: false, preserveSelection: true);
         CloseTagHover();
         base.OnLostFocus(e);
