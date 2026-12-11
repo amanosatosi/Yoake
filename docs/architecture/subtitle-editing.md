@@ -21,3 +21,8 @@ AssTextBox delegates shaping, IME and ordinary navigation to Avalonia. Only Up o
 Saving preserves UTF BOM/endianness and each source line ending, and replaces the destination only after a temporary file is written and flushed. Legacy code-page files are rejected before editing. No new runtime dependency or reflection-based serialization/editor framework is used.
 
 Undo transactions defer document change notifications. Gesture updates therefore invalidate the preview revision explicitly while reading transactional document state; commit/cancel then reload the normal draft. A nullable active draft represents no selected row; a separate detached `EditorDraft` supplies safe empty bindings without inventing a selected document record.
+
+
+### Dialog Time Changer
+
+Shift+left-drag captures the active editor's raw ASS caret along with the timing and draft revision. Middle cuts split the text at that caret; inward drags from the previous or next row transfer the corresponding text fragment to that row. Outward drags and edge trims only modify timing. Unsafe or non-collapsed text selections reject a middle cut; boundary changes can remain timing-only. Timing, text, and row changes share one undo transaction. Restoring the source caret does not steal focus from the waveform.

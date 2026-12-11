@@ -99,12 +99,22 @@ internal sealed class AudioTimingUiAcceptanceVerification(IClassicDesktopStyleAp
                     var saved=new Yoake.Core.Settings.SettingsStore(Path.Combine(options.ProfileDirectory!,"settings.json")).Load();Require(saved.AudioDefaultDuration==4000&&saved.AudioLeadIn==120&&saved.AudioLeadOut==400,"Actual numeric controls must route through the shared preferences command and persist immediately.");
                     Require(Audio.Bounds.Width>100&&Audio.Bounds.Height>40&&StartupDiagnostics.BindingWarningCount==0&&StartupDiagnostics.FrameworkErrorCount==0,"Ordinary CI-size layout/input must remain valid.");
                     var sourceBeforeDrag=_editor!.Document.Serialize();
+                    var splitText=window.FindControl<AssTextBox>("SubtitleText")!;
+                    Require(splitText.Focus(),"Focus subtitle editor to place split caret.");
+                    var rawSplit=_rows[0].Text.IndexOf(" é",StringComparison.Ordinal);
+                    Require(rawSplit>0,"Fixture contains a safe text split.");
+                    var splitOffset=splitText.DisplayIndex(rawSplit);
+                    splitText.CaretIndex=splitOffset;splitText.SelectionStart=splitOffset;splitText.SelectionEnd=splitOffset;
+                    Require(model.TextCursor==rawSplit&&model.TextSelectionStart==rawSplit&&model.TextSelectionEnd==rawSplit,
+                        "The actual edit box publishes its raw ASS caret.");
+                    var firstText=_rows[0].Text[..rawSplit];
                     DragDialogue(.7,1.0,false);
                     Require(_editor.Document.Serialize()==sourceBeforeDrag&&!model.HasGesture,"Capture loss must cancel Dialog Time Changer.");
                     DragDialogue(.7,1.0,true);
                     Require(model.Events.Count==4&&model.Events[0].EndMilliseconds==700&&model.Events[1].StartMilliseconds==1000&&
-                        model.Events[0].Text==model.Events[1].Text&&model.SelectedEvents.Contains(model.Events[1])&&model.ActiveAudioPlayback is not null,
-                        "The native Shift drag must split, preserve event source, select both events, and preview the resulting range.");
+                        model.Events[0].Text==firstText&&model.Events[1].Text=="é"&&model.TextCursor==firstText.Length&&
+                        model.SelectedEvents.Contains(model.Events[1])&&model.ActiveAudioPlayback is not null,
+                        "The native Shift drag must split at the raw text caret, select both events, restore the caret and preview the resulting range.");
                     model.StopPlayback();
                     Press(Grid,Key.Z,KeyModifiers.Control);
                     Require(_editor.Document.Serialize()==sourceBeforeDrag,"Dialog Time Changer must undo in one action.");
