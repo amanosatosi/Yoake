@@ -331,6 +331,19 @@ public sealed partial class AssTextBox : TextBox
         if(e.Key==Key.Enter&&this.GetVisualDescendants().OfType<TextPresenter>().Any(p=>!string.IsNullOrEmpty(p.PreeditText)))return;
         if(!e.Handled&&MoveAtVisualBoundary(e.Key,e.KeyModifiers)){e.Handled=true;return;}
         if (TryHandleInlineFontKey(e)) return;
+        if (!e.Handled && e.Key is (Key.Left or Key.Right) &&
+            (e.KeyModifiers==KeyModifiers.Control||e.KeyModifiers==(KeyModifiers.Control|KeyModifiers.Shift)))
+        {
+            if(HasPreedit)return;
+            var extend=e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+            var anchor=SelectionStart==SelectionEnd?CaretIndex:SelectionStart;
+            var position=SelectionStart==SelectionEnd?CaretIndex:SelectionEnd;
+            var target=AssWordNavigation.Move(Text??"",position,e.Key==Key.Right);
+            SetCurrentValue(CaretIndexProperty,target);
+            SetCurrentValue(SelectionStartProperty,extend?anchor:target);
+            SetCurrentValue(SelectionEndProperty,target);
+            e.Handled=true;return;
+        }
         if (!e.Handled && !HasPreedit && e.KeyModifiers == KeyModifiers.None && e.Key is (Key.Back or Key.Delete))
             PrepareFontTyping();
         var range = DisplaySelection;
