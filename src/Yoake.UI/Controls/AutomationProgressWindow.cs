@@ -29,7 +29,7 @@ public sealed class AutomationProgressWindow : Window, IAutomationProgressSessio
     {
         Name = "AutomationProgress"; Title = title; _heading.Text = title;
         Width = 320; MinWidth = 300; SizeToContent = SizeToContent.Height;
-        SystemDecorations = SystemDecorations.BorderOnly; CanResize = false;
+        WindowDecorations = Avalonia.Controls.WindowDecorations.BorderOnly; CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var panel = new StackPanel { Margin = new Thickness(8), Spacing = 7 };
         panel.Children.Add(_heading); panel.Children.Add(_bar); panel.Children.Add(_task);
