@@ -90,7 +90,7 @@ public sealed partial class MainWindowViewModel
     }
 
     private DecodedVideoFrame RenderFrameSubtitles(DecodedVideoFrame frame, double seconds, string? source, long revision, FrameImageKind kind,
-        string? perspectiveMarker = null, Action<AssPerspectiveLayout?>? readLayout = null)
+        string? perspectiveMarker = null, Action<AssPerspectiveLayout?>? readLayout = null, bool opaquePreview = false)
     {
         if (string.IsNullOrEmpty(source)) return frame;
         lock (_subtitleRendererGate)
@@ -100,7 +100,7 @@ public sealed partial class MainWindowViewModel
             else if (!string.Equals(_subtitleRendererSource,source,StringComparison.Ordinal))
             { _subtitleRenderer.UpdateTrack(source); _subtitleRendererSource = source; }
             if (kind == FrameImageKind.Subtitles) return _subtitleRenderer.RenderSubtitles(frame.Width, frame.Height, seconds);
-            _subtitleRenderer.Composite(frame, seconds);
+            _subtitleRenderer.Composite(frame, seconds, opaquePreview);
             if (perspectiveMarker is not null) readLayout?.Invoke(_subtitleRenderer.GetPerspectiveLayout(perspectiveMarker));
             return frame;
         }

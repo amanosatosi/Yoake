@@ -90,6 +90,7 @@ public sealed partial class MainWindowViewModel
 
         WindowsWaveOutStream? player = null;
         Task? audioTask = null;
+        Task? videoTask = null;
         long audioClockBits = BitConverter.DoubleToInt64Bits(start);
         var stopwatch = Stopwatch.StartNew();
         double? afterAudioAnchor=null;var afterAudioElapsed=0d;
@@ -104,9 +105,18 @@ public sealed partial class MainWindowViewModel
             // before the audio clock can advance past it.
             if(linePlayback&&hadVideo)
             {
-                await RefreshVideoFrameAsync(start,token);
-                token.ThrowIfCancellationRequested();
-                if(generation!=Volatile.Read(ref _playbackGeneration)||!ReferenceEquals(session,_media))return;
+                // A completed request may have been superseded or failed.
+                // Do not start audio against a previous line's composite.
+                var expectedFrame=FrameNavigation.AtTime(FrameTimes,start);
+                for(var attempt=0;attempt<3;attempt++)
+                {
+                    await RefreshVideoFrameAsync(start,token);
+                    token.ThrowIfCancellationRequested();
+                    if(generation!=Volatile.Read(ref _playbackGeneration)||!ReferenceEquals(session,_media))return;
+                    if(PresentedVideoFrameIndex==expectedFrame&&DisplayedPreviewRevision==PreviewRevision)break;
+                }
+                if(PresentedVideoFrameIndex!=expectedFrame||DisplayedPreviewRevision!=PreviewRevision)
+                    throw new InvalidOperationException("Could not present the current line's first frame.");
             }
             stopwatch.Restart();
             if (audio is not null)
@@ -170,6 +180,7 @@ public sealed partial class MainWindowViewModel
                     var final=linePlayback&&hadVideo&&FrameTimes.Count>0
                         ?FrameTimes[FrameNavigation.BeforeTime(FrameTimes,endAt)]:endAt;
                     if(range is not null)SetAudioPlaybackPosition(final);else SetPlaybackTime(final);
+                    if(videoTask is not null){await videoTask;videoTask=null;}
                     if(linePlayback)await PresentVideoAsync(final);
                     break;
                 }
@@ -178,13 +189,24 @@ public sealed partial class MainWindowViewModel
                 {
                     seconds = MediaDurationSeconds;
                     if(range is not null)SetAudioPlaybackPosition(seconds);else SetPlaybackTime(seconds);
+                    if(videoTask is not null){await videoTask;videoTask=null;}
                     if(hadVideo)await PresentVideoAsync(seconds);
                     break;
                 }
 
                 if(range is not null)SetAudioPlaybackPosition(seconds);else SetPlaybackTime(seconds);
-                if(hadVideo)await PresentVideoAsync(seconds);
-                await Task.Delay(5,token);
+                // Keep clock polling independent of native decode/composite.
+                // One render in flight; sample the latest clock when it finishes
+                // instead of accumulating a queue or adding a fixed post-render delay.
+                if(videoTask?.IsCompleted==true){await videoTask;videoTask=null;}
+                if(hadVideo&&videoTask is null)
+                {
+                    var target=FrameNavigation.AtTime(FrameTimes,seconds);
+                    if(PresentedVideoFrameIndex!=target||DisplayedPreviewRevision!=PreviewRevision)
+                        videoTask=PresentVideoAsync(seconds);
+                }
+                if(videoTask is { IsCompleted:false })await Task.WhenAny(videoTask,Task.Delay(5,token));
+                else await Task.Delay(5,token);
             }
 
             if (audioTask is not null && !token.IsCancellationRequested)
@@ -201,6 +223,11 @@ public sealed partial class MainWindowViewModel
         finally
         {
             player?.Stop();
+            if(videoTask is not null)
+            {
+                try{await videoTask;}catch(OperationCanceledException){}
+                catch(Exception){/* Reported by the frame request or playback handler. */}
+            }
             // Observe the decoder/output task before releasing its native state,
             // including a stop which happens before the worker opens the device.
             if(audioTask is not null)
@@ -309,7 +336,7 @@ public sealed partial class MainWindowViewModel
         {
             AssPerspectiveLayout? result = null;
             RenderFrameSubtitles(frame, seconds, assText, revision, FrameImageKind.Full, perspectiveMarker,
-                perspectiveMarker is null ? null : value => result = value);
+                perspectiveMarker is null ? null : value => result = value, opaquePreview:true);
             layout = result;
             return null;
         }

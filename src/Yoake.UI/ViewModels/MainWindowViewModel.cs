@@ -236,7 +236,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             if (!CommitDraft()) { OnPropertyChanged(); return; }
             // Audition playback owns its originally requested interval, not
             // the editor selection. Ordinary synchronized video may still seek.
-            if(IsPlaying&&_media?.HasVideo==true&&!_isLineVideoPlayback&&ActiveAudioPlayback is null&&!_suppressSelectionSeek&&VideoAutoSeek)
+            if(IsVideoPlaying&&!_suppressSelectionSeek&&VideoAutoSeek)
                 StopPlayback(refreshPreview:false);
             _audioPlaybackLine=null; // freeze dynamic audio endpoint on navigation
             if(_selectedEvent is {} previousLine&&Events.Contains(previousLine))AudioTiming?.Clear(previousLine);
@@ -249,7 +249,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             else if(!SelectedEvents.Contains(value))SetSelectedEvents([value]);
             if(!IsSynchronizingSelection)FastActorLineChanged(previousActor);
             OnPropertyChanged(); OnPropertyChanged(nameof(HasSelectedEvent));OnPropertyChanged(nameof(SelectedIsComment));
-            if (!_suppressSelectionSeek&&value?.StartMilliseconds is { } start && !IsPlaying&&(_media?.HasVideo!=true||VideoAutoSeek))
+            if (!_suppressSelectionSeek&&value?.StartMilliseconds is { } start &&
+                (_media?.HasVideo==true ? VideoAutoSeek&&!IsVideoPlaying : !IsPlaying))
             {
                 // A subtitle can start between frames. The containing frame's
                 // timestamp precedes the line, so seek to its first visible frame.
@@ -725,6 +726,9 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         var progressiveGesture=allowGestureProgress?_gesture:null;
         var editingLine=SelectedEvent;var frameLocal=allowGestureProgress&&!IsVideoPlaying;
         var cacheBudget=(long)UserPreferences.VideoFrameCacheMiB*1024*1024;
+        // Sequential playback misses decode directly into the reusable working
+        // buffer. Keep paused/seek cache entries and use existing hits.
+        var retainCacheMiss=!IsVideoPlaying;
         // One running render, at most one waiting request. Do not cancel the
         // native decoder mid-call; cancel only obsolete waiters, then fence
         // their completed results with the existing generation checks.
@@ -765,7 +769,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             else subtitleText=PreviewSource();
                 var result=await Task.Run(()=>
                 {
-                    var frame=_rawVideoCache.GetFrame(provider,index,cacheBudget,_decodedPixels,out var hit);
+                    var frame=_rawVideoCache.GetFrame(provider,index,cacheBudget,_decodedPixels,out var hit,retainCacheMiss);
                     _decodedPixels=frame.Pixels;
                     if(hit)Interlocked.Increment(ref _previewCacheHitCount);
                     else Interlocked.Increment(ref _previewDecodeCount);
@@ -782,9 +786,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                 // cancellation and a different/finished gesture remain fenced.
                 if (cancellationToken.IsCancellationRequested || _disposed || generation!=Volatile.Read(ref _seekGeneration) ||
                     !ReferenceEquals(session,_media) || revision!=Volatile.Read(ref _subtitleRevision)&&
-                    !(progressiveGesture is not null&&ReferenceEquals(progressiveGesture,_gesture)||
-                        frameLocal&&progressiveGesture is null&&_gesture is null&&ReferenceEquals(editingLine,SelectedEvent)&&
-                        index==FrameNavigation.AtTime(session.FrameTimes,CurrentTimeSeconds))) return;
+                    !(progressiveGesture is not null&&ReferenceEquals(progressiveGesture,_gesture)&&
+                        ReferenceEquals(editingLine,SelectedEvent)&&index==FrameNavigation.AtTime(session.FrameTimes,CurrentTimeSeconds))) return;
                 if(result.Error is not null)
                 {
                     MediaStatus="Subtitle preview failed: "+result.Error;
@@ -796,8 +799,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                         good.Document==owner&&ReferenceEquals(good.Provider,provider)&&good.Index==index&&good.Seconds==frameTime)return;
                 }
                 var frame=result.Frame;
-                if(VideoFrame is not {} bitmap||bitmap.PixelSize.Width!=frame.Width||bitmap.PixelSize.Height!=frame.Height)VideoFrame=CreateBitmap(frame);
-                else { using var buffer=bitmap.Lock();for(var y=0;y<frame.Height;y++)Marshal.Copy(frame.Pixels,y*frame.Stride,buffer.Address+y*buffer.RowBytes,frame.Width*4); }
+                if(VideoFrame is not {} bitmap||bitmap.PixelSize.Width!=frame.Width||bitmap.PixelSize.Height!=frame.Height)VideoFrame=CreateBitmap(frame,opaque:true);
+                else CopyFrameToBitmap(frame,bitmap);
                 if(result.Error is null)
                 {
                     _successfulPreviewFrame=(owner,provider,index,frameTime);
@@ -816,10 +819,19 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         catch(Exception e) { if (!_disposed && generation==Volatile.Read(ref _seekGeneration)) MediaStatus=e.Message; }
         finally { if(ReferenceEquals(_queuedVideoRequest,queued))_queuedVideoRequest=null; }
     }
-    internal static WriteableBitmap CreateBitmap(DecodedVideoFrame frame)
+    internal static WriteableBitmap CreateBitmap(DecodedVideoFrame frame,bool opaque=false)
     {
-        var bitmap=new WriteableBitmap(new PixelSize(frame.Width,frame.Height),new Vector(96,96),PixelFormat.Bgra8888,AlphaFormat.Unpremul);
-        using var buffer=bitmap.Lock(); for(var y=0;y<frame.Height;y++) Marshal.Copy(frame.Pixels,y*frame.Stride,buffer.Address+y*buffer.RowBytes,frame.Width*4); return bitmap;
+        var bitmap=new WriteableBitmap(new PixelSize(frame.Width,frame.Height),new Vector(96,96),PixelFormat.Bgra8888,opaque?AlphaFormat.Opaque:AlphaFormat.Unpremul);
+        CopyFrameToBitmap(frame,bitmap);return bitmap;
+    }
+    private static void CopyFrameToBitmap(DecodedVideoFrame frame,WriteableBitmap bitmap)
+    {
+        using var buffer=bitmap.Lock();
+        var rowBytes=checked(frame.Width*4);
+        if(frame.Stride==rowBytes&&buffer.RowBytes==rowBytes)
+            Marshal.Copy(frame.Pixels,0,buffer.Address,checked(rowBytes*frame.Height));
+        else for(var y=0;y<frame.Height;y++)
+            Marshal.Copy(frame.Pixels,y*frame.Stride,buffer.Address+y*buffer.RowBytes,rowBytes);
     }
     private CommandContext CurrentContext()=>new(_activeId,"Default");
     private void SynchronizeTabs()

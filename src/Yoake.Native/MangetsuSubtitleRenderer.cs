@@ -90,7 +90,7 @@ public sealed unsafe partial class MangetsuSubtitleRenderer : IDisposable
         }
     }
 
-    public void Composite(DecodedVideoFrame frame, double seconds)
+    public void Composite(DecodedVideoFrame frame, double seconds, bool opaquePreview = false)
     {
         ArgumentNullException.ThrowIfNull(frame);
         lock (_gate)
@@ -116,6 +116,16 @@ public sealed unsafe partial class MangetsuSubtitleRenderer : IDisposable
 
             try
             {
+                // Video presentation uses an explicitly opaque bitmap. Unlike
+                // exported frames it has no alpha contract, so avoid two full
+                // frame passes. The native compositor produces the same RGB.
+                if (opaquePreview)
+                {
+                    fixed (byte* destination = frame.Pixels)
+                        if (Native.ass_composite_images_bgra(images, destination, frame.Width, frame.Height, frame.Stride) != 0)
+                            throw new InvalidOperationException("Mangetsu failed to composite subtitles into the video frame.");
+                    return;
+                }
                 // Mangetsu composites RGB but writes zero to destination alpha
                 // throughout each RGBA tile, including transparent source pixels.
                 // Preserve the host frame's alpha exactly, as mpv's BGRA host does.

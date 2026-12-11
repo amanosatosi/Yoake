@@ -45,6 +45,7 @@ internal sealed class VideoUtilitiesUiAcceptanceVerification(IClassicDesktopStyl
             switch (_stage++)
             {
                 case 0:
+                    VerifyTrackReplacementAndOpaquePreview();
                     Require(!model.Actions["video/frame/copy"].CanExecute(null) && !model.Actions["video/details"].CanExecute(null), "Source utilities require Video.");
                     File.WriteAllText(Path.Combine(options.ProfileDirectory!, "utilities.ass"), Fixture());
                     Require(model.OpenSubtitle(Path.Combine(options.ProfileDirectory!, "utilities.ass")), "Open native image fixture.");
@@ -217,6 +218,29 @@ internal sealed class VideoUtilitiesUiAcceptanceVerification(IClassicDesktopStyl
         "Dialogue: 0,0:00:00.00,0:00:04.00,Default,B,0,0,0,,{\\an7\\pos(40,8)\\bord0\\shad0\\1c&H0000FF&\\alpha&H80&\\p1}m 0 0 l 20 0 20 20 0 20\n" +
         "Dialogue: 0,0:00:00.00,0:00:04.00,Default,C,0,0,0,,{\\an7\\pos(90,10)\\1c&HFFFFFF&\\3c&HFF0000&\\4c&H00FF00&}H\n" +
         "Dialogue: 0,0:00:00.00,0:00:04.00,Default,D,0,0,0,,{\\an7\\pos(8,50)\\bord0\\shad0\\clip(12,55,22,65)\\1c&H0000FF&\\p1}m 0 0 l 30 0 30 30 0 30\n";
+    private static void VerifyTrackReplacementAndOpaquePreview()
+    {
+        var old=Fixture();
+        var edited=old.Replace(@"\1c&H0000FF&",@"\1c&H00FF00&",StringComparison.Ordinal);
+        var frameLocal=AssDocument.Parse(edited).SerializeFramePreview(null,null,1000);
+        using var reused=new MangetsuSubtitleRenderer(old,160,90);
+        using var fresh=new MangetsuSubtitleRenderer(edited,160,90);
+        DecodedVideoFrame Blank()
+        {
+            var pixels=new byte[160*90*4];Array.Fill(pixels,(byte)255);
+            return new(160,90,160*4,pixels);
+        }
+        reused.Composite(Blank(),1);
+        reused.UpdateTrack(frameLocal);reused.Composite(Blank(),1);
+        reused.UpdateTrack(edited);
+        var actual=Blank();var expected=Blank();var opaque=Blank();
+        reused.Composite(actual,1);fresh.Composite(expected,1);
+        reused.Composite(opaque,1,opaquePreview:true);
+        Require(actual.Pixels.SequenceEqual(expected.Pixels),"Reused renderer after edit and frame-local track replacement must match a fresh renderer.");
+        for(var i=0;i<actual.Pixels.Length;i+=4)
+            Require(actual.Pixels.AsSpan(i,3).SequenceEqual(opaque.Pixels.AsSpan(i,3))&&actual.Pixels[i+3]==255,
+                "Opaque preview RGB must equal alpha-preserving export.");
+    }
     private static void VerifyCoverage(DecodedVideoFrame image)
     {
         int Index(int x, int y) => ((y * image.Height / 90) * image.Width + x * image.Width / 160) * 4;

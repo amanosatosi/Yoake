@@ -35,4 +35,21 @@ public sealed class RawVideoFrameCacheTests
         Assert.False(hit);Assert.Equal(1,cache.Count);
         cache.GetFrame(second,0,1,null,out hit);Assert.False(hit);Assert.Equal(0,cache.Bytes);
     }
+
+    [Fact]
+    public void SequentialMissDoesNotPollutePausedCacheOrAliasRawPixels()
+    {
+        using var provider=new DummyVideoProvider(new DummyVideoOptions{Width=32,Height=16,FrameCount=10});
+        var cache=new RawVideoFrameCache();
+        var budget=32*16*4*2;
+        var first=cache.GetFrame(provider,0,budget,null,out _);
+        var expected=(byte[])first.Pixels.Clone();
+        Array.Fill(first.Pixels,(byte)3);
+        var playback=cache.GetFrame(provider,1,budget,first.Pixels,out var hit,retainMiss:false);
+        Assert.False(hit);Assert.Same(first.Pixels,playback.Pixels);
+        Assert.Equal(1,cache.Count);
+        Array.Fill(playback.Pixels,(byte)7);
+        var revisit=cache.GetFrame(provider,0,budget,playback.Pixels,out hit,retainMiss:false);
+        Assert.True(hit);Assert.Equal(expected,revisit.Pixels);
+    }
 }

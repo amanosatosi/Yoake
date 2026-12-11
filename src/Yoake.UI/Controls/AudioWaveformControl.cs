@@ -114,7 +114,23 @@ public sealed class AudioWaveformControl : Control
             if(cursor<ViewportStart+edge)ViewportStart=Math.Clamp(cursor-edge,0,MaximumPan);
             else if(cursor>ViewportStart+VisibleSeconds-edge)ViewportStart=Math.Clamp(cursor-VisibleSeconds+edge,0,MaximumPan);
         }
-        InvalidateVisual();
+        // A video clock tick also raises several formatted readouts. Those
+        // aren't waveform state; avoid scheduling full redraws for each.
+        var property=e.PropertyName;
+        if(string.IsNullOrEmpty(property)||property.StartsWith("Audio",StringComparison.Ordinal)||
+            property.StartsWith("Karaoke",StringComparison.Ordinal)||
+            property is nameof(MainWindowViewModel.HasAudio) or nameof(MainWindowViewModel.CanPlayMedia)
+                or nameof(MainWindowViewModel.IsAudioSpectrum) or nameof(MainWindowViewModel.SelectedEvent)
+                or nameof(MainWindowViewModel.SelectedEvents) or nameof(MainWindowViewModel.Events)
+                or nameof(MainWindowViewModel.PrimaryAudioRange) or nameof(MainWindowViewModel.PreviewRevision)
+                or nameof(MainWindowViewModel.DialogTimePreview) or nameof(MainWindowViewModel.ActiveAudioPlayback)
+                or nameof(MainWindowViewModel.FrameTimes) or nameof(MainWindowViewModel.Keyframes)
+                or nameof(MainWindowViewModel.CurrentVideoDetails) or nameof(MainWindowViewModel.ActiveDocumentId)
+                or nameof(MainWindowViewModel.ShowKaraoke) or nameof(MainWindowViewModel.ShowAudio)
+                or nameof(MainWindowViewModel.VideoSourcePath) ||
+            property==nameof(MainWindowViewModel.CurrentTimeSeconds)&&
+                (model.AudioVideoPosition||model.AudioCurrentFrameRange||model.AudioPreviousFrameRange))
+            InvalidateVisual();
     }
     private double? _zoomAnchor;
     private void TimingGestureEnded(object? sender,EventArgs args)

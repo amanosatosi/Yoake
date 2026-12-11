@@ -72,3 +72,8 @@ The existing initial fitted preview remains available until an explicit zoom is 
 
 Input checkpoints capture document and Video provider revision; source replacement/close cannot restore an obsolete pan. Cached pointer coordinates are remapped on every presentation change. Monitor scaling events refresh the authoritative rectangle, and detached seek focus preserves the main Audio display mode. During native reparenting, pending layout work is drained at the source root before the controls join the destination root. This respects Avalonia 12's layout-manager ownership without private API/reflection or constructing another preview. Native host geometry includes maximize state and working-area constraints; closed hosts release handlers, DataContext and platform handles while the model keeps media ownership.
 
+
+
+### Interactive playback cost and publication
+
+Video presentation is explicitly opaque BGRA; source-resolution exports retain their original alpha contract. Sequential playback cache misses decode into the reusable working buffer instead of copying to a new cache entry, while paused seeks continue caching raw pixels. The owner dispatcher polls the central audio/media clock with at most one video render outstanding; completed frames remain generation/revision fenced and the next request samples the latest clock. Line playback checks first-frame index and subtitle revision before starting audio. The optional native WGL crosshair path can be A/B tested during playback, but is not a default host until Windows QA confirms input and presentation parity.

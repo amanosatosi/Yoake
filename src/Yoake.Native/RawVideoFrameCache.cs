@@ -24,7 +24,7 @@ public sealed class RawVideoFrameCache
         Bytes-=pixels.LongLength;return pixels;
     }
 
-    public DecodedVideoFrame GetFrame(IVideoProvider provider,int index,long budget,byte[]? working,out bool hit)
+    public DecodedVideoFrame GetFrame(IVideoProvider provider,int index,long budget,byte[]? working,out bool hit,bool retainMiss=true)
     {
         if(!ReferenceEquals(_provider,provider)){Clear();_provider=provider;}
         budget=Math.Max(0,budget);
@@ -36,7 +36,7 @@ public sealed class RawVideoFrameCache
         }
         hit=false;
         var expected=(long)provider.SourceInfo.Width*provider.SourceInfo.Height*4;
-        if(budget==0||expected<=0||expected>budget)
+        if(!retainMiss||budget==0||expected<=0||expected>budget)
             return provider.GetFrame(index,working);
         byte[]? reuse=null;
         while(_lru.Count>0&&Bytes+expected>budget)
