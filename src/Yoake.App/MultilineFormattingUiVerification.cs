@@ -170,9 +170,16 @@ internal static class MultilineFormattingUiVerification
             Require(context.Handled&&popup.IsOpen&&ReferenceEquals(popup.PlacementTarget,anchor),
                 title+" must open the anchored decoration flyout.");
             var content=popup.Child!;
-            var fields=content.GetVisualDescendants().OfType<TextBox>().ToArray();
-            var sliders=content.GetVisualDescendants().OfType<Slider>().ToArray();
-            Require(fields.Length==6&&sliders.Length==6,title+" retains all six numeric controls.");
+            var fields=content.GetVisualDescendants().OfType<TextBox>()
+                .Where(box=>box.Tag is string tag&&tag.StartsWith("DecorationNumber:",StringComparison.Ordinal)).ToArray();
+            var sliders=content.GetVisualDescendants().OfType<Slider>()
+                .Where(slider=>slider.Tag is string tag&&tag.StartsWith("DecorationSlider:",StringComparison.Ordinal)).ToArray();
+            var suffixes=new[]{"t","y","pad","a","bord","ba"};
+            Require(fields.Length==suffixes.Length&&fields.Select(box=>((string)box.Tag!)["DecorationNumber:".Length..])
+                    .ToHashSet(StringComparer.Ordinal).SetEquals(suffixes)&&
+                sliders.Length==suffixes.Length&&sliders.Select(slider=>((string)slider.Tag!)["DecorationSlider:".Length..])
+                    .ToHashSet(StringComparer.Ordinal).SetEquals(suffixes),
+                title+" retains all six numeric controls for thickness, offsets, padding, alpha, and border width.");
             Require(fields.All(box=>Math.Abs(box.Bounds.Height-24)<1),
                 title+" numeric fields must remain single-line 24 DIP controls.");
             foreach(var slider in sliders)
