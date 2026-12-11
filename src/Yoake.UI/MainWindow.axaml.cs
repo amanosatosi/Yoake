@@ -578,7 +578,7 @@ public partial class MainWindow : Window, IEditorDialogs
         var generation=++_gridScrollGeneration;
         Dispatcher.UIThread.Post(()=>
         {
-            if(generation!=_gridScrollGeneration||!ReferenceEquals(_model,model)||model?.ActiveDocumentId!=owner||
+            if(generation!=_gridScrollGeneration||model is null||!ReferenceEquals(_model,model)||model.ActiveDocumentId!=owner||
                 line is null||!ReferenceEquals(line,model.SelectedEvent))return;
             SyncSelection();
             SubtitleRows.UpdateLayout();

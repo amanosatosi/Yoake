@@ -101,6 +101,6 @@ public sealed partial class MainWindowViewModel
         _videoPlaybackSpeed = speed;
         OnPropertyChanged(nameof(VideoPlaybackSpeedText));
         if (end is { } limit)
-            _ = linePlayback ? StartLinePlaybackAsync(limit) : StartPlaybackAsync(limit);
+            _ = linePlayback ? StartLinePlaybackAsync(CurrentTimeSeconds,limit) : StartPlaybackAsync(limit);
     }
 }
