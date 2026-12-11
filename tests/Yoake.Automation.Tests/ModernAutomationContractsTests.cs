@@ -166,7 +166,10 @@ public sealed partial class LuaProviderTests
                   .preCom .. @command\gsub( '#{(.-)}', ( token ) -> @tokens[token] ) .. .postCom
             aegisub.register_macro "Expand trim tokens", "", ->
             assert require('moonscript.version').version == '0.7.0' or require('moonscript.version').version == '0.5.0'
-              trim = TrimHandler('encoder #{input} #{start}', {input: '日本語.mkv', start: '12'}, 'prefix ', ' suffix')
+              tokens = {}
+              tokens.input = '日本語.mkv'
+              tokens.start = '12'
+              trim = TrimHandler('encoder #{input} #{start}', tokens, 'prefix ', ' suffix')
               assert trim\performTrim! == 'prefix encoder 日本語.mkv 12 suffix'
             """);
 
