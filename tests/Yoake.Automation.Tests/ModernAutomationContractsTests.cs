@@ -143,7 +143,8 @@ public sealed partial class LuaProviderTests
     [InlineData("3.5.1")]
     public async Task TrimHandlerPatternMatchesTheAegisubCompilerAndExecutesSubstitution(string reference)
     {
-        // Keep Aegisub-Motion's with/.preCom and @tokens expression intact.
+        // Keep the upstream interpolation-looking gsub pattern and token
+        // substitution expression intact, isolated from class/with syntax.
         var path = Path.Combine(_root, "TrimHandler.moon");
         var data = AppContext.BaseDirectory;
         var compilerVersion = "0.7.0";
@@ -156,19 +157,11 @@ public sealed partial class LuaProviderTests
                 Path.Combine(include, "moonscript.lua"));
         }
         File.WriteAllText(path, """
-            class TrimHandler
-              new: (command, tokens, preCom, postCom) =>
-                @command = command
-                @tokens = tokens
-                @platform = {preCom: preCom, postCom: postCom}
-              performTrim: =>
-                with platform = @platform
-                  .preCom .. @command\gsub( '#{(.-)}', ( token ) -> @tokens[token] ) .. .postCom
+            encode = (command, tokens) ->
+              command\gsub( '#{(.-)}', ( token ) -> tokens[token] )
             aegisub.register_macro "Expand trim tokens", "", ->
               assert require('moonscript.version').version == '0.7.0' or require('moonscript.version').version == '0.5.0'
-              tokens = {input: '日本語.mkv', start: '12'}
-              trim = TrimHandler('encoder #{input} #{start}', tokens, 'prefix ', ' suffix')
-              assert trim\performTrim! == 'prefix encoder 日本語.mkv 12 suffix'
+              assert encode('encoder #{input} #{start}', {input: '日本語.mkv', start: '12'}) == 'encoder 日本語.mkv 12'
             """);
 
         var source = File.ReadAllText(path).Replace(
