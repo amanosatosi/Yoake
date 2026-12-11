@@ -12,14 +12,14 @@ public sealed class AudioNeighborTimingTests
         "Dialogue: 0,0:00:02.00,0:00:03.00,Default,,0,0,0,,Active\n"+
         "Dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,Next\n").Events.ToArray();
 
-    [Fact] public void DefaultsMatchAegisubAndExplicitPreferencesSurvive()
+    [Fact] public void DefaultsMatchToshiBanAndExplicitPreferencesSurvive()
     {
         var defaults=new AppSettings().Normalize();
-        Assert.Equal(AudioInactiveLineMode.Previous,defaults.AudioInactiveLines);
-        Assert.True(defaults.AudioInactiveComments==true);
-        var explicitSettings=new AppSettings{AudioInactiveLines=AudioInactiveLineMode.All,AudioInactiveComments=false}.Normalize();
-        Assert.Equal(AudioInactiveLineMode.All,explicitSettings.AudioInactiveLines);
-        Assert.False(explicitSettings.AudioInactiveComments==true);
+        Assert.Equal(AudioInactiveLineMode.All,defaults.AudioInactiveLines);
+        Assert.False(defaults.AudioInactiveComments==true);
+        var explicitSettings=new AppSettings{AudioInactiveLines=AudioInactiveLineMode.Previous,AudioInactiveComments=true}.Normalize();
+        Assert.Equal(AudioInactiveLineMode.Previous,explicitSettings.AudioInactiveLines);
+        Assert.True(explicitSettings.AudioInactiveComments==true);
     }
 
     [Fact] public void PreviousAndNextModesUseCommentFilterAndExcludeAlreadySelectedRows()
