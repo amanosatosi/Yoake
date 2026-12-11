@@ -204,7 +204,7 @@ public sealed record AppSettings
             AudioVideoPosition=AudioVideoPosition??true,
             AudioSecondsBoundaries=AudioSecondsBoundaries??true,
             AudioLabelSize=AudioLabelSize is >=9 and <=48?AudioLabelSize:9,
-            AudioSnap=AudioSnap??false,
+            AudioSnap=AudioSnap??true,
             AudioSnapDistance=AudioSnapDistance is >=0 and <=25?AudioSnapDistance:8,
             AudioLabelFont=string.IsNullOrWhiteSpace(AudioLabelFont)?"Verdana":AudioLabelFont.Trim(),
             SpectrumQuality=SpectrumQuality is {} valueSpectrumQuality&&Enum.IsDefined(valueSpectrumQuality)?valueSpectrumQuality:SpectrumQualityMode.Better,

@@ -390,12 +390,12 @@ public sealed class AudioWaveformControl : Control
             if(moveRange)_part=2;
             else if(rightClick)
             {
-                _part=1;press=new(1,Snap(model,_pointerTime,e.KeyModifiers));
+                _part=1;press=new(1,Snap(model,_pointerTime,e.KeyModifiers,1));
             }
             else if(nearStart||nearEnd)
             {
                 _part=nearStart&&(!nearEnd||Math.Abs(_pointerTime-start)<=Math.Abs(_pointerTime-end))?0:1;
-                if(_part==0&&plain)press=new(0,Snap(model,_pointerTime,e.KeyModifiers));
+                if(_part==0&&plain)press=new(0,Snap(model,_pointerTime,e.KeyModifiers,0));
             }
             else
             {
@@ -405,11 +405,11 @@ public sealed class AudioWaveformControl : Control
                 if(model.AudioDragNearestMarker)
                 {
                     _part=Math.Abs(_pointerTime-start)<=Math.Abs(_pointerTime-end)?0:1;
-                    press=new(_part,Snap(model,_pointerTime,e.KeyModifiers));
+                    press=new(_part,Snap(model,_pointerTime,e.KeyModifiers,_part));
                 }
                 else
                 {
-                    _part=1;_newRangeDrag=true;press=new(0,Snap(model,_pointerTime,e.KeyModifiers));
+                    _part=1;_newRangeDrag=true;press=new(0,Snap(model,_pointerTime,e.KeyModifiers,0));
                 }
             }
             if(model.BeginAudioTimingGesture(press))
@@ -434,8 +434,19 @@ public sealed class AudioWaveformControl : Control
                 else if(_dragRange is {} range&&_part!=2)
                 {
                     var original=(_part==0?range.StartMilliseconds:range.EndMilliseconds)/1000d;
-                    var target=Snap(model,_newRangeDrag?time:original+time-_pointerTime,e.KeyModifiers);
+                    var target=Snap(model,_newRangeDrag?time:original+time-_pointerTime,e.KeyModifiers,_part);
                     model.UpdateAudioTimingGesture(_part,target-original);
+                }
+                else if(_dragRange is {} movedRange&&_part==2)
+                {
+                    var start=movedRange.StartMilliseconds/1000d;var end=movedRange.EndMilliseconds/1000d;
+                    var delta=Math.Max(-start,time-_pointerTime);
+                    if(SnappingEnabled(model,e.KeyModifiers))
+                    {
+                        var correction=AudioViewportMath.SnapRangeShift(start+delta,end+delta,SnapTolerance(model),SnapCandidates(model,2));
+                        delta=Math.Max(-start,delta+correction);
+                    }
+                    model.UpdateAudioTimingGesture(_part,delta);
                 }
                 else model.UpdateAudioTimingGesture(_part,time-_pointerTime);
             }
@@ -454,22 +465,35 @@ public sealed class AudioWaveformControl : Control
         }
         return (long)Math.Round(Time(x) * 100) * 10;
     }
-    private double Snap(MainWindowViewModel model,double target,KeyModifiers modifiers)
+    private static bool SnappingEnabled(MainWindowViewModel model,KeyModifiers modifiers)=>
+        model.AudioSnap!=modifiers.HasFlag(KeyModifiers.Shift)&&model.AudioSnapDistance>0;
+    private double SnapTolerance(MainWindowViewModel model)=>model.AudioSnapDistance*VisibleSeconds/Math.Max(1,Bounds.Width);
+    private static IEnumerable<double> SnapCandidates(MainWindowViewModel model,int part)
     {
-        if(model.AudioSnap==modifiers.HasFlag(KeyModifiers.Shift)||model.AudioSnapDistance==0)return target;
-        IEnumerable<double> Candidates()
+        var selected=model.SelectedEvents.ToHashSet();
+        foreach(var line in AudioNeighborTiming.Inactive(model.Events,model.SelectedEvent,selected,model.AudioInactiveLines,model.AudioInactiveComments))
         {
-            foreach(var line in InactiveLines(model))
+            if(line.StartMilliseconds is {} start)yield return start/1000d;
+            if(line.EndMilliseconds is {} end)yield return end/1000d;
+        }
+        if(part!=2)
+        {
+            foreach(var line in selected)
             {
+                if(ReferenceEquals(line,model.SelectedEvent))continue;
                 if(line.StartMilliseconds is {} start)yield return start/1000d;
                 if(line.EndMilliseconds is {} end)yield return end/1000d;
             }
-            if(model.AudioDialogueKeyframes)
-                foreach(var key in model.Keyframes)if(key>=0&&key<model.FrameTimes.Count)yield return model.FrameTimes[key];
-            if(model.AudioSecondsBoundaries&&Bounds.Width/VisibleSeconds>=4)yield return Math.Round(target);
+            if(model.PrimaryAudioRange is {} active)
+                yield return (part==0?active.EndMilliseconds:active.StartMilliseconds)/1000d;
         }
-        return AudioViewportMath.SnapTime(target,model.AudioSnapDistance*VisibleSeconds/Math.Max(1,Bounds.Width),Candidates());
+        if(model.AudioDialogueKeyframes)
+            foreach(var key in model.Keyframes)if(key>=0&&key<model.FrameTimes.Count)yield return model.FrameTimes[key];
+        if(model.AudioVideoPosition&&model.CurrentVideoDetails is not null)
+            yield return model.CurrentTimeSeconds;
     }
+    private double Snap(MainWindowViewModel model,double target,KeyModifiers modifiers,int part)
+        =>SnappingEnabled(model,modifiers)?AudioViewportMath.SnapTime(target,SnapTolerance(model),SnapCandidates(model,part)):target;
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);

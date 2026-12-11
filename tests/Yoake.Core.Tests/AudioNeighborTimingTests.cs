@@ -17,6 +17,8 @@ public sealed class AudioNeighborTimingTests
         var defaults=new AppSettings().Normalize();
         Assert.Equal(AudioInactiveLineMode.All,defaults.AudioInactiveLines);
         Assert.False(defaults.AudioInactiveComments==true);
+        Assert.True(defaults.AudioSnap==true);Assert.Equal(8,defaults.AudioSnapDistance);Assert.Equal(8,defaults.AudioMarkerSensitivity);
+        Assert.False((new AppSettings{AudioSnap=false}).Normalize().AudioSnap==true);
         var explicitSettings=new AppSettings{AudioInactiveLines=AudioInactiveLineMode.Previous,AudioInactiveComments=true}.Normalize();
         Assert.Equal(AudioInactiveLineMode.Previous,explicitSettings.AudioInactiveLines);
         Assert.True(explicitSettings.AudioInactiveComments==true);

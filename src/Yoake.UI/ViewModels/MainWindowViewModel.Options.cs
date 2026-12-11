@@ -8,7 +8,7 @@ namespace Yoake.UI.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private bool _publishingOptions;
-    public bool AudioSnap=>_settings.AudioSnap??false;
+    public bool AudioSnap=>_settings.AudioSnap??true;
     public int AudioSnapDistance=>_settings.AudioSnapDistance??8;
     public string AudioLabelFont=>_settings.AudioLabelFont??"Verdana";
     public SpectrumQualityMode SpectrumQuality=>_settings.SpectrumQuality??SpectrumQualityMode.Better;
