@@ -230,6 +230,9 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             if (ReferenceEquals(_selectedEvent,value)) return;
             CancelGesture();
             if (!CommitDraft()) { OnPropertyChanged(); return; }
+            // Aegisub stops synchronized video on active-line changes.
+            // Do not interrupt independent audio-only timing previews.
+            if(IsPlaying&&_media?.HasVideo==true&&(!_suppressSelectionSeek&&VideoAutoSeek||_isLineVideoPlayback))StopPlayback(refreshPreview:false);
             var previousActor=_selectedEvent?.Actor;
             _selectedEvent?.ShowDraft(null);_selectedEvent=value; _activeSubtitleDocument?.UpdateCurrentEvent(value); ReloadDraft();EnsureKaraokeSafe();NotifyKaraoke();
             // A programmatic jump outside the bulk selection must select its
@@ -292,7 +295,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             if (_activeId is { } frameOwner && _documents.TryGetValue(frameOwner, out var frameState) &&
                 FrameNavigation.AtTime(FrameTimes,time)!=FrameNavigation.AtTime(FrameTimes,_currentTimeSeconds)) frameState.FrameExtraction?.Cancel();
             _currentTimeSeconds=time; OnPropertyChanged(); OnPropertyChanged(nameof(TimeDisplay));OnPropertyChanged(nameof(FramePositionDisplay));OnPropertyChanged(nameof(RelativeTimingDisplay));
-            _activeSubtitleDocument?.UpdateActiveTime((long)(time*1000));
+            // Video highlighting follows the frame actually published below, not the audio clock.
+            if(_media?.HasVideo!=true)RefreshGridFrameHighlight();
             if (!_clockUpdateFromPlayback && !_explicitSeekUpdatesTime && _media?.HasVideo==true) _=RefreshVideoFrameAsync(time);
         }
     }
@@ -706,7 +710,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     }
     private async Task RefreshVideoFrameAsync(double seconds,CancellationToken cancellationToken=default,bool allowGestureProgress=false)
     {
-        var session=_media; if (session?.HasVideo!=true || _disposed) return;
+        var session=_media; if (session?.HasVideo!=true || _disposed || cancellationToken.IsCancellationRequested) return;
         var owner=_activeId;var provider=session.VideoProvider!;
         var generation=Interlocked.Increment(ref _seekGeneration);
         var revision=Volatile.Read(ref _subtitleRevision);
@@ -795,6 +799,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                 DisplayedPreviewRevision=result.Error is null?revision:-1;
                 if (marker is not null && IsPerspectiveTool && ReferenceEquals(editingLine, SelectedEvent))
                     PublishPerspectiveLayout(editingLine!, index, revision, frame.Width, frame.Height, result.Perspective);
+                RefreshGridFrameHighlight();
                 OnPropertyChanged(nameof(DisplayedPreviewRevision));FrameReady?.Invoke(this,EventArgs.Empty);
             }
             finally { _videoRequestGate.Release(); }
@@ -826,6 +831,24 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         foreach(var tab in Tabs) tab.Dispose(); Tabs.Clear(); DisposeSubtitleRenderer(); VideoFrame=null;
     }
     private void SetField<T>(ref T field,T value,[CallerMemberName]string? name=null) { if(EqualityComparer<T>.Default.Equals(field,value))return; field=value; OnPropertyChanged(name); }
+    private void RefreshGridFrameHighlight()
+    {
+        if(_activeSubtitleDocument is not {} document)return;
+        var selected=SelectedEvent;
+        var effective=selected is null?null:PrimaryAudioRange;
+        var preview=effective is not null?selected:null;
+        var start=effective?.StartMilliseconds;var end=effective?.EndMilliseconds;
+        if(_media?.HasVideo==true)
+        {
+            // Do not jump the highlight ahead of the decoded and composited image.
+            if(PresentedVideoFrameIndex is not {} frame)return;
+            if(CanShiftByFrames){document.UpdateActiveFrame(frame,ActiveFrameTiming(),preview,start,end);return;}
+            if(frame>=0&&frame<FrameTimes.Count)
+                document.UpdateActiveTime((long)Math.Round(Math.Max(0,FrameTimes[frame])*1000),preview,start,end);
+            return;
+        }
+        document.UpdateActiveTime((long)Math.Round(Math.Max(0,CurrentTimeSeconds)*1000),preview,start,end);
+    }
     private void OnPropertyChanged([CallerMemberName]string? name=null)
     {
         PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(name));
@@ -835,7 +858,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             PropertyChanged?.Invoke(this,new(nameof(VideoStartOffsetDisplay)));
             PropertyChanged?.Invoke(this,new(nameof(VideoEndOffsetDisplay)));
         }
-        if(name is nameof(CanShiftByFrames) or nameof(FrameTimes)){ConfigureTimingDraft();PropertyChanged?.Invoke(this,new(nameof(TimingByFrames)));}
+        if(name is nameof(CanShiftByFrames) or nameof(FrameTimes)){ConfigureTimingDraft();PropertyChanged?.Invoke(this,new(nameof(TimingByFrames)));RefreshGridFrameHighlight();}
     }
     public event PropertyChangedEventHandler? PropertyChanged;
 }

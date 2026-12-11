@@ -567,22 +567,39 @@ public partial class MainWindow : Window, IEditorDialogs
         if(e.PropertyName==nameof(MainWindowViewModel.SelectedEvent))
         {
             SubtitleText.ResetMotionExpansions();LargeSubtitleText.ResetMotionExpansions();
-            var model=_model;var owner=model?.ActiveDocumentId;
-            Dispatcher.UIThread.Post(()=>
-            {
-                if(!ReferenceEquals(_model,model)||model?.ActiveDocumentId!=owner)return;
-                if(model?.SelectedEvent is {} line)
-                {
-                    SubtitleRows.ScrollIntoView(line);
-                    SyncSelection();
-                    // Do not change selection, just reveal up to two following visible rows.
-                    var index=model.GridIndexOf(line);
-                    if(index>=0&&index+1<model.GridEvents.Count)
-                        SubtitleRows.ScrollIntoView(model.GridEvents[Math.Min(index+2,model.GridEvents.Count-1)]);
-                }
-            });
+            QueueActiveRowScroll();
         }
         if(e.PropertyName==nameof(MainWindowViewModel.ProjectScrollRow))QueueProjectScroll();
+    }
+    private long _gridScrollGeneration;
+    private void QueueActiveRowScroll()
+    {
+        var model=_model;var owner=model?.ActiveDocumentId;var line=model?.SelectedEvent;
+        var generation=++_gridScrollGeneration;
+        Dispatcher.UIThread.Post(()=>
+        {
+            if(generation!=_gridScrollGeneration||!ReferenceEquals(_model,model)||model?.ActiveDocumentId!=owner||
+                line is null||!ReferenceEquals(line,model.SelectedEvent))return;
+            SyncSelection();
+            SubtitleRows.UpdateLayout();
+            var scroll=SubtitleGridScroll();var height=SubtitleGridRowHeight();var index=model.GridIndexOf(line);
+            if(index<0||scroll is null||height<=0)return;
+            if(!model.GridShowLineBreaks)
+            {
+                var offset=GridScrollPolicy.TargetOffset(scroll.Offset.Y,scroll.Viewport.Height,scroll.Extent.Height,height,index);
+                if(Math.Abs(offset-scroll.Offset.Y)>.01)scroll.Offset=new Vector(scroll.Offset.X,offset);
+            }
+            else
+            {
+                // Wrapped rows have unequal heights. Avoid index*height
+                // approximations; use one real container reveal instead.
+                var item=SubtitleRows.GetVisualDescendants().OfType<ListBoxItem>()
+                    .FirstOrDefault(row=>ReferenceEquals(row.DataContext,line));
+                if(item?.TranslatePoint(new Point(0,0),scroll) is {} top&&top.Y>=0&&top.Y+item.Bounds.Height<=scroll.Viewport.Height)
+                    return;
+                SubtitleRows.ScrollIntoView(line);
+            }
+        },DispatcherPriority.Background);
     }
     private ScrollViewer? SubtitleGridScroll()=>SubtitleRows.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
     private double SubtitleGridRowHeight()=>SubtitleRows.GetVisualDescendants().OfType<ListBoxItem>()
@@ -598,9 +615,10 @@ public partial class MainWindow : Window, IEditorDialogs
     {
         var model=_model;var owner=model?.ActiveDocumentId;var row=model?.ProjectScrollRow;
         if(row is null)return;
+        var generation=++_gridScrollGeneration;
         Dispatcher.UIThread.Post(()=>
         {
-            if(!ReferenceEquals(_model,model)||model?.ActiveDocumentId!=owner)return;
+            if(generation!=_gridScrollGeneration||!ReferenceEquals(_model,model)||model?.ActiveDocumentId!=owner)return;
             SyncSelection();SubtitleRows.UpdateLayout();
             var height=SubtitleGridRowHeight();var scroll=SubtitleGridScroll();
             if(scroll is not null&&height>0)

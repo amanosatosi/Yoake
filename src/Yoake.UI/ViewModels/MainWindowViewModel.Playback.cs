@@ -55,9 +55,9 @@ public sealed partial class MainWindowViewModel
     {if(_activeVideoPlaybackEnd==end)return;_activeVideoPlaybackEnd=end;OnPropertyChanged(nameof(ActiveVideoPlaybackEndSeconds));}
     public Task StartPlaybackAsync(double? endSeconds = null)=>RunPlaybackAsync(endSeconds??(_media?.HasVideo==true?VideoDurationSeconds:null),null,CommandIds.VideoPlay);
 
-    private Task StartLinePlaybackAsync(double endSeconds)=>RunPlaybackAsync(endSeconds,null,CommandIds.VideoPlay,true);
+    private Task StartLinePlaybackAsync(double startSeconds,double endSeconds)=>RunPlaybackAsync(endSeconds,null,CommandIds.VideoPlay,true,startSeconds);
 
-    private async Task RunPlaybackAsync(double? endSeconds,AudioPlaybackPlan? range,string commandId,bool linePlayback=false)
+    private async Task RunPlaybackAsync(double? endSeconds,AudioPlaybackPlan? range,string commandId,bool linePlayback=false,double? lineStart=null)
     {
         var session = _media;
         var audio = session?.AudioProvider;
@@ -69,10 +69,12 @@ public sealed partial class MainWindowViewModel
 
         var playbackInfo = session.Info; var hadVideo = session.HasVideo;
         var speed=range is null&&hadVideo?_videoPlaybackSpeed:1d;
-        StopPlayback();
-        if(range is not null)CurrentTimeSeconds=range.StartSeconds;
+        StopPlayback(refreshPreview:false);
+        CancelDelayedPreview();
+        if(lineStart is {} first)SetPlaybackTime(first);
+        else if(range is not null)SetPlaybackTime(range.StartSeconds);
         else if (CurrentTimeSeconds >= (endSeconds??MediaDurationSeconds) - 0.001)
-            CurrentTimeSeconds = 0;
+            SetPlaybackTime(0);
 
         var start = CurrentTimeSeconds;
         var generation = Interlocked.Increment(ref _playbackGeneration);
@@ -95,6 +97,15 @@ public sealed partial class MainWindowViewModel
             // An immediate Stop can cancel startup without acquiring a device.
             await Task.Yield();
             token.ThrowIfCancellationRequested();
+            // A line preview starts with the selected line's first frame,
+            // before the audio clock can advance past it.
+            if(linePlayback&&hadVideo)
+            {
+                await RefreshVideoFrameAsync(start,token);
+                token.ThrowIfCancellationRequested();
+                if(generation!=Volatile.Read(ref _playbackGeneration)||!ReferenceEquals(session,_media))return;
+            }
+            stopwatch.Restart();
             if (audio is not null)
             {
                 player = new WindowsWaveOutStream();
@@ -115,16 +126,12 @@ public sealed partial class MainWindowViewModel
 
             // The media clock chooses frames; don't add a frame period to
             // the decode/composite cost or decode the same frame repeatedly.
-            var lastRequestedFrame=-1;
-            long lastRequestedRevision=-1;
             async Task PresentVideoAsync(double seconds)
             {
-                if(_media?.HasVideo!=true)return;
+                if(token.IsCancellationRequested||generation!=Volatile.Read(ref _playbackGeneration)||_media?.HasVideo!=true)return;
                 var frame=FrameNavigation.AtTime(FrameTimes,seconds);
-                var revision=PreviewRevision;
-                if(frame==lastRequestedFrame&&revision==lastRequestedRevision)return;
+                if(PresentedVideoFrameIndex==frame&&DisplayedPreviewRevision==PreviewRevision)return;
                 await RefreshVideoFrameAsync(seconds,token);
-                lastRequestedFrame=frame;lastRequestedRevision=revision;
             }
 
             while (!token.IsCancellationRequested &&
@@ -134,6 +141,8 @@ public sealed partial class MainWindowViewModel
                 if (afterAudioAnchor is null&&audioTask is { IsCompleted: true })
                 {
                     await audioTask;
+                    token.ThrowIfCancellationRequested();
+                    if(generation!=Volatile.Read(ref _playbackGeneration))return;
                     var audioEnd=BitConverter.Int64BitsToDouble(Interlocked.Read(ref audioClockBits));
                     if(range is not null||!hadVideo)
                     {
@@ -207,14 +216,19 @@ public sealed partial class MainWindowViewModel
             }
 
             if (!_disposed && generation == Volatile.Read(ref _playbackGeneration))
-            {ActiveAudioPlayback=null;SetVideoPlaybackEnd(null);IsPlaying = false;}
+            {
+                ActiveAudioPlayback=null;SetVideoPlaybackEnd(null);_isLineVideoPlayback=false;IsPlaying=false;
+                // An edit can invalidate the last in-flight composite. Retry
+                // the final frame using the latest revision after playback ends.
+                EnsureStoppedPreview();
+            }
         }
     }
 
     public async Task SeekPlaybackAsync(double seconds,bool resumePlayback=true)
     {
         var resume = resumePlayback&&IsPlaying;var session=_media;var document=_activeId;
-        StopPlayback();var generation=Volatile.Read(ref _playbackGeneration);
+        StopPlayback(refreshPreview:false);var generation=Volatile.Read(ref _playbackGeneration);
 
         // Keep gesture cancellation and the central timeline notifications,
         // but do not let the property setter enqueue a second render.
@@ -228,8 +242,10 @@ public sealed partial class MainWindowViewModel
             await StartPlaybackAsync();
     }
 
-    public void StopPlayback()
+    public void StopPlayback()=>StopPlayback(refreshPreview:true);
+    private void StopPlayback(bool refreshPreview)
     {
+        var wasPlaying=IsPlaying;
         Interlocked.Increment(ref _playbackGeneration);
         var cancellation = Interlocked.Exchange(ref _playbackCancellation, null);
         try
@@ -243,8 +259,16 @@ public sealed partial class MainWindowViewModel
 
         var player = Interlocked.Exchange(ref _audioPlayer, null);
         player?.Stop();
-        ActiveAudioPlayback=null;SetVideoPlaybackEnd(null);
+        ActiveAudioPlayback=null;SetVideoPlaybackEnd(null);_isLineVideoPlayback=false;
         IsPlaying = false;
+        if(wasPlaying&&refreshPreview)EnsureStoppedPreview();
+    }
+
+    private void EnsureStoppedPreview()
+    {
+        if(_disposed||IsPlaying||_media?.HasVideo!=true)return;
+        if(PresentedVideoFrameIndex==FrameNavigation.AtTime(FrameTimes,CurrentTimeSeconds)&&DisplayedPreviewRevision==PreviewRevision)return;
+        QueueStoppedPreview();
     }
 
     private void SetPlaybackTime(double seconds)
@@ -294,16 +318,22 @@ public sealed partial class MainWindowViewModel
     {
         if (_activeId is { } id && _documents.TryGetValue(id, out var state)) state.FrameExtraction?.Cancel();
         Interlocked.Increment(ref _subtitleRevision);
-        var refresh=refreshCurrentFrame&&!IsPlaying&&_media?.HasVideo==true;
-        // Coalesce updates into the running pump. Restarting a delay on every
-        // pointer event starves rendering throughout a continuous drag.
-        if(refresh&&_previewDelay is { IsCancellationRequested:false }&&_previewOwner==_activeId)return;
-        _previewDelay?.Cancel();_previewDelay?.Dispose();_previewDelay=null;
-        if(refresh)
-        {
-            var cancellation=new CancellationTokenSource();_previewDelay=cancellation;_previewOwner=_activeId;
-            _=RefreshPreviewAfterDelayAsync(cancellation,_activeId);
-        }
+        RefreshGridFrameHighlight();
+        if(refreshCurrentFrame&&!IsPlaying&&_media?.HasVideo==true)QueueStoppedPreview();
+        else CancelDelayedPreview();
+    }
+    private void CancelDelayedPreview()
+    {
+        // The pump owns disposal in its finally block.
+        var pending=_previewDelay;_previewDelay=null;pending?.Cancel();
+    }
+    private void QueueStoppedPreview()
+    {
+        // Coalesce edits; the playback loop owns requests while playing.
+        if(_previewDelay is { IsCancellationRequested:false }&&_previewOwner==_activeId)return;
+        CancelDelayedPreview();
+        var cancellation=new CancellationTokenSource();_previewDelay=cancellation;_previewOwner=_activeId;
+        _=RefreshPreviewAfterDelayAsync(cancellation,_activeId);
     }
     private async Task RefreshPreviewAfterDelayAsync(CancellationTokenSource cancellation,Guid? owner)
     {
@@ -313,7 +343,10 @@ public sealed partial class MainWindowViewModel
             while(!token.IsCancellationRequested&&!_disposed&&_activeId==owner&&!IsPlaying&&_media?.HasVideo==true)
             {
                 await Task.Delay(16,token);
+                if(token.IsCancellationRequested||_disposed||_activeId!=owner||IsPlaying||_media?.HasVideo!=true)return;
                 var requested=Volatile.Read(ref _subtitleRevision);
+                var target=FrameNavigation.AtTime(FrameTimes,CurrentTimeSeconds);
+                if(PresentedVideoFrameIndex==target&&DisplayedPreviewRevision==requested)return;
                 await RefreshVideoFrameAsync(CurrentTimeSeconds,token,true);
                 if(requested==Volatile.Read(ref _subtitleRevision))return;
             }
