@@ -146,6 +146,7 @@ public sealed partial class LuaProviderTests
         // Keep the upstream interpolation-looking gsub pattern and token
         // substitution expression intact, isolated from class/with syntax.
         var path = Path.Combine(_root, "TrimHandler.moon");
+        File.WriteAllText(Path.Combine(_root, "moonscript.lua"), "error('a local compiler must not be loaded')");
         var data = AppContext.BaseDirectory;
         var compilerVersion = "0.7.0";
         if (reference == "3.4.2")
@@ -156,17 +157,13 @@ public sealed partial class LuaProviderTests
             File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", "aegisub-3.4.2", "moonscript.lua"),
                 Path.Combine(include, "moonscript.lua"));
         }
-        File.WriteAllText(path, """
+        var source = $$"""
             encode = (command, tokens) ->
               command\gsub( '#{(.-)}', ( token ) -> tokens[token] )
             aegisub.register_macro "Expand trim tokens", "", ->
-              assert require('moonscript.version').version == '0.7.0' or require('moonscript.version').version == '0.5.0'
+              assert require('moonscript.version').version == '{{compilerVersion}}'
               assert encode('encoder #{input} #{start}', {input: '日本語.mkv', start: '12'}) == 'encoder 日本語.mkv 12'
-            """);
-
-        var source = File.ReadAllText(path).Replace(
-            "assert require('moonscript.version').version == '0.7.0' or require('moonscript.version').version == '0.5.0'",
-            $"assert require('moonscript.version').version == '{compilerVersion}'", StringComparison.Ordinal);
+            """;
         File.WriteAllText(path, source);
         using (var script = await LoadReference())
         using (var subs = new AutomationSubtitleDocument(Document()))
@@ -201,4 +198,3 @@ public sealed partial class LuaProviderTests
             ["?user"] = _root, ["?data"] = AppContext.BaseDirectory, ["?temp"] = _root
         }, AutomationCompatibility.Aegisub35), CancellationToken.None);
 }
-

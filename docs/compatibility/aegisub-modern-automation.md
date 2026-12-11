@@ -18,4 +18,3 @@ The Clipper2 integration fixture pins the published 1.4.0 MoonScript wrapper, Wi
 - [Aegisub-Motion v1.1.1 TrimHandler](https://github.com/TypesettingTools/Aegisub-Motion/blob/v1.1.1/src/TrimHandler.moon)
 - [Aegisub v3.5.1 MoonScript compiler](https://github.com/TypesettingTools/Aegisub/blob/v3.5.1/automation/include/moonscript.lua)
 - [Pinned requireffi implementation](https://github.com/TypesettingTools/ffi-experiments/blob/3d31f77b752a95c1e4186582dcaf39a21301c5a9/requireffi/requireffi.moon)
-
