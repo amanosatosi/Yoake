@@ -79,13 +79,14 @@ aegisub.register_macro('Verification/Authoring','Real dialog and mutation',funct
   for key,value in pairs(properties) do fields=fields+1 end
   assert(fields==14 and properties.video_file:match('av%.avi$'))
   assert(type(aegisub.decode_path('?temp'))=='string' and aegisub.gettext('日本語')=='日本語')
+  aegisub.progress.title('Authoring dialog verification')
   local button,values=aegisub.dialog.display({
     {class='label',label='Subtitle authoring',x=0,y=0,width=2},
     {class='edit',name='text',text='initial',x=0,y=1,width=2},
     {class='textbox',name='notes',text='日本語',x=0,y=2,width=2},
     {class='intedit',name='integer',value=2,min=0,max=10,x=0,y=3},
     {class='floatedit',name='number',value=1.25,min=-10,max=10,step=.25,x=1,y=3},
-    {class='dropdown',name='mode',items={'One','Two'},value='Two',x=0,y=4},
+    {class='dropdown',name='mode',items={'One','Two','A longer selection for sizing verification'},value='Two',x=0,y=4},
     {class='checkbox',name='enabled',label='Enabled',value=true,x=1,y=4},
     {class='color',name='rgb',value='#112233',x=0,y=5},
     {class='coloralpha',name='rgba',value='#11223380',x=1,y=5},
@@ -180,6 +181,17 @@ end)
                 var entry = dialog.GetVisualDescendants().OfType<TextBox>().Single(c => c.Name == "AutomationControl_text");
                 Require(entry.Bounds.Width >= 100 && entry.IsVisible, "Real Unicode edit control must be laid out.");
                 Require(dialog.GetVisualDescendants().OfType<Control>().Count(c => c.Name?.StartsWith("AutomationControl_", StringComparison.Ordinal) == true) == 10, "All ten classes must realize actual controls.");
+                Require(dialog.Title == "Authoring dialog verification", "Configuration dialog must use the current script title.");
+                var authoringProgress = Windows(window).OfType<AutomationProgressWindow>().Single(w => w.IsVisible);
+                Require(!authoringProgress.GetVisualDescendants().OfType<TextBox>().Single(c => c.Name == "AutomationProgressOutput").IsVisible,
+                    "The progress log must remain hidden before the first visible message.");
+                Require(authoringProgress.Bounds.Height < 200, "The idle progress window must be compact.");
+                var mode = dialog.GetVisualDescendants().OfType<ComboBox>().Single(c => c.Name == "AutomationControl_mode");
+                Require(double.IsNaN(mode.Width) && mode.Bounds.Width > 0, "Dropdown must use its natural grid width.");
+                var modeWidth = mode.Bounds.Width;
+                mode.SelectedIndex = 2; dialog.UpdateLayout();
+                Require(Math.Abs(mode.Bounds.Width - modeWidth) < 1, "Changing selection must not resize the dialog.");
+                mode.SelectedItem = "Two";
                 entry.SetCurrentValue(TextBox.TextProperty, EditedText);
                 var accept = dialog.GetVisualDescendants().OfType<Button>().Single(c => c.Name == "AutomationButton_0");
                 Require(accept.IsDefault, "Third argument must map Apply to the default action.");
@@ -238,6 +250,8 @@ end)
                 Require(progress.GetVisualDescendants().OfType<ProgressBar>().Single(c => c.Name == "AutomationProgressBar").Value == 17, "Actual progress must show script percentage.");
                 var output = progress.GetVisualDescendants().OfType<TextBox>().Single(c => c.Name == "AutomationProgressOutput").Text ?? "";
                 if (!output.Contains("visible cancellation log", StringComparison.Ordinal)) return false;
+                Require(progress.GetVisualDescendants().OfType<TextBox>().Single(c => c.Name == "AutomationProgressOutput").IsVisible,
+                    "Visible debug output must expand the progress window.");
                 Require(!output.Contains("hidden verbose log", StringComparison.Ordinal), "Verbose log must stay out of default progress output.");
                 Click(progress.GetVisualDescendants().OfType<Button>().Single(c => c.Name == "AutomationProgressAction")); _stage++; return false;
             case 11:

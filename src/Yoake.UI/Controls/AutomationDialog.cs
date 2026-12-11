@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Yoake.Core.Automation;
 using Yoake.Core.Subtitles;
 
@@ -15,13 +16,13 @@ public sealed class AutomationDialog : Window
     private readonly AutomationDialogPanel _panel;
     private object _escape = false;
     private AutomationDialogResult? _result;
-    public AutomationDialog(AutomationDialogRequest request, Action<Exception>? reportFailure = null)
+    public AutomationDialog(AutomationDialogRequest request, Action<Exception>? reportFailure = null, string? title = null)
     {
-        Name = "AutomationConfigDialog"; Title = "Automation"; FontSize = 12;
+        Name = "AutomationConfigDialog"; Title = string.IsNullOrEmpty(title) ? "Automation" : title; FontSize = 12;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        MinWidth = 360; MaxWidth = 1100; MaxHeight = 720; SizeToContent = SizeToContent.WidthAndHeight;
+        MaxWidth = 1100; MaxHeight = 720; SizeToContent = SizeToContent.WidthAndHeight;
         _panel = new(request.Controls) { ReportFailure = reportFailure };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 5, Margin = new Thickness(8, 0, 8, 8) };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, Spacing = 4, Margin = new Thickness(8, 0, 8, 8) };
         var labels = request.Buttons is { Count: > 0 } ? request.Buttons : new[] { "", "" };
         var ids = request.ButtonIds ?? new Dictionary<string, string>();
         foreach (var mapped in ids.Values) if (!labels.Contains(mapped)) throw new ArgumentException($"Invalid Automation button '{mapped}' in button-ID map.");
@@ -45,7 +46,7 @@ public sealed class AutomationDialog : Window
             else Background = brush;
         });
         Closing += (_, _) => { if (_result is null && _panel.TryRead(_escape, true, out var result)) _result = result; };
-        AddHandler(KeyDownEvent, (_, e) => { if (e.Key == Key.Escape) { if (_panel.TryRead(_escape, true, out var result)) { _result = result; Close(result); } e.Handled = true; } }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, (_, e) => { if (e.Key == Key.Escape && !_panel.GetVisualDescendants().OfType<ComboBox>().Any(c => c.IsDropDownOpen)) { if (_panel.TryRead(_escape, true, out var result)) { _result = result; Close(result); } e.Handled = true; } }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
     }
 
     public async Task<AutomationDialogResult> DisplayAsync(Window owner, CancellationToken token)
