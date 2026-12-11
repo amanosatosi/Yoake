@@ -156,6 +156,24 @@ internal sealed class HotkeyUiAcceptanceVerification(IClassicDesktopStyleApplica
                     Press(Text,Key.Left,KeyModifiers.Control);
                     Require(Text.CaretIndex==tag,"Ctrl-Left traverses a known extension tag name in reverse.");
                     Require(Text.Text==display&&model.Events.Count==count,"Word navigation must not modify the subtitle.");
+                    var sourceBeforeBackspace=Text.SourceText;
+                    var sourceBurmese=Text.SourceIndex(burmese);
+                    var sourceBurmeseEnd=Text.SourceIndex(burmeseEnd);
+                    Text.CaretIndex=burmeseEnd;
+                    Press(Text,Key.Back,KeyModifiers.Control);
+                    Require(Text.Text==display.Remove(burmese,burmeseEnd-burmese)&&
+                        Text.SourceText==sourceBeforeBackspace.Remove(sourceBurmese,sourceBurmeseEnd-sourceBurmese)&&
+                        Text.CaretIndex==burmese&&Text.SelectionStart==burmese&&Text.SelectionEnd==burmese&&model.Events.Count==count,
+                        "Ctrl-Backspace deletes exactly the Myanmar Ctrl-Left range without modifying other rows or ASS.");
+                    Text.SetCurrentValue(TextBox.TextProperty,display);
+                    Require(Text.SourceText==sourceBeforeBackspace,"Restoring the fixture preserves exact source.");
+                    var tagEnd=tag+@"\distort".Length;
+                    Text.CaretIndex=tagEnd;
+                    Press(Text,Key.Back,KeyModifiers.Control);
+                    Require(Text.Text==display.Remove(tag,tagEnd-tag)&&Text.CaretIndex==tag,
+                        "Ctrl-Backspace deletes a known extension name and slash together, preserving its parameters.");
+                    Text.SetCurrentValue(TextBox.TextProperty,display);
+                    Require(Text.SourceText==sourceBeforeBackspace&&model.Events.Count==count,"Restoring the tag fixture preserves exact source and rows.");
                     var beforeDelete=model.ActiveEditor!.Document.Serialize();
                     Press(Text,Key.Delete,KeyModifiers.Control);Require(model.Events.Count<count,"Aegisub Ctrl-Delete in the subtitle edit box deletes selected subtitle rows.");
                     Invoke(CommandIds.EditUndo);Require(model.Events.Count==count&&model.ActiveEditor.Document.Serialize()==beforeDelete,"Ctrl-Delete undo restores exact rows.");

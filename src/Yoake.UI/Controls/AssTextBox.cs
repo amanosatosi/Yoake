@@ -361,6 +361,18 @@ public sealed partial class AssTextBox : TextBox
         }
         if (!e.Handled && !HasPreedit && e.KeyModifiers == KeyModifiers.None && e.Key is (Key.Back or Key.Delete))
             PrepareFontTyping();
+        // Preselect exactly the Ctrl-Left range when its boundary is customized.
+        // Let TextBox perform the actual deletion, including its undo snapshot,
+        // while the projection maps the selected display span back to ASS.
+        if (!e.Handled && !HasPreedit && !IsReadOnly &&
+            e.Key == Key.Back && e.KeyModifiers == KeyModifiers.Control &&
+            SelectionStart == SelectionEnd && Text == _projection.Display &&
+            AssWordNavigation.TryMove(_projection, CaretIndex, false, out var previous))
+        {
+            var end = CaretIndex;
+            SetCurrentValue(SelectionStartProperty,end);
+            SetCurrentValue(SelectionEndProperty,previous);
+        }
         var range = DisplaySelection;
         if (range.Start == range.End && e.Key is Key.Back or Key.Delete && e.KeyModifiers == KeyModifiers.None)
             range = e.Key == Key.Back ? (Math.Max(0, CaretIndex - 1), CaretIndex) : (CaretIndex, Math.Min(Text?.Length ?? 0, CaretIndex + 1));

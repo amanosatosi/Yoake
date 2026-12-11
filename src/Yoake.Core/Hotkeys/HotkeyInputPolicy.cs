@@ -12,6 +12,8 @@ public static class HotkeyInputPolicy
         // including Shift selection. Never redirect it to timeline commands.
         if(subtitleEditor&&key is ("LEFT" or "RIGHT")&&
             (modifiers==KeyModifiers.Control||modifiers==(KeyModifiers.Control|KeyModifiers.Shift)))return false;
+        // Ctrl-Backspace also belongs to the subtitle editor, not a tool command.
+        if(subtitleEditor&&key=="BACKSPACE"&&modifiers==KeyModifiers.Control)return false;
         if(!textInput)return true;
         if(modifiers.HasFlag(KeyModifiers.Control)&&modifiers.HasFlag(KeyModifiers.Alt))return false; // AltGr
         if((modifiers & ~KeyModifiers.Shift)==0 && (key=="SPACE"||key.Length==1||key.StartsWith("KP_",StringComparison.Ordinal)&&key.Length==4&&char.IsAsciiDigit(key[3])))return false;

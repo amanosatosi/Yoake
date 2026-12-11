@@ -151,7 +151,8 @@ public sealed class HotkeyProfileTests
     [InlineData("Ctrl-Right")]
     [InlineData("Ctrl-Shift-Left")]
     [InlineData("Ctrl-Shift-Right")]
-    public void SubtitleEditorOwnsHorizontalWordNavigationEvenWithConflictingBindings(string shortcut)
+    [InlineData("Ctrl-Backspace")]
+    public void SubtitleEditorOwnsWordNavigationAndBackspaceEvenWithConflictingBindings(string shortcut)
     {
         var gesture=HotkeyGesture.Parse(shortcut);
         foreach(var context in new[]{HotkeyContext.Default,HotkeyContext.SubtitleEdit,HotkeyContext.Always})
