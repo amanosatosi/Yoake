@@ -231,7 +231,7 @@ public sealed partial class MainWindowViewModel
         if(times.Count==0)return Task.CompletedTask;
         var current=CurrentFrame;
         var target=(int)Math.Clamp((long)current+delta,0,times.Count-1);
-        if(target==current){if(IsPlaying)StopPlayback();return Task.CompletedTask;}
+        if(target==current){if(IsVideoPlaying)StopPlayback();return Task.CompletedTask;}
         return SeekPlaybackAsync(times[target],resumePlayback:false);
     }
     public event EventHandler? SearchSelectionApplied;

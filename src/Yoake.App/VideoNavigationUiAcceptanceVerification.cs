@@ -170,10 +170,13 @@ internal sealed class VideoNavigationUiAcceptanceVerification(IClassicDesktopSty
                     var longMap=Path.Combine(options.ProfileDirectory!,"long-video.txt");
                     File.WriteAllText(longMap,"# timecode format v2\n"+string.Join('\n',Enumerable.Range(0,10).Select(i=>i*400))+"\n");await Invoke("timecode/open",longMap);await Seek(8);
                     Require(model.CurrentTimeSeconds>2&&model.VideoDurationSeconds>model.CurrentTimeSeconds,"The deterministic tail begins after this fixture's audio EOF without opening an output device.");
+                    var audioDisplay=window.FindControl<AudioWaveformControl>("AudioDisplay")!;
+                    model.AudioWindowSeconds=.5;audioDisplay.ViewportStart=0;_audioViewportBeforeVideo=audioDisplay.ViewportStart;
                     Press(Video,Key.Space);Require(model.IsPlaying&&model.ActiveVideoPlaybackEndSeconds==model.VideoDurationSeconds,"Real tail playback begins at the loaded video frame.");return;
                 case 6:
                     if(model.CurrentTimeSeconds<=3.3){Require(++_waiting<30,"Video clock must advance after audio EOF.");_stage--;return;}
-                    Require(model.IsPlaying&&model.CurrentTimeSeconds>=3.3,"Audio EOF must not immediately stop video or rewind the clock.");_waiting=0;return;
+                    Require(model.IsPlaying&&model.CurrentTimeSeconds>=3.3,"Audio EOF must not immediately stop video or rewind the clock.");
+                    Require(window.FindControl<AudioWaveformControl>("AudioDisplay")!.ViewportStart==_audioViewportBeforeVideo,"Video playback must not pan the waveform.");_waiting=0;return;
                 case 7:
                     if(model.IsPlaying){Require(++_waiting<40,"Tail playback must stop at video EOF.");_stage--;return;}
                     Require(Math.Abs(model.CurrentTimeSeconds-model.VideoDurationSeconds)<.000001&&model.ActiveVideoPlaybackEndSeconds is null,"The same central clock stops at the exact video endpoint.");
@@ -196,6 +199,7 @@ internal sealed class VideoNavigationUiAcceptanceVerification(IClassicDesktopSty
         var pointer=new Pointer(837,PointerType.Mouse,true);
         row.RaiseEvent(new PointerPressedEventArgs(row,pointer,top,point,0,new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),KeyModifiers.None,2));
     }
+    private double _audioViewportBeforeVideo;
     private static void Press(Control control,Key key,KeyModifiers modifiers=KeyModifiers.None)
     {
         if(control is ListBox list)

@@ -103,12 +103,15 @@ internal sealed class AudioPlaybackUiAcceptanceVerification(IClassicDesktopStyle
     }
     private void Play(Key key,AudioPlaybackKind kind,long start,long end,bool follow=false)
     {
+        var videoTime=model.CurrentTimeSeconds;var videoFrame=model.CurrentFrame;
         _lastPlan=null;Press(Audio,key);
         Require(_lastPlan is {} plan&&plan.Kind==kind&&plan.StartFrame==start*48&&plan.EndFrame==end*48&&model.IsPlaying,"Real Audio "+key+" must submit the expected sample interval.");
         Require(model.Actions["audio/stop"].CanExecute(null),"Stop must be enabled during audio playback.");
+        Require(!model.IsVideoPlaying&&!model.Actions[CommandIds.VideoPlay].IsChecked&&model.CurrentTimeSeconds==videoTime&&model.CurrentFrame==videoFrame&&model.AudioPlaybackPositionSeconds==_lastPlan!.StartSeconds,"Audio auditions own a separate cursor and leave video stationary.");
         if(follow){model.Draft!.End="0:00:01.50";Require(model.ActiveAudioPlayback!.EndFrame==72000,"Selection playback must follow a valid end edit without committing the invalid start draft.");}
         Press(Audio,Key.H);if(follow)model.Draft!.End="0:00:01.40";
-        Require(!model.IsPlaying&&model.ActiveAudioPlayback is null&&!model.Actions["audio/stop"].CanExecute(null),"Real Audio H must stop and clear the playback interval.");Preserved();
+        Require(!model.IsPlaying&&model.ActiveAudioPlayback is null&&model.AudioPlaybackPositionSeconds is null&&!model.Actions["audio/stop"].CanExecute(null),"Real Audio H must stop and clear the playback interval.");
+        Require(model.CurrentTimeSeconds==videoTime&&model.CurrentFrame==videoFrame,"Stopping an audio audition must not seek video.");Preserved();
     }
     private void Preserved()=>Require(ReferenceEquals(_editor,model.ActiveEditor)&&ReferenceEquals(_draft,model.Draft)&&model.Draft!.Start=="unfinished timing"&&_editor!.Document.Serialize()==_source&&!_editor.Undo.CanUndo&&model.SelectedEvents.SequenceEqual(_selection)&&ReferenceEquals(_samples,model.WaveformSamples)&&ReferenceEquals(_times,model.FrameTimes)&&ReferenceEquals(_keys,model.Keyframes),"Audio previews must preserve pending draft, source, undo, selection and native media metadata.");
     private async Task Invoke(string id,object? parameter=null)=>Require(await model.Registry.InvokeAsync(id,new(model.ActiveDocumentId),parameter),"Playback preparation failed: "+id);

@@ -29,17 +29,18 @@ public sealed partial class MainWindowViewModel
                 return;
             _isPlaying = value;
             OnPropertyChanged();
-            OnPropertyChanged(nameof(PlayPauseText));
+            OnPropertyChanged(nameof(PlayPauseText));OnPropertyChanged(nameof(IsVideoPlaying));
             _registry.NotifyStateChanged();
         }
     }
 
-    public string PlayPauseText => IsPlaying ? "Pause" : "Play";
+    public bool IsVideoPlaying => IsPlaying&&ActiveAudioPlayback is null&&_media?.HasVideo==true;
+    public string PlayPauseText => IsVideoPlaying ? "Pause" : "Play";
     public bool CanPlayMedia => _media is { HasVideo: true } or { HasAudio: true };
 
     public async Task TogglePlaybackAsync()
     {
-        if (IsPlaying)
+        if (IsVideoPlaying)
         {
             StopPlayback();
             return;
@@ -67,16 +68,16 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        var playbackInfo = session.Info; var hadVideo = session.HasVideo;
+        var playbackInfo = session.Info; var hadVideo = range is null&&session.HasVideo;
         var speed=range is null&&hadVideo?_videoPlaybackSpeed:1d;
         StopPlayback(refreshPreview:false);
-        CancelDelayedPreview();
-        if(lineStart is {} first)SetPlaybackTime(first);
-        else if(range is not null)SetPlaybackTime(range.StartSeconds);
-        else if (CurrentTimeSeconds >= (endSeconds??MediaDurationSeconds) - 0.001)
-            SetPlaybackTime(0);
-
-        var start = CurrentTimeSeconds;
+        if(range is null)
+        {
+            CancelDelayedPreview();
+            if(lineStart is {} first)SetPlaybackTime(first);
+            else if(CurrentTimeSeconds >= (endSeconds??MediaDurationSeconds) - 0.001)SetPlaybackTime(0);
+        }
+        var start = range?.StartSeconds??CurrentTimeSeconds;
         var generation = Interlocked.Increment(ref _playbackGeneration);
         var cancellation = new CancellationTokenSource();
         _playbackCancellation = cancellation;
@@ -85,6 +86,7 @@ public sealed partial class MainWindowViewModel
         ActiveAudioPlayback=range;SetVideoPlaybackEnd(range is null&&hadVideo?endSeconds:null);
         _isLineVideoPlayback = linePlayback;
         IsPlaying = true;
+        if(range is not null)SetAudioPlaybackPosition(start);
 
         WindowsWaveOutStream? player = null;
         Task? audioTask = null;
@@ -147,7 +149,9 @@ public sealed partial class MainWindowViewModel
                     var audioEnd=BitConverter.Int64BitsToDouble(Interlocked.Read(ref audioClockBits));
                     if(range is not null||!hadVideo)
                     {
-                        SetPlaybackTime(audioEnd);if(_media?.HasVideo==true)await RefreshVideoFrameAsync(CurrentTimeSeconds);break;
+                        if(range is not null)SetAudioPlaybackPosition(audioEnd);
+                        else SetPlaybackTime(audioEnd);
+                        break;
                     }
                     // Continue the same central clock silently after audio EOF.
                     // In particular, starting video beyond audio EOF must not
@@ -165,7 +169,7 @@ public sealed partial class MainWindowViewModel
                     player?.Stop();
                     var final=linePlayback&&hadVideo&&FrameTimes.Count>0
                         ?FrameTimes[FrameNavigation.BeforeTime(FrameTimes,endAt)]:endAt;
-                    SetPlaybackTime(final);
+                    if(range is not null)SetAudioPlaybackPosition(final);else SetPlaybackTime(final);
                     if(linePlayback)await PresentVideoAsync(final);
                     break;
                 }
@@ -173,13 +177,12 @@ public sealed partial class MainWindowViewModel
                 if (MediaDurationSeconds > 0 && seconds >= MediaDurationSeconds)
                 {
                     seconds = MediaDurationSeconds;
-                    SetPlaybackTime(seconds);
-                    if (_media?.HasVideo==true)
-                        await RefreshVideoFrameAsync(seconds);
+                    if(range is not null)SetAudioPlaybackPosition(seconds);else SetPlaybackTime(seconds);
+                    if(hadVideo)await PresentVideoAsync(seconds);
                     break;
                 }
 
-                SetPlaybackTime(seconds);
+                if(range is not null)SetAudioPlaybackPosition(seconds);else SetPlaybackTime(seconds);
                 if(hadVideo)await PresentVideoAsync(seconds);
                 await Task.Delay(5,token);
             }
@@ -218,7 +221,7 @@ public sealed partial class MainWindowViewModel
 
             if (!_disposed && generation == Volatile.Read(ref _playbackGeneration))
             {
-                _audioPlaybackLine=null;ActiveAudioPlayback=null;SetVideoPlaybackEnd(null);_isLineVideoPlayback=false;IsPlaying=false;
+                _audioPlaybackLine=null;ActiveAudioPlayback=null;AudioPlaybackPositionSeconds=null;SetVideoPlaybackEnd(null);_isLineVideoPlayback=false;IsPlaying=false;
                 // An edit can invalidate the last in-flight composite. Retry
                 // the final frame using the latest revision after playback ends.
                 EnsureStoppedPreview();
@@ -228,8 +231,11 @@ public sealed partial class MainWindowViewModel
 
     public async Task SeekPlaybackAsync(double seconds,bool resumePlayback=true)
     {
-        var resume = resumePlayback&&IsPlaying;var session=_media;var document=_activeId;
-        StopPlayback(refreshPreview:false);var generation=Volatile.Read(ref _playbackGeneration);
+        // A seek in the video pane must not turn an audio audition into AV playback.
+        var audioAudition=ActiveAudioPlayback is not null;
+        var resume = resumePlayback&&IsVideoPlaying;var session=_media;var document=_activeId;
+        if(!audioAudition)StopPlayback(refreshPreview:false);
+        var generation=Volatile.Read(ref _playbackGeneration);
 
         // Keep gesture cancellation and the central timeline notifications,
         // but do not let the property setter enqueue a second render.
@@ -260,7 +266,7 @@ public sealed partial class MainWindowViewModel
 
         var player = Interlocked.Exchange(ref _audioPlayer, null);
         player?.Stop();
-        _audioPlaybackLine=null;ActiveAudioPlayback=null;SetVideoPlaybackEnd(null);_isLineVideoPlayback=false;
+        _audioPlaybackLine=null;ActiveAudioPlayback=null;AudioPlaybackPositionSeconds=null;SetVideoPlaybackEnd(null);_isLineVideoPlayback=false;
         IsPlaying = false;
         if(wasPlaying&&refreshPreview)EnsureStoppedPreview();
     }
@@ -320,7 +326,7 @@ public sealed partial class MainWindowViewModel
         if (_activeId is { } id && _documents.TryGetValue(id, out var state)) state.FrameExtraction?.Cancel();
         Interlocked.Increment(ref _subtitleRevision);
         RefreshGridFrameHighlight();
-        if(refreshCurrentFrame&&!IsPlaying&&_media?.HasVideo==true)QueueStoppedPreview();
+        if(refreshCurrentFrame&&!IsVideoPlaying&&_media?.HasVideo==true)QueueStoppedPreview();
         else CancelDelayedPreview();
     }
     private void CancelDelayedPreview()
@@ -341,10 +347,10 @@ public sealed partial class MainWindowViewModel
         var token=cancellation.Token;
         try
         {
-            while(!token.IsCancellationRequested&&!_disposed&&_activeId==owner&&!IsPlaying&&_media?.HasVideo==true)
+            while(!token.IsCancellationRequested&&!_disposed&&_activeId==owner&&!IsVideoPlaying&&_media?.HasVideo==true)
             {
                 await Task.Delay(16,token);
-                if(token.IsCancellationRequested||_disposed||_activeId!=owner||IsPlaying||_media?.HasVideo!=true)return;
+                if(token.IsCancellationRequested||_disposed||_activeId!=owner||IsVideoPlaying||_media?.HasVideo!=true)return;
                 var requested=Volatile.Read(ref _subtitleRevision);
                 var target=FrameNavigation.AtTime(FrameTimes,CurrentTimeSeconds);
                 if(PresentedVideoFrameIndex==target&&DisplayedPreviewRevision==requested)return;

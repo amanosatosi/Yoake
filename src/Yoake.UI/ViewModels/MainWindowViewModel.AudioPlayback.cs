@@ -9,10 +9,22 @@ public sealed partial class MainWindowViewModel
 {
     private AudioPlaybackPlan? _audioPlayback;
     private AssEvent? _audioPlaybackLine;
+    private double? _audioPlaybackPositionSeconds;
+    public double? AudioPlaybackPositionSeconds
+    {
+        get=>_audioPlaybackPositionSeconds;
+        private set{if(_audioPlaybackPositionSeconds==value)return;_audioPlaybackPositionSeconds=value;OnPropertyChanged();}
+    }
+    private void SetAudioPlaybackPosition(double seconds)
+    {
+        // Keep an independent audition cursor; never seek video as a side effect.
+        AudioPlaybackPositionSeconds=seconds;
+        if(_media?.HasVideo!=true)SetPlaybackTime(seconds);
+    }
     public AudioPlaybackPlan? ActiveAudioPlayback
     {
         get=>_audioPlayback;
-        private set{if(_audioPlayback==value)return;_audioPlayback=value;OnPropertyChanged();}
+        private set{if(_audioPlayback==value)return;_audioPlayback=value;OnPropertyChanged();OnPropertyChanged(nameof(IsVideoPlaying));OnPropertyChanged(nameof(PlayPauseText));}
     }
     // Invalid input remains editable. Preview falls back to stored timing and
     // never commits or repairs the draft as a side effect of playing audio.

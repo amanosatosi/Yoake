@@ -104,17 +104,15 @@ public sealed class AudioWaveformControl : Control
             ContextMenu?.Close();
             if(model.AudioAutoScroll)model.Actions["audio/go_to"].Execute(null);
         }
-        if(e.PropertyName==nameof(MainWindowViewModel.CurrentTimeSeconds)&&model.IsPlaying)
+        // Video position is a passive marker. Only audio playback may
+        // follow its cursor, and only when the explicit lock option is on.
+        // Do not move the coordinate system under a captured timing pointer.
+        if(e.PropertyName==nameof(MainWindowViewModel.AudioPlaybackPositionSeconds)&&
+            model.AudioPlaybackPositionSeconds is {} cursor&&model.AudioLockScroll&&!_drag&&!model.HasGesture)
         {
-            var cursor=model.CurrentTimeSeconds;
-            if(model.AudioLockScroll)
-            {
-                var edge=VisibleSeconds/20;
-                if(cursor<ViewportStart+edge)ViewportStart=Math.Clamp(cursor-edge,0,MaximumPan);
-                else if(cursor>ViewportStart+VisibleSeconds-edge)ViewportStart=Math.Clamp(cursor-VisibleSeconds+edge,0,MaximumPan);
-            }
-            else if(cursor<ViewportStart||cursor>ViewportStart+VisibleSeconds)
-                ViewportStart=Math.Clamp(cursor-VisibleSeconds/5,0,MaximumPan);
+            var edge=VisibleSeconds/20;
+            if(cursor<ViewportStart+edge)ViewportStart=Math.Clamp(cursor-edge,0,MaximumPan);
+            else if(cursor>ViewportStart+VisibleSeconds-edge)ViewportStart=Math.Clamp(cursor-VisibleSeconds+edge,0,MaximumPan);
         }
         InvalidateVisual();
     }
@@ -249,11 +247,17 @@ public sealed class AudioWaveformControl : Control
             {
                 var x=X(model.FrameTimes[key]);if(x>=0&&x<=Bounds.Width)context.DrawLine(new Pen(Brushes.Magenta,1),new(x,RulerHeight),new(x,Bounds.Height));
             }
-        if(model.IsPlaying||model.AudioVideoPosition&&model.CurrentVideoDetails is not null)
+        if(model.AudioVideoPosition&&model.CurrentVideoDetails is not null)
         {
-            var cursor=X(model.CurrentTimeSeconds);context.DrawLine(new Pen(ColorResource("AudioPlaybackCursorBrush",Colors.White),1),new(cursor,RulerHeight),new(cursor,Bounds.Height));
+            var video=X(model.CurrentTimeSeconds);
+            if(video>=0&&video<=Bounds.Width)context.DrawLine(new Pen(ColorResource("AudioPlaybackCursorBrush",Colors.White),1),new(video,RulerHeight),new(video,Bounds.Height));
         }
-        if(!model.IsPlaying&&model.AudioCursorTime&&_hoverTime is {} hover)
+        if(model.AudioPlaybackPositionSeconds is {} audioSeconds)
+        {
+            var cursor=X(audioSeconds);
+            if(cursor>=0&&cursor<=Bounds.Width)context.DrawLine(new Pen(ColorResource("AudioPlaybackCursorBrush",Colors.White),1),new(cursor,RulerHeight),new(cursor,Bounds.Height));
+        }
+        if(model.AudioPlaybackPositionSeconds is null&&model.AudioCursorTime&&_hoverTime is {} hover)
         {
             var x=X(hover);if(x>=0&&x<=Bounds.Width)
             {

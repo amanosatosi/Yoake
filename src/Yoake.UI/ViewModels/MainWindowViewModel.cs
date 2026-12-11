@@ -723,7 +723,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         var generation=Interlocked.Increment(ref _seekGeneration);
         var revision=Volatile.Read(ref _subtitleRevision);
         var progressiveGesture=allowGestureProgress?_gesture:null;
-        var editingLine=SelectedEvent;var frameLocal=allowGestureProgress&&!IsPlaying;
+        var editingLine=SelectedEvent;var frameLocal=allowGestureProgress&&!IsVideoPlaying;
         var cacheBudget=(long)UserPreferences.VideoFrameCacheMiB*1024*1024;
         // One running render, at most one waiting request. Do not cancel the
         // native decoder mid-call; cancel only obsolete waiters, then fence
@@ -744,7 +744,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             var times=session.FrameTimes;
             var index=FrameNavigation.AtTime(times,seconds);var frameTime=times[index];
             string? subtitleText;
-            var marker = IsPerspectiveTool && !IsPlaying && editingLine is { IsComment: false, IsVisualLocked: false } ? _perspectiveMarker : null;
+            var marker = IsPerspectiveTool && !IsVideoPlaying && editingLine is { IsComment: false, IsVisualLocked: false } ? _perspectiveMarker : null;
             if((frameLocal || marker is not null)&&Draft?.BatchTargets?.Length is not >1)
             {
                 try
