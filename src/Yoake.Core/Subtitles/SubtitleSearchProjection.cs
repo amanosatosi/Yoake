@@ -11,7 +11,7 @@ internal sealed class SubtitleSearchProjection
     private readonly bool[] _boundaries;
     private readonly string _source;
     public string Text {get;}
-    public SubtitleSearchProjection(string source,bool visibleText)
+    public SubtitleSearchProjection(string source,bool visibleText,bool literalEscapes=false)
     {
         _source=source;
         if(!visibleText){Text=source;_units=[];}
@@ -20,7 +20,7 @@ internal sealed class SubtitleSearchProjection
             var text=new StringBuilder();List<Unit> units=[];
             foreach(var token in AssSyntax.Tokenize(source))
             {
-                if(token.Kind==AssSyntaxKind.Text)
+                if(token.Kind==AssSyntaxKind.Text||literalEscapes&&token.Kind==AssSyntaxKind.Escape)
                     for(var index=token.Start;index<token.Start+token.Length;index++){text.Append(source[index]);units.Add(new(index,index+1));}
                 else if(token.Kind==AssSyntaxKind.Escape)
                     for(var index=token.Start;index<token.Start+token.Length;)

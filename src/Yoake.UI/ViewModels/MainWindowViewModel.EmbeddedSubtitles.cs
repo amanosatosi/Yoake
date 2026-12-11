@@ -7,7 +7,7 @@ namespace Yoake.UI.ViewModels;
 public sealed record OpenEmbeddedSubtitlesRequest(string Path,ulong? TrackNumber=null,bool LoadMedia=true);
 public sealed partial class MainWindowViewModel
 {
-    private void ReplaceEmbeddedDocument(Yoake.Core.Workspace.DocumentSession session,DocumentState previous,Yoake.Core.Subtitles.AssDocument document,string path,ulong number)
+    private void ReplaceEmbeddedDocument(Yoake.Core.Workspace.DocumentSession session,DocumentState previous,Yoake.Core.Subtitles.AssDocument document,string path)
     {
         var id=session.Id;CaptureActiveDocumentView();CancelGesture();StopPlayback();CancelDelayedPreview();
         Interlocked.Increment(ref _seekGeneration);_editBurstDelay?.Cancel();
@@ -15,7 +15,7 @@ public sealed partial class MainWindowViewModel
         previous.Editing?.Cancel();previous.AudioExport?.Cancel();previous.Loading?.Cancel();previous.VideoLoading?.Cancel();previous.AudioLoading?.Cancel();previous.TimecodeLoading?.Cancel();previous.KeyframeLoading?.Cancel();
         ResetAudioAnalysis(previous);previous.AudioAnalysis.Dispose();
         SearchWindowCloseRequested?.Invoke(this,new(id));DrawingDocumentClosed?.Invoke(id);CloseAutomationDocument(id);
-        session.Path=null;session.Title=Path.GetFileNameWithoutExtension(path)+$" — track {number}.ass";
+        session.Path=null;session.Title=Path.GetFileNameWithoutExtension(path)+".ass";
         Draft=null;
         Attach(session,document);
         var state=_documents[id];state.UnsavedSource=true;state.ImportedContainerPath=Path.GetFullPath(path);
@@ -78,7 +78,7 @@ public sealed partial class MainWindowViewModel
                 }
                 cancellation.Token.ThrowIfCancellationRequested();if(!Current())return;
                 var reuse=previous.Media?.VideoSourcePath is {} video&&SameMediaPath(video,request.Path);
-                ReplaceEmbeddedDocument(session,previous,document,request.Path,number.Value);
+                ReplaceEmbeddedDocument(session,previous,document,request.Path);
                 published=true;
                 if(request.LoadMedia&&!reuse)
                 {

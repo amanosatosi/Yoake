@@ -14,6 +14,7 @@ public sealed partial class EditorWorkflowTests
         var fixture=Path.Combine(_root,"episode.mkv");File.Copy(Path.Combine(AppContext.BaseDirectory,"Fixtures","Matroska","episode.mkv"),fixture);var bytes=File.ReadAllBytes(fixture);
         await Command("subtitle/open/video",new OpenEmbeddedSubtitlesRequest(fixture,2,false));
         Assert.Equal(originalId,_model.ActiveDocumentId);Assert.Single(_workspace.Documents);Assert.Equal(0,_dialogs.EmbeddedPrompts);
+        Assert.Equal("episode.ass",_workspace.ActiveDocument!.Title);Assert.Equal("episode.ass",_model.SuggestedSubtitleFileName);
         Assert.Null(_workspace.ActiveDocument!.Path);Assert.True(_workspace.ActiveDocument.IsDirty);
         Assert.Equal(Path.GetFullPath(fixture),_model.ActiveEditor!.Document.GetSectionValue("[Aegisub Project Garbage]","Video File"));
         Assert.Equal(2,_model.Events.Count);Assert.False(_model.ActiveEditor.Undo.CanUndo);

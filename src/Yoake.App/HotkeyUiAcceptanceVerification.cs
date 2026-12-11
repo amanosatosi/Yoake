@@ -248,9 +248,10 @@ internal sealed class HotkeyUiAcceptanceVerification(IClassicDesktopStyleApplica
                     Press(Grid,Key.H,KeyModifiers.Control);return;
                 case 29:
                     _find=window.OwnedWindows.OfType<FindWindow>().Single();
-                    Require(_find.IsVisible&&_find.DocumentId==_document&&_find.Bounds.Width>=640&&_find.FindControl<TextBox>("FindReplacement")!.IsKeyboardFocusWithin,"Real Ctrl-H must expose the document-local replacement workflow with focus in its replacement field.");
+                    Require(_find.IsVisible&&_find.DocumentId==_document&&_find.Bounds.Width>=500&&_find.Bounds.Width<=580&&_find.Bounds.Height<360&&_find.FindControl<TextBox>("FindReplacement")!.IsKeyboardFocusWithin,"Real Ctrl-H must expose the document-local replacement workflow with focus in its replacement field.");
                     _find.FindControl<TextBox>("FindQuery")!.Text="日本語";_find.FindControl<TextBox>("FindReplacement")!.Text="翻訳";
-                    _find.FindControl<CheckBox>("FindSelectedRows")!.IsChecked=true;_find.FindControl<CheckBox>("FindRawSource")!.IsChecked=false;
+                    Require(_find.FindControl<TextBox>("FindQuery")!.InnerRightContent is Button&&!_find.FindControl<Button>("FindCancel")!.IsVisible,"Search history must be integrated and idle cancellation hidden.");
+                    _find.FindControl<RadioButton>("FindSelectedRows")!.IsChecked=true;_find.FindControl<CheckBox>("FindVisibleText")!.IsChecked=true;
                     Press(_find.FindControl<TextBox>("FindQuery")!,Key.F3);return;
                 case 30:
                     if(model.HasEditOperation){_stage--;return;}

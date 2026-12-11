@@ -216,7 +216,7 @@ public sealed partial class EditorWorkflowTests : IDisposable
             "Dialogue: 0,0:00:02.00,0:00:03.00,Default,,0,0,0,,abc é 👩‍👩‍👧‍👦\n");
         Assert.True(_model.OpenSubtitle(path));var rows=_model.Events.ToArray();var editor=_model.ActiveEditor!;var source=editor.Document.Serialize();
         _model.SelectedEvent=rows[0];_model.SetSelectedEvents([rows[0],rows[2]]);
-        var preferences=new SubtitleSearchPreferences{Query="abc",SelectionOnly=true,Replacement="日本語"};
+        var preferences=new SubtitleSearchPreferences{Query="abc",SelectionOnly=true,Replacement="日本語",RawSource=false};
         await Command("search/next",new SubtitleSearchRequest(preferences,[rows[0],rows[2]]));
         Assert.Same(rows[0],_model.SelectedEvent);Assert.Equal(2,_model.SelectedEvents.Count);Assert.Equal(0,_model.TextSelectionStart);Assert.True(_model.TextSelectionEnd>3);Assert.False(editor.Undo.CanUndo);
         await Command(CommandIds.FindNext);Assert.Same(rows[0],_model.SelectedEvent);Assert.True(_model.TextSelectionStart>0);
