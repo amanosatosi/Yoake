@@ -112,11 +112,11 @@ public partial class MainWindow
             var row = Row(label);
             string Display(string raw) => alpha && AssColor.TryParse(raw,out var a)
                 ? a.Red.ToString(CultureInfo.InvariantCulture) : raw;
-            var input = new TextBox { Width = 82, Height = 24, MinHeight = 24, MaxHeight = 24,
+            var input = new TextBox { Tag = "DecorationNumber:"+suffix, Width = 82, Height = 24, MinHeight = 24, MaxHeight = 24,
                 VerticalAlignment = VerticalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
                 AcceptsReturn = false, Padding = new Thickness(3,0),
                 Watermark = watermark, Text = Display(Initial(suffix)), FontSize = 12 };
-            var slider = new Slider { Width = 72, Height = 24, MinHeight = 24, MaxHeight = 24,
+            var slider = new Slider { Tag = "DecorationSlider:"+suffix, Width = 72, Height = 24, MinHeight = 24, MaxHeight = 24,
                 VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(0),
                 Minimum = min, Maximum = max, TickFrequency = step };
             // Override only this compact horizontal slider's Fluent geometry.
