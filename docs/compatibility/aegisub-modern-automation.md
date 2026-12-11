@@ -10,7 +10,7 @@ Autoload uses configured search order with user copies first by default. It reco
 
 ## Aegisub-Motion
 
-The double-quoted trim token pattern occurs in Aegisub-Motion v1.0.4, v1.0.6, and v1.1.0. In MoonScript the double quotes make `#{...}` an interpolation expression and `(.-)` fails expression parsing. Aegisub-Motion v1.1.1 and later use a single-quoted literal. Yoake preserves imported source and annotates this parser failure with the upstream release that fixes it. The regression exercises the exact Aegisub 3.4.2 and 3.5.1 compiler sources with their corresponding LPeg implementation and exercises the successful token substitution in a macro.
+The Aegisub-Motion v1.1.0 TrimHandler expression is `encodeString = .preCom .. @command\gsub( "#{(.-)}", ( token ) -> @tokens[token] ) .. .postCom`, inside `with platform = ...`; v1.1.1 changes the pattern quotes to single quotes. This matters across Aegisub releases. Aegisub 3.4.2 ships MoonScript 0.5.0, whose parser treats an invalid interpolation-looking sequence as literal text, so the double-quoted Lua pattern still performs the expected token substitution. Aegisub 3.5.1 ships MoonScript 0.7.0, whose parser reserves any `#{` sequence for interpolation; `(.-)` is not a valid MoonScript expression, so the old form fails to parse. Yoake preserves imported source and annotates that 3.5.1 parser failure with the upstream release that fixes it. Regression tests identify the exact compiler version, execute the 3.4.2 legacy form and the v1.1.1 literal form, and check the 3.5.1 failure annotation.
 
 The Clipper2 integration fixture pins the published 1.4.0 MoonScript wrapper, Windows DLL and upstream `requireffi` module. It disables DependencyControl updates, loads the modules from disk and verifies the vertices of two intersecting polygons. The installer acceptance exercises migration of that same release DLL in both scopes.
 
@@ -18,3 +18,4 @@ The Clipper2 integration fixture pins the published 1.4.0 MoonScript wrapper, Wi
 - [Aegisub-Motion v1.1.1 TrimHandler](https://github.com/TypesettingTools/Aegisub-Motion/blob/v1.1.1/src/TrimHandler.moon)
 - [Aegisub v3.5.1 MoonScript compiler](https://github.com/TypesettingTools/Aegisub/blob/v3.5.1/automation/include/moonscript.lua)
 - [Pinned requireffi implementation](https://github.com/TypesettingTools/ffi-experiments/blob/3d31f77b752a95c1e4186582dcaf39a21301c5a9/requireffi/requireffi.moon)
+
