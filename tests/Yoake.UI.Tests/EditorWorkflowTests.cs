@@ -22,6 +22,30 @@ public sealed partial class EditorWorkflowTests : IDisposable
         _model.Dialogs=_dialogs;
     }
     private async Task Command(string id,object? parameter=null)=>Assert.True(await _model.Registry.InvokeAsync(id,new(),parameter));
+    [Fact] public async Task UndoAndRedoReturnToEditedRowSelectionAndCaretWithoutSeeking()
+    {
+        var path=Path.Combine(_root,"history-location.ass");
+        File.WriteAllText(path,"[Events]\nFormat: "+string.Join(',',AssDocument.EventFormat)+"\n"+
+            "Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,first\n"+
+            "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,second\n"+
+            "Dialogue: 0,0:00:02.00,0:00:03.00,Default,,0,0,0,,third\n");
+        Assert.True(_model.OpenSubtitle(path));var rows=_model.Events.ToArray();
+        _model.SelectedEvent=rows[0];_model.SetSelectedEvents([rows[0],rows[1]]);
+        _model.Draft!.Text="edited";_model.TextCursor=3;_model.TextSelectionStart=1;_model.TextSelectionEnd=3;
+        await Command(CommandIds.EditCommit);
+        _model.SelectedEvent=rows[2];_model.CurrentTimeSeconds=2.5;
+        var time=_model.CurrentTimeSeconds;
+        await Command(CommandIds.EditUndo);
+        Assert.Same(rows[0],_model.SelectedEvent);Assert.Equal(new[]{rows[0],rows[1]},_model.SelectedEvents);
+        Assert.Equal("first",rows[0].Text);Assert.Equal(3,_model.TextCursor);Assert.Equal(1,_model.TextSelectionStart);Assert.Equal(3,_model.TextSelectionEnd);Assert.Equal(time,_model.CurrentTimeSeconds);
+        _model.SelectedEvent=rows[2];time=_model.CurrentTimeSeconds;
+        await Command(CommandIds.EditRedo);
+        Assert.Same(rows[0],_model.SelectedEvent);Assert.Equal("edited",rows[0].Text);Assert.Equal(time,_model.CurrentTimeSeconds);
+        _model.SetSelectedEvents([rows[0]]);await Command(CommandIds.GridDelete);
+        _model.SelectedEvent=rows[2];await Command(CommandIds.EditUndo);
+        Assert.Same(rows[0],_model.SelectedEvent);Assert.Contains(rows[0],_model.Events);
+        await Command(CommandIds.EditRedo);Assert.DoesNotContain(rows[0],_model.Events);Assert.Same(rows[1],_model.SelectedEvent);
+    }
     [Fact] public async Task AudioPreviewsRequireAudioAndCannotCommitDraftsOrUseAnotherDocument()
     {
         await Command(CommandIds.GridInsertAfter);_model.Draft!.Text="{\\future(x)\\distort(1,2,3,4,5,6,7,8)}日本語 é မြန်မာ 👩‍👩‍👧";

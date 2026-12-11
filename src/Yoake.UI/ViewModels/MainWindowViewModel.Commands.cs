@@ -91,22 +91,52 @@ public sealed partial class MainWindowViewModel
     private void RunEdit(Action<SubtitleEditor> edit)
     {
         if(!CommitDraft() || ActiveEditor is null)return; CancelGesture();
+        var history=ActiveEditor.Undo;var revision=history.HistoryRevision;
         IsSynchronizingSelection=true;
         try{edit(ActiveEditor);}finally{IsSynchronizingSelection=false;}
         if(SelectedEvent is not null && !Events.Contains(SelectedEvent))Select(GridEvents.FirstOrDefault());
         SetSelectedEvents(SelectedEvents.Where(Events.Contains).ToArray());
         ReloadDraft(); OnPropertyChanged(nameof(SelectedEvent)); OnPropertyChanged(nameof(ActorNames));
+        history.RefreshLatestContext(revision);
     }
+    private sealed record HistoryLocation(AssEvent? Active, AssEvent[] Selection, int Row, int Caret, int Start, int End);
+    private HistoryLocation CaptureHistoryLocation() => new(SelectedEvent, SelectedEvents.ToArray(),
+        SelectedEvent is {} active ? GridPosition(active.Number) : 0, TextCursor, TextSelectionStart, TextSelectionEnd);
+
     private void ApplyHistory(bool redo)
     {
-        var previous=SelectedEvent is null?0:GridPosition(SelectedEvent.Number);
+        var history=_undo;
+        var previous=CaptureHistoryLocation();
+        var suppress=_suppressSelectionSeek;
+        var syncing=IsSynchronizingSelection;
         IsSynchronizingSelection=true;
-        try{if(redo)_undo.Redo();else _undo.Undo();}
-        finally{IsSynchronizingSelection=false;}
-        if(SelectedEvent is { } active && FoldHeaderFor(active) is { } header)Select(header);
-        else if(SelectedEvent is null||GridIndexOf(SelectedEvent)<0)Select(GridEvents.ElementAtOrDefault(Math.Max(0,Math.Min(previous,GridEvents.Count-1))));
-        SetSelectedEvents(SelectedEvents.Where(Events.Contains).ToArray());
-        ReloadDraft();OnPropertyChanged(nameof(SelectedEvent));OnPropertyChanged(nameof(StyleNames));OnPropertyChanged(nameof(ActorNames));
+        _suppressSelectionSeek=true;
+        try
+        {
+            if(!(redo?history.Redo():history.Undo()))return;
+            var location=history.RestoredContext as HistoryLocation ?? previous;
+            AssEvent? Visible(AssEvent? row)
+            {
+                if(row is null||!Events.Contains(row))return null;
+                var visible=FoldHeaderFor(row)??row;
+                return GridIndexOf(visible)>=0?visible:null;
+            }
+            var active=Visible(location.Active)??GridEvents.ElementAtOrDefault(Math.Clamp(location.Row,0,Math.Max(0,GridEvents.Count-1)));
+            var selection=location.Selection.Select(Visible).OfType<AssEvent>().Distinct().ToArray();
+            SelectedEvent=active;
+            SetSelectedEvents(selection.Length>0||active is null||location.Selection.Length==0?selection:[active]);
+            ReloadDraft();
+            if(active is not null&&ReferenceEquals(active,location.Active))
+            {
+                var length=Draft?.Text.Length??0;
+                TextCursor=Math.Clamp(location.Caret,0,length);
+                TextSelectionStart=Math.Clamp(location.Start,0,length);
+                TextSelectionEnd=Math.Clamp(location.End,0,length);
+                SearchSelectionApplied?.Invoke(this,EventArgs.Empty);
+            }
+            OnPropertyChanged(nameof(SelectedEvent));OnPropertyChanged(nameof(StyleNames));OnPropertyChanged(nameof(ActorNames));
+        }
+        finally{IsSynchronizingSelection=syncing;_suppressSelectionSeek=suppress;}
     }
     private void RegisterEditorCommands()
     {

@@ -395,6 +395,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         if(_documents.TryGetValue(session.Id,out var previous)){CancelAttachmentWork(session.Id);CancelFontWork(session.Id);InvalidateRecovery(session.Id);previous.AudioExport?.Cancel();}
         var state=new DocumentState(new SubtitleEditor(document)){AudioSpan=AudioWindowSeconds,Search=new(_settings.SearchPreferences??new())}; _documents[session.Id]=state;
         state.Editor.Undo.SetHistoryLimit(UserPreferences.UndoLimit);
+        state.Editor.Undo.CaptureContext = () => _activeId==session.Id && ReferenceEquals(ActiveEditor,state.Editor) ? CaptureHistoryLocation() : null;
         if(session.Path is not null)
         {
             var view=SubtitleProjectView.Read(document);

@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Presenters;
 using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Yoake.Core.Commands;
@@ -65,6 +66,7 @@ internal sealed class OriginalAndPasteUiAcceptanceVerification(IClassicDesktopSt
                     {
                         var button=window.FindControl<Button>(name)!;var point=button.TranslatePoint(default,editors)!.Value;
                         AcceptanceUiContract.IconAction(button,name);
+                        Require(!button.Focusable,"Translator actions must not steal editor focus: "+name);
                         Require(point.Y>=top.Y+original.Bounds.Height-1&&point.Y+button.Bounds.Height<=left.Y+1,"Original actions sit between stacked comparison inputs.");
                         Within(button,window);
                     }
@@ -80,16 +82,16 @@ internal sealed class OriginalAndPasteUiAcceptanceVerification(IClassicDesktopSt
                         Text.Focus();Text.SelectAll();
                         Require(model.TextSelectionStart==0&&model.TextSelectionEnd==model.Draft!.Text.Length,"Native Select All must reach the semantic editor selection.");
                         _insertSelection=$"UI {Text.SelectionStart}:{Text.SelectionEnd}, model {model.TextSelectionStart}:{model.TextSelectionEnd}";
-                        _prepareOriginalInsert=false;Press(window.FindControl<Button>("OriginalInsert")!,Key.Enter);_stage--;return;
+                        _prepareOriginalInsert=false;ClickTranslator("OriginalInsert");_stage--;return;
                     }
                     Require(model.Draft!.Text==_original,$"Actual Insert Original button replaces the current selection. Before: {_insertSelection}; after UI {Text.SelectionStart}:{Text.SelectionEnd}, model {model.TextSelectionStart}:{model.TextSelectionEnd}; expected '{_original}', actual '{model.Draft.Text}'.");
                     model.Draft.Text="{\\future(x)}visible{\\p1}m 0 0 l 5 5{\\p0}";
-                    Press(window.FindControl<Button>("OriginalClearText")!,Key.Enter);return;
+                    ClickTranslator("OriginalClearText");return;
                 case 4:
                     Require(model.Draft!.Text=="{\\future(x)}{\\p1}m 0 0 l 5 5{\\p0}","Clear Text retains tags and drawings.");
-                    Press(window.FindControl<Button>("OriginalClear")!,Key.Enter);return;
+                    ClickTranslator("OriginalClear");return;
                 case 5:
-                    Require(model.Draft!.Text=="","Clear removes all line text.");Press(window.FindControl<Button>("OriginalRevert")!,Key.Enter);return;
+                    Require(model.Draft!.Text=="","Clear removes all line text.");ClickTranslator("OriginalRevert");return;
                 case 6:
                     Require(model.Draft!.Text==_original&&model.OriginalText==_original,"Revert restores stable Original.");
                     model.Draft.Start="invalid";model.SelectedEvent=_rows[1];Require(ReferenceEquals(model.SelectedEvent,_rows[0])&&model.OriginalText==_original,"Validation failure must retain snapshot and active line.");
@@ -174,6 +176,13 @@ internal sealed class OriginalAndPasteUiAcceptanceVerification(IClassicDesktopSt
                         .SequenceEqual(["<思|おも>い", "{\\bord2}きっと\\N続く", "မြန်မာ"]),
                         "Grid Ctrl+V creates and selects separate events, preserving literal ASS and ruby.");
                     await Invoke(CommandIds.EditUndo);Require(model.ActiveEditor!.Document.Serialize()==_source,"Grid paste undoes in one operation.");
+                    model.SelectedEvent=_rows[0];Text.Focus();ClickTranslator("OriginalJoinNext");
+                    Require(model.Events.Count==_rows.Length-1&&ReferenceEquals(model.SelectedEvent,_rows[0]),"Join Next performs its action while editor focus stays put.");
+                    await Invoke(CommandIds.EditUndo);
+                    model.SelectedEvent=_rows[1];Text.Focus();ClickTranslator("OriginalJoinLast");
+                    Require(model.Events.Count==_rows.Length-1&&ReferenceEquals(model.SelectedEvent,_rows[1]),"Join Last performs its action while editor focus stays put.");
+                    await Invoke(CommandIds.EditUndo);
+                    Require(model.ActiveEditor!.Document.Serialize()==_source,"Both joins undo exactly.");
                     _timer.Stop();options.FinishVerification("PASS: separate native Original/Paste Over acceptance; multiline grid Ctrl+V and undo; real toggle, read-only snapshot, insert/revert/clear buttons, stable undo/redo/validation lifecycle; actual native dialog/menu/keyboard/clipboard; all field presets; custom Format Unicode and comments; single/multiple target rules; one-step exact-source undo; persisted fields; button and scoped native-dialog cancellation/draft retention; IME isolation; empty selection and malformed clipboard failure; independent media and document switching.\n");StartupDiagnostics.Complete();desktop.Shutdown(0);return;
             }
         }
@@ -182,6 +191,17 @@ internal sealed class OriginalAndPasteUiAcceptanceVerification(IClassicDesktopSt
     }
     private int Checks()=>_dialog!.GetVisualDescendants().OfType<CheckBox>().Count(c=>c.IsChecked==true);
     private async Task Invoke(string id,object? parameter=null)=>Require(await model.Registry.InvokeAsync(id,new(model.ActiveDocumentId),parameter),"Preparation command: "+id);
+    private void ClickTranslator(string name)
+    {
+        var button=window.FindControl<Button>(name)!;
+        Require(Text.Focus()&&Text.IsKeyboardFocusWithin,"Editor owns focus before translator click.");
+        var point=button.TranslatePoint(new Point(button.Bounds.Width/2,button.Bounds.Height/2),window)!.Value;
+        var pointer=new Pointer(945,PointerType.Mouse,true);
+        button.RaiseEvent(new PointerPressedEventArgs(button,pointer,window,point,0,new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),KeyModifiers.None));
+        Require(Text.IsKeyboardFocusWithin&&!button.IsKeyboardFocusWithin,"Translator press preserves focus: "+name);
+        button.RaiseEvent(new PointerReleasedEventArgs(button,pointer,window,point,0,new(RawInputModifiers.None,PointerUpdateKind.LeftButtonReleased),KeyModifiers.None,MouseButton.Left));
+        Require(Text.IsKeyboardFocusWithin&&!button.IsKeyboardFocusWithin,"Translator click preserves focus: "+name);
+    }
     private static void Press(Control control,Key key,KeyModifiers modifiers=KeyModifiers.None)
     {
         (TopLevel.GetTopLevel(control) as Window)?.Activate();Require(control.Focus()&&control.IsKeyboardFocusWithin,"Shipping control must receive keyboard focus: "+control.Name);

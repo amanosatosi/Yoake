@@ -710,28 +710,28 @@
           <Grid Name="TranslatorComparison" Grid.Column="0" RowDefinitions="0,0,*" RowSpacing="0">
             <controls:AssTextBox Name="OriginalText" ToolTip.ServiceEnabled="False" help:ContextHelp.Topic="edit/show_original" Grid.Row="0" IsVisible="{Binding ShowOriginal}" SourceText="{Binding OriginalText, Mode=OneWay}" BetterView="{Binding BetterView}" ShowMotionData="True" IsReadOnly="True" AcceptsReturn="True" MinHeight="64" FontFamily="{DynamicResource YoakeUiOriginalFontFamily}" FontSize="{DynamicResource YoakeUiOriginalFontSize}" SyntaxHighlighting="{Binding SyntaxHighlighting}" BreaksInsideOverrides="{Binding BreaksInsideOverrides}" VerticalContentAlignment="Top" Watermark="Original" />
             <StackPanel Name="OriginalActions" help:ContextHelp.Topic="edit/show_original" Grid.Row="1" IsVisible="{Binding ShowOriginal}" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <Button Name="OriginalRevert" Command="{Binding Actions[edit/revert]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Revert translation to original" AutomationProperties.Name="Revert to Original">
+            <Button Name="OriginalRevert" Focusable="False" Command="{Binding Actions[edit/revert]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Revert translation to original" AutomationProperties.Name="Revert to Original">
               <PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Undo}" Foreground="{DynamicResource VisualToolPrimaryBrush}" />
             </Button>
-             <Button Name="OriginalClear" Command="{Binding Actions[edit/clear]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Clear entire translation, including tags" AutomationProperties.Name="Clear All">
+             <Button Name="OriginalClear" Focusable="False" Command="{Binding Actions[edit/clear]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Clear entire translation, including tags" AutomationProperties.Name="Clear All">
               <PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Delete}" Foreground="{DynamicResource VisualToolWarningBrush}" />
             </Button>
-             <Button Name="OriginalClearText" Command="{Binding Actions[edit/clear/text]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Clear visible text; keep ASS tags and drawings" AutomationProperties.Name="Clear Text">
+             <Button Name="OriginalClearText" Focusable="False" Command="{Binding Actions[edit/clear/text]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Clear visible text; keep ASS tags and drawings" AutomationProperties.Name="Clear Text">
               <Grid Width="18" Height="18" IsHitTestVisible="False">
                 <PathIcon Name="OriginalClearTextGlyph" Width="13" Height="14" HorizontalAlignment="Left" VerticalAlignment="Top" Data="M1,1 H15 V4 H9.5 V18 H6.5 V4 H1 Z" Foreground="{DynamicResource VisualToolPrimaryBrush}" />
                 <PathIcon Name="OriginalClearTextCross" Width="9" Height="9" HorizontalAlignment="Right" VerticalAlignment="Bottom" Data="{x:Static icons:IconGeometries.Close}" Foreground="{DynamicResource VisualToolWarningBrush}" />
               </Grid>
             </Button>
-             <Button Name="OriginalInsert" Command="{Binding Actions[edit/insert_original]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Insert original into translation" AutomationProperties.Name="Insert Original">
+             <Button Name="OriginalInsert" Focusable="False" Command="{Binding Actions[edit/insert_original]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Insert original into translation" AutomationProperties.Name="Insert Original">
               <PathIcon Width="16" Height="16" Data="M12,22 L3,13 L5,11 L11,17 V1 H13 V17 L19,11 L21,13 Z" Foreground="{DynamicResource VisualToolPrimaryBrush}" />
             </Button>
-             <Button Name="OriginalJoinLast" Command="{Binding Actions[edit/line/join/last]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Join previous line into current translation" AutomationProperties.Name="Join Last">
+             <Button Name="OriginalJoinLast" Focusable="False" Command="{Binding Actions[edit/line/join/last]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Join previous line into current translation" AutomationProperties.Name="Join Last">
               <Viewbox Width="18" Height="18"><Canvas Width="24" Height="24" IsHitTestVisible="False">
                 <Path Data="M2,3 H12 V5 H2 Z M2,7 H12 V9 H2 Z" Fill="{DynamicResource VisualToolDetailBrush}" />
                 <Path Data="M2,15 H12 V17 H2 Z M2,19 H12 V21 H2 Z M15,19 H18 V8 H14 L19,2 L24,8 H21 V22 H15 Z" Fill="{DynamicResource VisualToolPrimaryBrush}" />
               </Canvas></Viewbox>
             </Button>
-             <Button Name="OriginalJoinNext" Command="{Binding Actions[edit/line/join/next/translatormode]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Join next line timing and original text; keep translation" AutomationProperties.Name="Join Next">
+             <Button Name="OriginalJoinNext" Focusable="False" Command="{Binding Actions[edit/line/join/next/translatormode]}" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip.Tip="Join next line timing and original text; keep translation" AutomationProperties.Name="Join Next">
               <Viewbox Width="18" Height="18"><Canvas Width="24" Height="24" IsHitTestVisible="False">
                 <Path Data="M2,15 H12 V17 H2 Z M2,19 H12 V21 H2 Z" Fill="{DynamicResource VisualToolDetailBrush}" />
                 <Path Data="M2,3 H12 V5 H2 Z M2,7 H12 V9 H2 Z M15,5 H18 V16 H14 L19,22 L24,16 H21 V2 H15 Z" Fill="{DynamicResource VisualToolPrimaryBrush}" />
