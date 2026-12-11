@@ -108,13 +108,13 @@ try {
   }
   # Exercise both scopes against real PE headers without loading the source
   # libraries. The pre-existing script above models an incomplete old import.
-  $suffix = 'include/fixture/日本語 native'
-  $x64Library = Join-Path ([Environment]::SystemDirectory) 'version.dll'
+  $suffix = 'include/clipper2/clipper2'
+  $x64Library = Join-Path $PSScriptRoot '../tests/Yoake.Automation.Tests/Fixtures/clipper2/clipper2.dll'
   $x86Library = Join-Path $env:SystemRoot 'SysWOW64/version.dll'
   foreach ($aegisubRoot in $aegisubData, $aegisubUser) {
     $source = Join-Path $aegisubRoot "automation/$suffix"
     New-Item -ItemType Directory -Path $source -Force | Out-Null
-    Copy-Item -LiteralPath $x64Library -Destination (Join-Path $source 'version.dll')
+    Copy-Item -LiteralPath $x64Library -Destination (Join-Path $source 'clipper2.dll')
     Copy-Item -LiteralPath $x86Library -Destination (Join-Path $source 'x86.dll')
   }
   New-Item -Path $aegisubKey -Force | Out-Null
@@ -129,7 +129,7 @@ try {
   foreach ($destination in $installed, $settingsRoot) {
     foreach ($engine in 'automation', 'automation-3.5-above') {
       $target = Join-Path $destination "$engine/$suffix"
-      if ((Get-FileHash -LiteralPath (Join-Path $target 'version.dll')).Hash -ne $nativeHash) {
+      if ((Get-FileHash -LiteralPath (Join-Path $target 'clipper2.dll')).Hash -ne $nativeHash) {
         throw "Inherited x64 native dependency did not retain exact bytes: $target"
       }
       if (Test-Path -LiteralPath (Join-Path $target 'x86.dll')) { throw "Inheritance copied an incompatible x86 library: $target" }

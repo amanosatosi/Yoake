@@ -49,6 +49,58 @@
           "modifications": "none"
         }
       ]
+    },
+    {
+      "repository": "https://github.com/TypesettingTools/Aegisub",
+      "commit": "f437ba4f547fdb0e02432f1c45a4da25e51035f8",
+      "license": "MIT (MoonScript, see third_party/licenses)",
+      "files": [
+        {
+          "sourcePath": "automation/include/moonscript.lua",
+          "yoakePath": "tests/Yoake.Automation.Tests/Fixtures/aegisub-3.4.2/moonscript.lua",
+          "sha256": "c9dd6ff549763cf436ccfc9dd51b398dab6adbc14e4c84101320fca4c539a2b3",
+          "modifications": "none"
+        }
+      ]
+    },
+    {
+      "repository": "https://github.com/TypesettingTools/ILL-Aegisub-Scripts",
+      "commit": "f3e581c04d74669bcf724f9fd2e49cf6c5c7607b",
+      "license": "MIT; release DLL includes Clipper2 BSL-1.0",
+      "release": "https://github.com/TypesettingTools/ILL-Aegisub-Scripts/releases/tag/clipper2-1.4.0",
+      "files": [
+        {
+          "sourcePath": "modules/clipper2/clipper2.moon",
+          "yoakePath": "tests/Yoake.Automation.Tests/Fixtures/clipper2/clipper2.moon",
+          "sha256": "fc7bb5fb091cf1f6854349bad88066ac5fb729712aed87e0f804e05997df9823",
+          "modifications": "none"
+        },
+        {
+          "sourcePath": "releases/download/clipper2-1.4.0/clipper2.dll",
+          "yoakePath": "tests/Yoake.Automation.Tests/Fixtures/clipper2/clipper2.dll",
+          "sha256": "d4ad5f57f79e342167c1cd94eb454220da8d18bcf2d519d9ae9f3ee0e300b884",
+          "modifications": "none"
+        },
+        {
+          "sourcePath": "LICENSE",
+          "yoakePath": "tests/Yoake.Automation.Tests/Fixtures/clipper2/LICENSE-ILL-MIT.txt",
+          "sha256": "490663c3b36cb9222fc67ad7ca4161d8420a7dced66f043cca3d6a93e646e0fd",
+          "modifications": "none"
+        }
+      ]
+    },
+    {
+      "repository": "https://github.com/AngusJohnson/Clipper2",
+      "commit": "736ddb0b53d97fd5f65dd3d9bbf8a0993eaf387c",
+      "license": "BSL-1.0",
+      "files": [
+        {
+          "sourcePath": "LICENSE",
+          "yoakePath": "tests/Yoake.Automation.Tests/Fixtures/clipper2/LICENSE-Clipper2-BSL.txt",
+          "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+          "modifications": "none"
+        }
+      ]
     }
   ]
 }

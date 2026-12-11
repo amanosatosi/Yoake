@@ -10,7 +10,9 @@ Autoload uses configured search order with user copies first by default. It reco
 
 ## Aegisub-Motion
 
-The double-quoted trim token pattern occurs in Aegisub-Motion v1.0.4, v1.0.6, and v1.1.0. In MoonScript the double quotes make `#{...}` an interpolation expression and `(.-)` fails expression parsing. Aegisub-Motion v1.1.1 and later use a single-quoted literal. Yoake preserves imported source and annotates this parser failure with the upstream release that fixes it. Yoake's shipped 3.5 MoonScript compiler is byte-identical to the compiler in Aegisub v3.5.1. The installed historical Aegisub 3.4 executable has a different bundled compiler and requires separate manual verification.
+The double-quoted trim token pattern occurs in Aegisub-Motion v1.0.4, v1.0.6, and v1.1.0. In MoonScript the double quotes make `#{...}` an interpolation expression and `(.-)` fails expression parsing. Aegisub-Motion v1.1.1 and later use a single-quoted literal. Yoake preserves imported source and annotates this parser failure with the upstream release that fixes it. The regression exercises the exact Aegisub 3.4.2 and 3.5.1 compiler sources with their corresponding LPeg implementation and exercises the successful token substitution in a macro.
+
+The Clipper2 integration fixture pins the published 1.4.0 MoonScript wrapper, Windows DLL and upstream `requireffi` module. It disables DependencyControl updates, loads the modules from disk and verifies the vertices of two intersecting polygons. The installer acceptance exercises migration of that same release DLL in both scopes.
 
 - [Aegisub-Motion v1.1.0 TrimHandler](https://github.com/TypesettingTools/Aegisub-Motion/blob/v1.1.0/src/TrimHandler.moon)
 - [Aegisub-Motion v1.1.1 TrimHandler](https://github.com/TypesettingTools/Aegisub-Motion/blob/v1.1.1/src/TrimHandler.moon)

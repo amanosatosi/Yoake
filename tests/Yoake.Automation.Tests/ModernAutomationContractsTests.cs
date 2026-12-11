@@ -85,28 +85,96 @@ public sealed partial class LuaProviderTests
     }
 
     [Fact]
-    public async Task TrimHandlerPatternIsLiteralOnlyWithSingleQuotes()
+    public async Task Clipper2IntersectsPolygonsThroughItsPublishedMoonWrapper()
+    {
+        var include = Path.Combine(_root, "automation-3.5-above", "include");
+        var wrapper = Directory.CreateDirectory(Path.Combine(include, "clipper2")).FullName;
+        var native = Directory.CreateDirectory(Path.Combine(wrapper, "clipper2")).FullName;
+        var dependencies = Directory.CreateDirectory(Path.Combine(include, "requireffi")).FullName;
+        var fixtures = Path.Combine(AppContext.BaseDirectory, "Fixtures");
+        File.Copy(Path.Combine(fixtures, "clipper2", "clipper2.moon"), Path.Combine(wrapper, "clipper2.moon"));
+        File.Copy(Path.Combine(fixtures, "clipper2", "clipper2.dll"), Path.Combine(native, "clipper2.dll"));
+        File.Copy(Path.Combine(fixtures, "requireffi", "requireffi.moon"), Path.Combine(dependencies, "requireffi.moon"));
+        Directory.CreateDirectory(Path.Combine(_root, "config"));
+        File.WriteAllText(Path.Combine(_root, "config", "l0.DependencyControl.json"),
+            """{"config":{"updates":{"mode":"off"}}}""");
+        var path = Path.Combine(_root, "clip 日本語.lua");
+        File.WriteAllText(path, """
+            local clipper = require 'clipper2.clipper2'
+            assert(clipper.version and #clipper.ffiversion() > 0)
+            local function rectangle(left, right)
+              local path = clipper.path.new()
+              path:add('line', left, 0)
+              path:add('line', right, 0)
+              path:add('line', right, 10)
+              path:add('line', left, 10)
+              local paths = clipper.paths.new()
+              paths:add(path)
+              return paths
+            end
+            aegisub.register_macro('Clip two rectangles', '', function(subs, _, selected)
+              local intersection = rectangle(0, 10):intersection(rectangle(5, 15), 'non_zero')
+              assert(intersection:len() == 1)
+              local polygon = intersection:get(1)
+              assert(polygon:len() == 4)
+              local min_x, max_x, min_y, max_y = math.huge, -math.huge, math.huge, -math.huge
+              for i = 1, polygon:len() do
+                local point = polygon:get(i)
+                min_x, max_x = math.min(min_x, point.x), math.max(max_x, point.x)
+                min_y, max_y = math.min(min_y, point.y), math.max(max_y, point.y)
+              end
+              assert(min_x == 5 and max_x == 10 and min_y == 0 and max_y == 10)
+              local line = subs[selected]
+              line.text = "{\\p1}m 5 0 l 10 0 10 10 5 10"
+              subs[selected] = line
+            end)
+            """);
+        using var script = await LoadModern(path);
+        var macro = Assert.Single(script.Macros);
+        var document = Document();
+        using var subs = new AutomationSubtitleDocument(document);
+        await script.RunAsync(macro.Index, Context(subs), CancellationToken.None);
+        subs.Commit(new SubtitleEditor(document), macro.Name);
+        Assert.Equal(@"{\p1}m 5 0 l 10 0 10 10 5 10", Assert.Single(document.Events).Text);
+    }
+
+    [Theory]
+    [InlineData("3.4.2")]
+    [InlineData("3.5.1")]
+    public async Task TrimHandlerPatternIsLiteralOnlyWithSingleQuotes(string reference)
     {
         // Same interpolation construct as the reported failing file. The literal
         // form comes from Aegisub-Motion ce44cf9131de649454422a35bb496e4b394dcd2b.
         var path = Path.Combine(_root, "TrimHandler.moon");
         File.WriteAllText(Path.Combine(_root, "moonscript.lua"), "error('a local compiler must not be loaded')");
+        var data = AppContext.BaseDirectory;
+        if (reference == "3.4.2")
+        {
+            data = Path.Combine(_root, "Aegisub 3.4.2 reference");
+            var include = Directory.CreateDirectory(Path.Combine(data, "automation-3.5-above", "include")).FullName;
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", "aegisub-3.4.2", "moonscript.lua"),
+                Path.Combine(include, "moonscript.lua"));
+        }
         File.WriteAllText(path, """
             encode = (command, tokens) ->
               command\gsub( '#{(.-)}', ( token ) -> tokens[token] )
             aegisub.register_macro "Expand trim tokens", "", ->
               assert encode('trim #{input}', input: 'file.mkv') == 'trim file.mkv'
             """);
-        using (var script = await LoadModern(path))
+        using (var script = await LoadReference())
         using (var subs = new AutomationSubtitleDocument(Document()))
             await script.RunAsync(Assert.Single(script.Macros).Index, Context(subs), CancellationToken.None);
 
         var doubleQuoted = File.ReadAllText(path).Replace("'#{(.-)}'", "\"#{(.-)}\"", StringComparison.Ordinal);
         File.WriteAllText(path, doubleQuoted);
-        var error = await Assert.ThrowsAnyAsync<Exception>(async () => await LoadModern(path));
-        Assert.Contains("Failed to parse", error.Message, StringComparison.OrdinalIgnoreCase);
+        var error = await Assert.ThrowsAnyAsync<Exception>(async () => await LoadReference());
+        Assert.Contains("parse", error.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Aegisub-Motion v1.1.1", error.Message, StringComparison.Ordinal);
         Assert.Equal(doubleQuoted, File.ReadAllText(path));
+
+        ValueTask<IAutomationScript> LoadReference() => _provider.LoadAsync(path, new(path, [],
+            new Dictionary<string, string> { ["?data"] = data }, AutomationCompatibility.Aegisub35),
+            CancellationToken.None);
     }
 
     private ValueTask<IAutomationScript> LoadModern(string path, params string[] includes) =>

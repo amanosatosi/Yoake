@@ -2,6 +2,8 @@
 third_party/automation/aegisub-3.5.1/** -text
 tests/Yoake.Automation.Tests/Fixtures/requireffi/requireffi.moon -text whitespace=-blank-at-eof
 third_party/licenses/requireffi-ISC.txt -text
+tests/Yoake.Automation.Tests/Fixtures/clipper2/** -text whitespace=-blank-at-eof
+tests/Yoake.Automation.Tests/Fixtures/aegisub-3.4.2/moonscript.lua -text whitespace=-blank-at-eof,-blank-at-eol
 automation-3.5-above/** -text
 automation/include/cleantags.lua -text
 automation/include/clipboard.lua -text
