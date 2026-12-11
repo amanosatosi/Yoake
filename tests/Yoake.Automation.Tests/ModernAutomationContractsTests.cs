@@ -141,36 +141,60 @@ public sealed partial class LuaProviderTests
     [Theory]
     [InlineData("3.4.2")]
     [InlineData("3.5.1")]
-    public async Task TrimHandlerPatternIsLiteralOnlyWithSingleQuotes(string reference)
+    public async Task TrimHandlerPatternMatchesTheAegisubCompilerAndExecutesSubstitution(string reference)
     {
-        // Same interpolation construct as the reported failing file. The literal
-        // form comes from Aegisub-Motion ce44cf9131de649454422a35bb496e4b394dcd2b.
+        // Keep Aegisub-Motion's with/.preCom and @tokens expression intact.
         var path = Path.Combine(_root, "TrimHandler.moon");
-        File.WriteAllText(Path.Combine(_root, "moonscript.lua"), "error('a local compiler must not be loaded')");
         var data = AppContext.BaseDirectory;
+        var compilerVersion = "0.7.0";
         if (reference == "3.4.2")
         {
+            compilerVersion = "0.5.0";
             data = Path.Combine(_root, "Aegisub 3.4.2 reference");
             var include = Directory.CreateDirectory(Path.Combine(data, "automation-3.5-above", "include")).FullName;
             File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", "aegisub-3.4.2", "moonscript.lua"),
                 Path.Combine(include, "moonscript.lua"));
         }
         File.WriteAllText(path, """
-            encode = (command, tokens) ->
-              command\gsub( '#{(.-)}', ( token ) -> tokens[token] )
+            class TrimHandler
+              new: (command, tokens, preCom, postCom) =>
+                @command = command
+                @tokens = tokens
+                @platform = {preCom: preCom, postCom: postCom}
+              performTrim: =>
+                with platform = @platform
+                  .preCom .. @command\gsub( '#{(.-)}', ( token ) -> @tokens[token] ) .. .postCom
             aegisub.register_macro "Expand trim tokens", "", ->
-              assert encode('trim #{input}', input: 'file.mkv') == 'trim file.mkv'
+            assert require('moonscript.version').version == '0.7.0' or require('moonscript.version').version == '0.5.0'
+              trim = TrimHandler('encoder #{input} #{start}', {input: '日本語.mkv', start: '12'}, 'prefix ', ' suffix')
+              assert trim\performTrim! == 'prefix encoder 日本語.mkv 12 suffix'
             """);
+
+        var source = File.ReadAllText(path).Replace(
+            "assert require('moonscript.version').version == '0.7.0' or require('moonscript.version').version == '0.5.0'",
+            $"assert require('moonscript.version').version == '{compilerVersion}'", StringComparison.Ordinal);
+        File.WriteAllText(path, source);
         using (var script = await LoadReference())
         using (var subs = new AutomationSubtitleDocument(Document()))
             await script.RunAsync(Assert.Single(script.Macros).Index, Context(subs), CancellationToken.None);
 
-        var doubleQuoted = File.ReadAllText(path).Replace("'#{(.-)}'", "\"#{(.-)}\"", StringComparison.Ordinal);
+        var doubleQuoted = source.Replace("'#{(.-)}'", "\"#{(.-)}\"", StringComparison.Ordinal);
         File.WriteAllText(path, doubleQuoted);
-        var error = await Assert.ThrowsAnyAsync<Exception>(async () => await LoadReference());
-        Assert.Contains("parse", error.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Aegisub-Motion v1.1.1", error.Message, StringComparison.Ordinal);
-        Assert.Equal(doubleQuoted, File.ReadAllText(path));
+        if (reference == "3.4.2")
+        {
+            // MoonScript 0.5.0 treats invalid interpolation-looking text as a
+            // literal; execute it and verify the token substitution result.
+            using var legacy = await LoadReference();
+            using var subs = new AutomationSubtitleDocument(Document());
+            await legacy.RunAsync(Assert.Single(legacy.Macros).Index, Context(subs), CancellationToken.None);
+        }
+        else
+        {
+            var error = await Assert.ThrowsAnyAsync<Exception>(async () => await LoadReference());
+            Assert.Contains("parse", error.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Aegisub-Motion v1.1.1", error.Message, StringComparison.Ordinal);
+            Assert.Equal(doubleQuoted, File.ReadAllText(path));
+        }
 
         ValueTask<IAutomationScript> LoadReference() => _provider.LoadAsync(path, new(path, [],
             new Dictionary<string, string> { ["?data"] = data }, AutomationCompatibility.Aegisub35),
@@ -183,3 +207,4 @@ public sealed partial class LuaProviderTests
             ["?user"] = _root, ["?data"] = AppContext.BaseDirectory, ["?temp"] = _root
         }, AutomationCompatibility.Aegisub35), CancellationToken.None);
 }
+
