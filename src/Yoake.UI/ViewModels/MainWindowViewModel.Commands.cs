@@ -141,7 +141,7 @@ public sealed partial class MainWindowViewModel
         S(CommandIds.FormatStrikeout,"Strikeout",()=>ToggleFormat("s"),HasLine);
         RegisterFormattingDialogCommands();
         S(CommandIds.FormatReset,"Reset to line style",()=>FormatText("Reset formatting",(text,start,end,style)=>AssFormatting.Reset(text,start,end,style,ResolveFormatStyle),true),HasLine);
-        R(CommandIds.EditComment,"Comment / Uncomment Lines",invocation=>{if(invocation.Parameter is bool desired)RunEdit(e=>{if(SelectedEvent!.IsComment!=desired)e.ToggleComment([SelectedEvent]);});return ValueTask.CompletedTask;},HasLine);
+        R(CommandIds.EditComment,"Comment / Uncomment Lines",invocation=>{if(invocation.Parameter is bool desired)RunEdit(e=>{var rows=CaptureBatchTargets(SelectedEvent!).Where(line=>line.IsComment!=desired).ToArray();if(rows.Length>0)e.ToggleComment(rows);});return ValueTask.CompletedTask;},HasLine);
 
         void GestureStep(Action action){try{action();}catch{CancelGestureCore();throw;}}
         R(CommandIds.GestureBegin,"Begin editor gesture",i=>{BeginGestureCore(i.Parameter as string??"Edit subtitle");return ValueTask.CompletedTask;});

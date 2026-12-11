@@ -80,6 +80,7 @@ public partial class App : Application
 
             StartupDiagnostics.Checkpoint("MainWindowViewModel constructing");
             var viewModel = new MainWindowViewModel(registry, workspace, undo, theme, settingsStore, settings, paths);
+            viewModel.IndependentWindow=_startup.NewWindow;
             var contextualHelp = new ContextHelpController(() => viewModel.HotkeyProfile,
                 id => viewModel.Actions.TryGetValue(id, out var command) && command is Yoake.UI.Commands.RegistryCommand action
                     ? action.Label : id);
@@ -183,8 +184,9 @@ public partial class App : Application
         }
         try
         {
-            if(_startup.OpenPaths.Count>0)await Open(_startup.OpenPaths.ToArray());
-            else await model.RestoreStartupSubtitleAsync();
+            if(_startup.EmbeddedOpen is {} embedded)await model.Registry.InvokeAsync("subtitle/open/video",new(model.ActiveDocumentId),embedded);
+            else if(_startup.OpenPaths.Count>0)await Open(_startup.OpenPaths.ToArray());
+            else if(!_startup.NewWindow)await model.RestoreStartupSubtitleAsync();
         }
         catch(Exception error){model.Registry.ReportFailure(CommandIds.SubtitleOpen,error);}
         if(broker is not null)

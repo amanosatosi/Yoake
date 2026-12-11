@@ -867,6 +867,11 @@ public sealed partial class EditorWorkflowTests : IDisposable
     private sealed class TestDialogs : IEditorDialogs
     {
         public UnsavedChoice Choice=UnsavedChoice.Cancel;
+        public EmbeddedOpenChoice EmbeddedChoice=EmbeddedOpenChoice.Cancel;
+        public int EmbeddedPrompts;
+        public OpenEmbeddedSubtitlesRequest? NewWindowRequest;
+        public Task<EmbeddedOpenChoice> ConfirmEmbeddedReplaceAsync(string title){EmbeddedPrompts++;return Task.FromResult(EmbeddedChoice);}
+        public Task OpenEmbeddedInNewWindowAsync(OpenEmbeddedSubtitlesRequest request){NewWindowRequest=request;return Task.CompletedTask;}
         public Yoake.Native.DecodedVideoFrame? FrameImage;
         public string? ClipboardText;
         public VideoDetails? VideoDetails;

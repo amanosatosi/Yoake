@@ -1002,6 +1002,23 @@ public partial class MainWindow : Window, IEditorDialogs
     {
         var result=await AskAsync("Unsaved changes",$"Save changes to {title}?",["Save","Discard","Cancel"]);return result==0?UnsavedChoice.Save:result==1?UnsavedChoice.Discard:UnsavedChoice.Cancel;
     }
+    public async Task<EmbeddedOpenChoice> ConfirmEmbeddedReplaceAsync(string title)
+    {
+        var choice=await AskAsync("Unsaved changes",$"Save changes to {title} before opening the embedded subtitles?",["Save","Don’t Save","Open in New Window","Cancel"]);
+        return choice switch {0=>EmbeddedOpenChoice.Save,1=>EmbeddedOpenChoice.Discard,2=>EmbeddedOpenChoice.NewWindow,_=>EmbeddedOpenChoice.Cancel};
+    }
+    public Task OpenEmbeddedInNewWindowAsync(OpenEmbeddedSubtitlesRequest request)
+    {
+        var exe=Environment.ProcessPath??throw new InvalidOperationException("Yoake executable unavailable.");
+        var start=new System.Diagnostics.ProcessStartInfo(exe){UseShellExecute=false};
+        if(Path.GetFileNameWithoutExtension(exe).Equals("dotnet",StringComparison.OrdinalIgnoreCase))
+            start.ArgumentList.Add(System.Reflection.Assembly.GetEntryAssembly()!.Location);
+        start.ArgumentList.Add("--new-window");start.ArgumentList.Add("--embedded-video");start.ArgumentList.Add(Path.GetFullPath(request.Path));
+        start.ArgumentList.Add(request.TrackNumber!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if(!request.LoadMedia)start.ArgumentList.Add("--embedded-no-media");
+        using var process=System.Diagnostics.Process.Start(start)??throw new InvalidOperationException("Could not start a new Yoake window.");
+        return Task.CompletedTask;
+    }
     public async Task<bool> ConfirmRevertAsync()=>await AskAsync("Reload subtitle","Discard edits and reload the file from disk?",["Reload","Cancel"])==0;
     public async Task<bool> ConfirmLinkedFilesAsync(IReadOnlyList<string> paths, CancellationToken token)
     {

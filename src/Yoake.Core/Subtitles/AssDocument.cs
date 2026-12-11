@@ -104,7 +104,8 @@ public sealed partial class AssDocument
         return _cached = output.ToString();
     }
     public string SerializePreview(AssEvent? line, IReadOnlyDictionary<string,string>? values,
-        IReadOnlyDictionary<AssEvent, string>? otherText = null)
+        IReadOnlyDictionary<AssEvent, string>? otherText = null,
+        IReadOnlyDictionary<AssEvent,IReadOnlyDictionary<string,string>>? otherValues = null)
     {
         var source = Serialize();
         var edited = PreviewEvent(line, values);
@@ -124,8 +125,10 @@ public sealed partial class AssDocument
         foreach (var entry in Events)
         {
             var current = ReferenceEquals(entry, line) && edited is not null ? edited : entry;
+            if (!ReferenceEquals(entry,line)&&otherValues?.TryGetValue(entry,out var fields)==true&&PreviewEvent(entry,fields) is {} batch)
+            {current=batch;Patch(entry,current);}
             if (!ReferenceEquals(entry, line) && otherText?.TryGetValue(entry, out var text) == true)
-                current = WithText(entry, text);
+            {var copy=current.Clone();copy.Text=text;current=copy;Patch(entry,current);}
             var kind = MangetsuMetadata.Kind(current);
             if (kind == MangetsuMetadataKind.None) break;
             var rendered = MangetsuMetadata.ForRenderer(current, kind);
@@ -135,6 +138,12 @@ public sealed partial class AssDocument
                 if (ReferenceEquals(current, edited)) edited = null;
             }
         }
+        if(otherValues is not null)
+            foreach(var (entry,fields) in otherValues)
+            {
+                if(ReferenceEquals(entry,line)||!_eventSpans.TryGetValue(entry,out var span)||patches?.ContainsKey(span.Start)==true)continue;
+                if(PreviewEvent(entry,fields) is {} batch){if(otherText?.TryGetValue(entry,out var text)==true)batch.Text=text;Patch(entry,batch);}
+            }
         if (otherText is not null)
             foreach (var (entry, text) in otherText)
             {

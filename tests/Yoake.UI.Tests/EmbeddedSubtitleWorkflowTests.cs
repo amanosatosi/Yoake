@@ -8,22 +8,32 @@ namespace Yoake.UI.Tests;
 public sealed partial class EditorWorkflowTests
 {
     [Fact]
-    public async Task EmbeddedSubtitleImportPreservesExistingInvalidDraftAndHasIndependentSaveDestination()
+    public async Task EmbeddedSubtitleImportReusesCleanTabAndHasIndependentSaveDestination()
     {
-        await Command(CommandIds.GridInsertAfter);_model.Draft!.Text="existing 日本語";await Command(CommandIds.EditCommit);
-        var originalId=_model.ActiveDocumentId!.Value;var editor=_model.ActiveEditor!;var before=editor.Document.Serialize();var undo=editor.Undo.NextUndoName;
-        _model.Draft!.Start="unfinished";var draft=_model.Draft;
+        var originalId=_model.ActiveDocumentId;
         var fixture=Path.Combine(_root,"episode.mkv");File.Copy(Path.Combine(AppContext.BaseDirectory,"Fixtures","Matroska","episode.mkv"),fixture);var bytes=File.ReadAllBytes(fixture);
         await Command("subtitle/open/video",new OpenEmbeddedSubtitlesRequest(fixture,2,false));
-        Assert.NotEqual(originalId,_model.ActiveDocumentId);Assert.Null(_workspace.ActiveDocument!.Path);Assert.True(_workspace.ActiveDocument.IsDirty);
+        Assert.Equal(originalId,_model.ActiveDocumentId);Assert.Single(_workspace.Documents);Assert.Equal(0,_dialogs.EmbeddedPrompts);
+        Assert.Null(_workspace.ActiveDocument!.Path);Assert.True(_workspace.ActiveDocument.IsDirty);
         Assert.Equal(Path.GetFullPath(fixture),_model.ActiveEditor!.Document.GetSectionValue("[Aegisub Project Garbage]","Video File"));
-        Assert.Equal(2,_model.Events.Count);Assert.False(_model.ActiveEditor!.Undo.CanUndo);Assert.Null(_model.VideoSourcePath);Assert.Equal(before,editor.Document.Serialize());
+        Assert.Equal(2,_model.Events.Count);Assert.False(_model.ActiveEditor.Undo.CanUndo);
         _model.Draft!.Text+=" မြန်မာ";await Command(CommandIds.EditCommit);await Command(CommandIds.EditUndo);Assert.True(_workspace.ActiveDocument.IsDirty);
-        Assert.False(_model.SaveActiveSubtitle(fixture));Assert.Equal(bytes,File.ReadAllBytes(fixture));Assert.Null(_workspace.ActiveDocument.Path);
-        var importedId=_model.ActiveDocumentId!.Value;var output=Path.Combine(_root,"extracted.ass");Assert.True(_model.SaveActiveSubtitle(output));Assert.False(_workspace.ActiveDocument.IsDirty);
+        Assert.False(_model.SaveActiveSubtitle(fixture));Assert.Equal(bytes,File.ReadAllBytes(fixture));
+        var output=Path.Combine(_root,"extracted.ass");Assert.True(_model.SaveActiveSubtitle(output));Assert.False(_workspace.ActiveDocument.IsDirty);
         Assert.Equal(_model.ActiveEditor.Document.Serialize(),AssDocument.Load(output).Serialize());Assert.Equal(bytes,File.ReadAllBytes(fixture));
-        _workspace.Activate(originalId);Assert.Same(editor,_model.ActiveEditor);Assert.Same(draft,_model.Draft);Assert.Equal("unfinished",_model.Draft!.Start);Assert.Equal(undo,editor.Undo.NextUndoName);
-        _workspace.Activate(importedId);Assert.Equal(output,_workspace.ActiveDocument!.Path);
+    }
+    [Fact]
+    public async Task DirtyEmbeddedReplacementOffersCancelNewWindowAndDiscard()
+    {
+        _model.Draft!.Start="unfinished";var draft=_model.Draft;var editor=_model.ActiveEditor;var id=_model.ActiveDocumentId;
+        var request=new OpenEmbeddedSubtitlesRequest(Path.Combine(AppContext.BaseDirectory,"Fixtures","Matroska","episode.mkv"),2,false);
+        await Command("subtitle/open/video",request);Assert.Same(draft,_model.Draft);Assert.Same(editor,_model.ActiveEditor);
+        _dialogs.EmbeddedChoice=Yoake.UI.Services.EmbeddedOpenChoice.NewWindow;
+        await Command("subtitle/open/video",request);Assert.Equal(request,_dialogs.NewWindowRequest);
+        Assert.Same(draft,_model.Draft);Assert.Equal("unfinished",draft.Start);Assert.Same(editor,_model.ActiveEditor);
+        _dialogs.EmbeddedChoice=Yoake.UI.Services.EmbeddedOpenChoice.Discard;
+        await Command("subtitle/open/video",request);Assert.Equal(id,_model.ActiveDocumentId);Assert.Single(_workspace.Documents);
+        Assert.NotSame(editor,_model.ActiveEditor);Assert.Equal(2,_model.Events.Count);Assert.Equal(3,_dialogs.EmbeddedPrompts);
     }
     [Fact]
     public void SaveAsCannotOverwriteReferencedMediaAfterReopeningWithoutNativeProviders()

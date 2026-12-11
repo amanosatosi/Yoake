@@ -8,6 +8,8 @@ internal sealed class StartupOptions
     public string? VerificationMedia {get;private set;}
     public string? ProfileDirectory { get; private set; }
     public List<string> OpenPaths { get; } = [];
+    public bool NewWindow {get;private set;}
+    public Yoake.UI.ViewModels.OpenEmbeddedSubtitlesRequest? EmbeddedOpen {get;private set;}
     public string? OpenSubtitlePath => OpenPaths.FirstOrDefault();
     internal ExternalOpenBroker? OpenBroker { get; set; }
     private ApplicationPaths? _paths;
@@ -64,6 +66,13 @@ internal sealed class StartupOptions
         var options = new StartupOptions { NonInteractive = args.Contains("--verify-ui-options") || args.Contains("--verify-ui-assistants") || args.Contains("--verify-editor") || args.Contains("--verify-ui-startup") || args.Contains("--verify-ui-acceptance") || args.Contains("--verify-ui-hotkeys") || args.Contains("--verify-ui-timing") || args.Contains("--verify-ui-timecodes") || args.Contains("--verify-ui-audio-display") || args.Contains("--verify-ui-selection") || args.Contains("--verify-ui-audio-clip") || args.Contains("--verify-ui-audio-playback") || args.Contains("--verify-ui-audio-timing") || args.Contains("--verify-ui-video") || args.Contains("--verify-ui-video-navigation") || args.Contains("--verify-ui-media-ownership") || args.Contains("--verify-ui-video-utilities") || args.Contains("--verify-ui-video-presentation") || args.Contains("--verify-ui-original-paste") || args.Contains("--verify-ui-recovery") || args.Contains("--verify-ui-recovery-capture") || args.Contains("--verify-ui-attachments-capture") || args.Contains("--verify-ui-attachments-recovery") || args.Contains("--verify-ui-karaoke") || args.Contains("--verify-ui-karaoke-recovery") || args.Contains("--verify-ui-resample") || args.Contains("--verify-ui-font-collector") };
         for (var i = 0; i < args.Length; i++)
         {
+            if(args[i]=="--new-window"){options.NewWindow=true;continue;}
+            if(args[i]=="--embedded-video")
+            {
+                if(i+2>=args.Length)throw new ArgumentException("--embedded-video requires a path and track number.");
+                var video=Path.GetFullPath(args[++i]);var track=ulong.Parse(args[++i],System.Globalization.CultureInfo.InvariantCulture);
+                options.EmbeddedOpen=new(video,track,!args.Contains("--embedded-no-media"));continue;
+            }
             if (args[i] == "--open" && i + 1 < args.Length)
             {
                 options.OpenPaths.Add(Path.GetFullPath(args[++i]));

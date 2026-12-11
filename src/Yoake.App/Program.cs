@@ -31,7 +31,7 @@ internal static class Program
             using var installerLock = OperatingSystem.IsWindows() && !paths.IsPortable && _options.ProfileDirectory is null
                 ? new Mutex(false, @"Global\Yoake.Installed.Running")
                 : null;
-            using var broker = OperatingSystem.IsWindows() && !_options.NonInteractive && _options.VerificationReport is null && _options.ProfileDirectory is null
+            using var broker = OperatingSystem.IsWindows() && !_options.NewWindow && !_options.NonInteractive && _options.VerificationReport is null && _options.ProfileDirectory is null
                 ? new ExternalOpenBroker(paths.User) : null;
             if(broker is { IsPrimary:false })
             {

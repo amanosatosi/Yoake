@@ -53,6 +53,18 @@ public sealed partial class EditorWorkflowTests
         Assert.Equal(before,_model.ActiveEditor.Document.Serialize());await Command(CommandIds.EditRedo);Assert.Equal(after,_model.ActiveEditor.Document.Serialize());
         Assert.Equal(rows,_model.SelectedEvents);
     }
+    [Fact]
+    public async Task EditBoxLayerAndMarginsApplyOnlyChangedFieldsToSelectedRows()
+    {
+        var before=OpenMultilineFormatting();var rows=_model.Events.ToArray();var text=rows.Select(line=>line.Text).ToArray();var actors=rows.Select(line=>line.Actor).ToArray();
+        _model.Draft!.Layer="-3";_model.Draft.MarginL="42";
+        Assert.All(rows.Skip(3),line=>Assert.Equal("-3",line.DisplayLayer));
+        await Command(CommandIds.EditCommit);
+        Assert.All(rows.Skip(3),line=>{Assert.Equal("-3",line.Layer);Assert.Equal("42",line.MarginL);});
+        Assert.Equal(text,rows.Select(line=>line.Text));Assert.Equal(actors,rows.Select(line=>line.Actor));
+        Assert.Equal("2",rows[0].Layer);Assert.Equal("4",rows[2].Layer);
+        await Command(CommandIds.EditUndo);Assert.Equal(before,_model.ActiveEditor!.Document.Serialize());
+    }
     [Fact] public async Task DialogSelectionChangeCannotRedirectBulkFormatting()
     {
         var before=OpenMultilineFormatting();var undo=_model.ActiveEditor!.Undo.NextUndoName;

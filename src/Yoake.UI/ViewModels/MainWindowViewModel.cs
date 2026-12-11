@@ -121,7 +121,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     public string? PreviewSource()
     {
         var revision=PreviewRevision;if(_previewSourceRevision==revision)return _previewSource;
-        try{_previewSource=_activeSubtitleDocument?.SerializePreview(SelectedEvent,AudioPreviewValues(),_livePaint?.OtherText);}
+        try{_previewSource=_activeSubtitleDocument?.SerializePreview(SelectedEvent,AudioPreviewValues(),_livePaint?.OtherText,BatchPreviewValues());}
         catch(ArgumentException){_previewSource=_activeSubtitleDocument?.Serialize();}
         _previewSourceRevision=revision;return _previewSource;
     }
@@ -169,7 +169,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         get => _draft;
         private set
         {
-            if (_draft is not null) _draft.PropertyChanged -= DraftChanged;
+            if (_draft is not null) { _draft.PropertyChanged -= DraftChanged; ClearBatchPreview(_draft); }
             SetField(ref _draft,value);OnPropertyChanged(nameof(EditorDraft));OnPropertyChanged(nameof(EventEditorText)); UpdateCharacterCounter();
             ConfigureTimingDraft();
             if (_draft is not null) _draft.PropertyChanged += DraftChanged;
@@ -190,7 +190,11 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         InvalidateResamplePreview(_activeId);
         if((e.PropertyName is nameof(EventEditDraft.Start) or nameof(EventEditDraft.End))&&SelectedEvent is {} timed)AudioTiming?.Clear(timed);
         if(_activeId is {} editingId&&_documents.TryGetValue(editingId,out var editingState))editingState.Editing?.Cancel();
-        try{SelectedEvent?.ShowDraft(Draft?.Values);}catch(ArgumentException){/* Invalid metadata remains editable, never saved. */}
+        if(Draft is {} changedDraft)
+        {
+            changedDraft.BatchTargets ??= CaptureBatchTargets(changedDraft.Line);
+            try{SelectedEvent?.ShowDraft(Draft.Values);UpdateBatchPreview(changedDraft);}catch(ArgumentException){/* Invalid metadata remains editable, never saved. */}
+        }
         if(e.PropertyName is nameof(EventEditDraft.Layer) or nameof(EventEditDraft.Style) or nameof(EventEditDraft.Actor) or nameof(EventEditDraft.Effect) or nameof(EventEditDraft.MarginL) or nameof(EventEditDraft.MarginR) or nameof(EventEditDraft.MarginV) or nameof(EventEditDraft.Start) or nameof(EventEditDraft.End))GridColumnContentChanged?.Invoke();
         InvalidateSubtitlePreview(true);OnPropertyChanged(nameof(PreviewRevision));
         _editBurstDelay?.Cancel();_editBurstDelay?.Dispose();_editBurstDelay=null;
@@ -357,7 +361,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         if(HasGesture){SubtitleStatus="Finish or cancel the current gesture first.";return false;}
         if (Draft?.IsChanged!=true || SelectedEvent is null || ActiveEditor is null) return true;
         if(IsKaraokeMode&&KaraokePlan?.Changed==true){SubtitleStatus="Commit or cancel the karaoke plan before publishing this edit draft.";return false;}
-        try { ActiveEditor.EditEvent(SelectedEvent,Draft.Values); ReloadDraft(); return true; }
+        try { CommitEditBoxDraft(ActiveEditor,Draft); ReloadDraft(); return true; }
         catch(Exception e) { SubtitleStatus=e.Message; return false; }
     }
     private void ReloadDraft()
@@ -396,7 +400,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             else if(view.ActiveLine is {} active){state.GridScrollRow=Math.Clamp(active,0,Math.Max(0,document.Events.Count-1));}
             RestoreLocalDocumentView(session.Path, state);
         }
-        session.PropertyChanged+=(_,args)=>{if(args.PropertyName is nameof(DocumentSession.Path) or nameof(DocumentSession.Title)){InvalidateRecovery(session.Id);CancelFontWork(session.Id);}};
+        if(previous is null)session.PropertyChanged+=(_,args)=>{if(args.PropertyName is nameof(DocumentSession.Path) or nameof(DocumentSession.Title)){InvalidateRecovery(session.Id);CancelFontWork(session.Id);}};
         var gridOrderChanged = false;
         ((System.Collections.Specialized.INotifyCollectionChanged)document.Events).CollectionChanged += (_, _) => gridOrderChanged = true;
         document.Changed+=(_,_)=> { CancelFontWork(session.Id);if(!_publishingAttachments)CancelAttachmentWork(session.Id);state.AudioTiming.Reconcile();ReconcileKaraoke(state);state.Editing?.Cancel();session.IsDirty=true; ScheduleDocumentAutomationSync(session.Id); if (_activeId==session.Id && ReferenceEquals(_activeSubtitleDocument, document)) { RefreshMetadataVisibility(gridOrderChanged && _hiddenStyleEvents.Count > 0); GridColumnContentChanged?.Invoke();if(!_publishingAudioTiming)FinishAudioTimingGesture(false);InvalidateSubtitlePreview(true); OnPropertyChanged(nameof(PreviewRevision));UpdateAudioPlaybackEnd();OnPropertyChanged(nameof(HasPendingAudioTiming)); ScheduleAutomationValidation(); } gridOrderChanged = false; };
@@ -405,7 +409,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             session.IsDirty=state.Editor.IsDirty||state.UnsavedSource||state.Karaoke.Values.Any(e=>e.Plan.Changed)||(_activeId==session.Id&&Draft?.IsChanged==true);
             var names=document.Styles.Select(s=>s.Name).ToArray();var namesChanged=!names.SequenceEqual(state.StyleNames);
             if(namesChanged)state.StyleNames=names;
-            if(_activeId==session.Id)
+            if(_activeId==session.Id&&ReferenceEquals(_activeSubtitleDocument,document))
             {
                 // Refresh choices before the draft binding selects the renamed
                 // style. Otherwise ComboBox retains an absent/blank selection.
@@ -737,7 +741,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             var index=FrameNavigation.AtTime(times,seconds);var frameTime=times[index];
             string? subtitleText;
             var marker = IsPerspectiveTool && !IsPlaying && editingLine is { IsComment: false, IsVisualLocked: false } ? _perspectiveMarker : null;
-            if(frameLocal || marker is not null)
+            if((frameLocal || marker is not null)&&Draft?.BatchTargets?.Length is not >1)
             {
                 try
                 {

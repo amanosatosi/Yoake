@@ -9,6 +9,8 @@ public sealed partial class MainWindowViewModel
     private WorkspacePersistenceStore _workspaceStore = null!;
     private WorkspacePersistence _workspacePersistence = new();
     private bool _restoringWorkspace;
+    // Secondary processes must not overwrite the primary window’s tab list.
+    public bool IndependentWindow {get;set;}
 
     public WindowPlacement? MainWindowPlacement => _workspacePersistence.MainWindow;
     public WindowPlacement? DetachedVideoPlacement => _workspacePersistence.DetachedVideo;
@@ -23,6 +25,7 @@ public sealed partial class MainWindowViewModel
 
     private void SaveWorkspacePersistence()
     {
+        if(IndependentWindow)return;
         try { _workspaceStore.Save(_workspacePersistence); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         { _registry.ReportFailure("workspace/save", error); }
