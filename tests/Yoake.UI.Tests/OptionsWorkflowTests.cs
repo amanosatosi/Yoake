@@ -68,6 +68,27 @@ public sealed partial class EditorWorkflowTests
     }
 
     [Fact]
+    public async Task Fixed1080pStyleWorkflowKeepsResolutionWhenOpening360pProxy()
+    {
+        var baseline = _model.CaptureOptions();
+        await _model.ApplyOptionsAsync(baseline, baseline with { EditorPreferences = baseline.EditorPreferences! with
+        {
+            UseFirstVideoResolution = false, DefaultScriptWidth = 1920, DefaultScriptHeight = 1080,
+            ScriptResolutionMismatch = ScriptResolutionMismatchMode.Never,
+            MissingLayoutResolution = MissingLayoutResolutionMode.Never
+        } });
+        await Command(CommandIds.SubtitleNew);
+        var document = _model.ActiveEditor!.Document;
+        var original = document.Serialize();
+        Assert.Equal((1920,1080), _model.ScriptResolution);
+        Assert.True(await _model.OpenDummyVideoAsync(new() { Width = 640, Height = 360, FrameCount = 12 }));
+        Assert.Equal((1920,1080), _model.ScriptResolution);
+        Assert.Equal(original,document.Serialize());
+        var source = AssDocument.CreateNew();
+        Assert.Equal((1920,1080),ResampleGeometry.ReadResolution(source.GetScriptInfo("PlayResX"),source.GetScriptInfo("PlayResY")));
+    }
+
+    [Fact]
     public async Task StartupPreferenceReopensTheSavedSubtitleThroughItsDocumentSession()
     {
         var baseline = _model.CaptureOptions();

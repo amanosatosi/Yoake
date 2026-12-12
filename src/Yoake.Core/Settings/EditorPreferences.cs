@@ -2,7 +2,8 @@ namespace Yoake.Core.Settings;
 
 public enum LinkedFilePolicy { Always, Never, Ask }
 public enum StartupDocumentMode { NewDocument, ReopenLastSubtitle, RestoreWorkspace }
-public enum ScriptResolutionMismatchMode { Never, Ask, Resample }
+// Append Set to preserve the serialized values of existing profiles.
+public enum ScriptResolutionMismatchMode { Never, Ask, Resample, Set }
 public enum MissingLayoutResolutionMode { Never, Ask, SetFromVideo, SetFromScript }
 public enum LayoutResolutionMismatchMode { Never, AspectRatioChanges, Always }
 

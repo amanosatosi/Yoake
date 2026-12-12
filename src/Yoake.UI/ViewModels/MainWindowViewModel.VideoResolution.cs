@@ -6,7 +6,7 @@ namespace Yoake.UI.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private int _lastPlayResChoice = 1;
+    private int _lastPlayResChoice = 0;
     private int _lastMissingLayoutChoice = 1;
     private async Task ReconcileVideoResolutionAsync(Guid owner, DocumentState state, CancellationToken token)
     {
@@ -29,6 +29,9 @@ public sealed partial class MainWindowViewModel
         var encodedAspect = (double)native.Width / native.Height;
         var dar = provider.DisplayAspectRatio;
         if (!double.IsFinite(dar) || dar <= 0) dar = encodedAspect;
+        // PlayRes matching in Aegisub 3.2.2 uses the decoded storage size,
+        // not a display-aspect-corrected size. LayoutRes remains independent.
+        var storage = (Width: native.Width, Height: native.Height);
         var video = (Width: (int)Math.Round(native.Width * Math.Max(1, dar / encodedAspect), MidpointRounding.AwayFromZero),
             Height: (int)Math.Round(native.Height * Math.Max(1, encodedAspect / dar), MidpointRounding.AwayFromZero));
         if (video.Width <= 0 || video.Height <= 0) return;
@@ -36,42 +39,40 @@ public sealed partial class MainWindowViewModel
         var rawY = document.GetScriptInfo("PlayResY");
         var hasX = int.TryParse(rawX, out var x) && x > 0;
         var hasY = int.TryParse(rawY, out var y) && y > 0;
-        var initialize = !hasX && !hasY;
         var script = ResampleGeometry.ReadResolution(rawX, rawY);
+        var decision = VideoScriptResolution.Decide(hasX ? x : 0, hasY ? y : 0, storage,
+            provider.IsDummy, preferences.ScriptResolutionMismatch);
         var layout = ReadLayout(document);
         var info = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            var resample = false;
+            var resample = decision == VideoScriptResolutionAction.Resample;
+            var set = decision is VideoScriptResolutionAction.Initialize or VideoScriptResolutionAction.Set;
             var aspect = ResampleAspect.Stretch;
-            if (initialize) WriteResolution(info, "PlayRes", video);
-            else if (!provider.IsDummy && script.Width > 0 && script.Height > 0 &&
-                (script.Width % video.Width != 0 || script.Height % video.Height != 0))
+            if (decision == VideoScriptResolutionAction.Ask && Dialogs is { } scriptDialog)
             {
-                var changed = AspectChanged(script, video);
-                if (preferences.ScriptResolutionMismatch == ScriptResolutionMismatchMode.Resample && !changed)
-                    resample = true;
-                else if (preferences.ScriptResolutionMismatch != ScriptResolutionMismatchMode.Never && Dialogs is { } scriptDialog)
+                var changed = VideoScriptResolution.AspectChanged(script, storage);
+                string[] choices = changed
+                    ? ["Leave resolution as it is", "Set to video resolution (headers only)", "Resample script (stretch)", "Resample script (add borders)", "Resample script (remove borders)"]
+                    : ["Leave resolution as it is", "Set to video resolution (headers only)", "Resample script"];
+                var choice = await scriptDialog.ChooseVideoResolutionAsync("Resolution mismatch",
+                    $"Video resolution: {Format(storage)}\nScript resolution: {Format(script)}",
+                    Math.Clamp(_lastPlayResChoice, 0, choices.Length - 1), token);
+                if (choice >= 0 && choice < choices.Length)
                 {
-                    string[] choices = changed
-                        ? ["Leave resolution as it is", "Resample script (stretch)", "Resample script (add borders)", "Resample script (remove borders)"]
-                        : ["Leave resolution as it is", "Resample script"];
-                    var choice = await scriptDialog.ChooseVideoResolutionAsync("Resolution mismatch",
-                        $"Video resolution: {Format(video)}\nScript resolution: {Format(script)}", choices, Math.Clamp(_lastPlayResChoice, 0, choices.Length - 1), token);
-                    if (choice >= 0 && choice < choices.Length)
-                    {
-                        _lastPlayResChoice = choice;
-                        resample = choice > 0;
-                        if (resample) aspect = (ResampleAspect)(choice - 1);
-                    }
+                    _lastPlayResChoice = choice;
+                    set = choice == 1;
+                    resample = choice >= 2;
+                    if (resample) aspect = (ResampleAspect)(choice - 2);
                 }
             }
+            if (set) WriteResolution(info, "PlayRes", storage);
             if (!Current()) return;
 
             (int Width, int Height)? targetLayout = null;
             if (!provider.IsDummy && layout is null)
             {
-                var effectiveScript = initialize || resample ? video : script;
+                var effectiveScript = set || resample ? storage : script;
                 switch (preferences.MissingLayoutResolution)
                 {
                     case MissingLayoutResolutionMode.SetFromVideo: targetLayout = video; break;
@@ -99,7 +100,7 @@ public sealed partial class MainWindowViewModel
             if (resample)
             {
                 var snapshot = editor.CaptureResample();
-                var options = new ResampleOptions(script.Width, script.Height, video.Width, video.Height, aspect);
+                var options = new ResampleOptions(script.Width, script.Height, storage.Width, storage.Height, aspect);
                 ResamplePlan? plan = null;
                 var job = _jobs.Run("Match subtitle resolution to video", cancellation =>
                 {
