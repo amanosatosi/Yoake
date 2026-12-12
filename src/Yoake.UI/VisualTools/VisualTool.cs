@@ -81,6 +81,69 @@ public sealed class VisualCanvas(DrawingContext drawing,VisualToolContext contex
         }
         drawing.DrawRectangle(Brushes.Black,new Pen(brush,1.5),new Rect(point-new Vector(half,half),new Size(size,size)));
     }
+    // Position tools have a separate visual language; vector and other
+    // geometry tools keep their existing compact editing handles.
+    public double PositionHandleRadius=>Context.Model.VisualHandleSize*.75+3;
+    public void PositionHandle(AssPoint p,HandleShape shape,bool selected=false)
+    {
+        HandleCount++;
+        var point=Screen(p);var half=Context.Model.VisualHandleSize*.75;
+        var fill=Inside&&Context.Near(p,Pointer.Screen,PositionHandleRadius)?Brushes.LightGoldenrodYellow:selected?Warning:Primary;
+        Geometry geometry;
+        (Point A,Point B)[] arms;
+        if(shape==HandleShape.Triangle)
+        {
+            var path=new StreamGeometry();
+            using(var g=path.Open())
+            {
+                g.BeginFigure(point+new Vector(-half*1.5,-half),true);
+                g.LineTo(point+new Vector(half*1.5,-half));
+                g.LineTo(point+new Vector(0,half*5/3));g.EndFigure(true);
+            }
+            geometry=path;
+            arms=[(point,point+new Vector(0,-half*8/3)),
+                  (point,point+new Vector(-half*7/3,half*4/3)),
+                  (point,point+new Vector(half*7/3,half*4/3))];
+        }
+        else
+        {
+            var bounds=new Rect(point-new Vector(half,half),new Size(2*half,2*half));
+            geometry=shape==HandleShape.Circle?new EllipseGeometry(bounds):new RectangleGeometry(bounds);
+            arms=[(point-new Vector(half*2,0),point+new Vector(half*2,0)),
+                  (point-new Vector(0,half*2),point+new Vector(0,half*2))];
+        }
+        using(drawing.PushOpacity(.3))drawing.DrawGeometry(fill,null,geometry);
+        drawing.DrawGeometry(null,Outline,geometry);
+        foreach(var (a,b) in arms)drawing.DrawLine(Outline,a,b);
+        var pen=new Pen(Primary,1);
+        drawing.DrawGeometry(null,pen,geometry);
+        foreach(var (a,b) in arms)drawing.DrawLine(pen,a,b);
+    }
+    public void PositionIndicator(AssPoint p)
+    {
+        HandleCount++;
+        var half=Context.Model.VisualHandleSize*.375;
+        drawing.DrawEllipse(null,Outline,Screen(p),half,half);
+        drawing.DrawEllipse(null,new Pen(Detail,1),Screen(p),half,half);
+    }
+    public void PositionConnector(AssPoint a,AssPoint b,bool arrow)
+    {
+        var start=Screen(a);var end=Screen(b);var d=end-start;
+        var gap=Context.Model.VisualHandleSize*.75+4;
+        var head=arrow?10d:0d;
+        if(d.Length<=2*gap+head)return;
+        d/=d.Length;start+=d*gap;end-=d*gap;
+        var shaftEnd=end-d*head;
+        ScreenLine(start,shaftEnd,arrow?Primary:Detail,!arrow);
+        if(!arrow)return;
+        var normal=new Vector(-d.Y,d.X)*4;
+        var path=new StreamGeometry();
+        using(var g=path.Open())
+        {
+            g.BeginFigure(end,true);g.LineTo(shaftEnd+normal);g.LineTo(shaftEnd-normal);g.EndFigure(true);
+        }
+        drawing.DrawGeometry(Primary,new Pen(Brushes.Black,1),path);
+    }
     public void Ring(AssPoint origin,double radius)
     {
         var point=Screen(origin);drawing.DrawEllipse(null,Outline,point,radius,radius);drawing.DrawEllipse(null,new Pen(Primary,1.25),point,radius,radius);

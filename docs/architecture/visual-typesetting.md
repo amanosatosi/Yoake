@@ -20,6 +20,12 @@ features retain their identity separately from the current-frame position marker
 Endpoint edits associate timing with the current frame. pos-to-move initializes
 one current-frame interval; move-to-pos retains the original start endpoint.
 Quick positioning shifts both endpoints and explicit origins by a shared delta.
+Crosshair mode supports absolute double-click placement and relative left-drag
+translation after a three-DIP threshold; a plain click never edits. Shift
+constrains the drag, and release commits one undo transaction without switching
+tools. Position mode uses larger translucent crosshair handles with thin
+contrasting strokes and trimmed movement arrows; short connectors are hidden.
+Other geometry tools keep their compact handles.
 
 `video/visual/update` computes a complete batch from immutable gesture baselines
 before mutating any line, inside the editor's rollback-by-default transaction.
