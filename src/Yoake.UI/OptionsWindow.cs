@@ -226,7 +226,7 @@ public sealed partial class OptionsWindow : Window
         if (allowReset && control is (NumericUpDown or ComboBox or TextBox or CheckBox or FontPicker))
         {
             var resetButton=new Button { Padding=new Thickness(3), MinWidth=24, VerticalAlignment=VerticalAlignment.Center,
-                Content=new PathIcon { Data=Yoake.UI.Icons.IconGeometries.Undo,Width=13,Height=13 } };
+                Content=new LayeredPathIcon { IconName="Undo",Width=13,Height=13 } };
             ToolTip.SetTip(resetButton,"Reset "+label);
             Help.ContextHelp.SetTopic(resetButton, "settings.reset");
             Avalonia.Automation.AutomationProperties.SetName(resetButton,"Reset "+label);

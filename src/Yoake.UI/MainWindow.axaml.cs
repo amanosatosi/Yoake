@@ -157,11 +157,11 @@ public partial class MainWindow : Window, IEditorDialogs
         {
             if(_model is not {} model)return;
             strip.Header=ContextIconStrip.Build(menu,[
-                ContextIconStrip.Command("Cut lines",Yoake.UI.Icons.IconGeometries.Cut,model.Actions["grid/cut"]),
-                ContextIconStrip.Command("Copy lines",Yoake.UI.Icons.IconGeometries.Copy,model.Actions["grid/copy"]),
-                ContextIconStrip.Command("Paste lines",Yoake.UI.Icons.IconGeometries.Paste,model.Actions["grid/paste"]),
-                ContextIconStrip.Command("Delete selected",Yoake.UI.Icons.IconGeometries.Delete,model.Actions["grid/delete"]),
-                ContextIconStrip.Command("Styles Manager",Yoake.UI.Icons.IconGeometries.StylesManager,model.Actions["styles/manage"])
+                ContextIconStrip.Command("Cut lines",Yoake.UI.Icons.IconGeometries.Cut,model.Actions["grid/cut"],"Cut"),
+                ContextIconStrip.Command("Copy lines",Yoake.UI.Icons.IconGeometries.Copy,model.Actions["grid/copy"],"Copy"),
+                ContextIconStrip.Command("Paste lines",Yoake.UI.Icons.IconGeometries.Paste,model.Actions["grid/paste"],"Paste"),
+                ContextIconStrip.Command("Delete selected",Yoake.UI.Icons.IconGeometries.Delete,model.Actions["grid/delete"],"Delete"),
+                ContextIconStrip.Command("Styles Manager",Yoake.UI.Icons.IconGeometries.StylesManager,model.Actions["styles/manage"],"StylesManager")
             ]);
         };
     }

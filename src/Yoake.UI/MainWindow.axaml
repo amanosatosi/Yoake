@@ -91,16 +91,16 @@
     <Border Grid.Row="1" Background="{DynamicResource CommandBarBrush}"><Grid RowDefinitions="Auto,Auto"><controls:EditorMainMenu Name="EditorMenu" MinHeight="24">
 <MenuItem Name="FileMenu" help:ContextHelp.Topic="menu.file" Header="File">
 <MenuItem Header="Recent files" ItemsSource="{Binding RecentFiles}"><MenuItem.ItemTemplate><DataTemplate x:DataType="x:String"><Button Content="{Binding}" Click="RecentFileClick" /></DataTemplate></MenuItem.ItemTemplate></MenuItem>
-<MenuItem Name="NewMenu" Header="New" InputGesture="{Binding Actions[subtitle/new].InputGesture}" Command="{Binding Actions[subtitle/new]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.New}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="NewMenu" Header="New" InputGesture="{Binding Actions[subtitle/new].InputGesture}" Command="{Binding Actions[subtitle/new]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="New" /></MenuItem.Icon></MenuItem>
 <MenuItem Name="OpenEmbeddedSubtitlesMenu" Header="Open subtitles from video…" Command="{Binding Actions[subtitle/open/video]}" />
 <MenuItem Name="OpenCharsetMenu" Header="Open with character set…" Command="{Binding Actions[subtitle/open/charset]}" />
-<MenuItem Header="Open…" InputGesture="{Binding Actions[subtitle/open].InputGesture}" Command="{Binding Actions[subtitle/open]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Open}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Open…" InputGesture="{Binding Actions[subtitle/open].InputGesture}" Command="{Binding Actions[subtitle/open]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="Open" /></MenuItem.Icon></MenuItem>
 <MenuItem Name="RecoveryMenu" Header="Recover Subtitles…" InputGesture="{Binding Actions[subtitle/open/autosave].InputGesture}" Command="{Binding Actions[subtitle/open/autosave]}" />
-<MenuItem Name="AttachmentsMenu" Header="Attachments…" InputGesture="{Binding Actions[subtitle/attachment].InputGesture}" Command="{Binding Actions[subtitle/attachment]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Attachments}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Save" InputGesture="{Binding Actions[subtitle/save].InputGesture}" Command="{Binding Actions[subtitle/save]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Save}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="AttachmentsMenu" Header="Attachments…" InputGesture="{Binding Actions[subtitle/attachment].InputGesture}" Command="{Binding Actions[subtitle/attachment]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="Attachments" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Save" InputGesture="{Binding Actions[subtitle/save].InputGesture}" Command="{Binding Actions[subtitle/save]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="Save" /></MenuItem.Icon></MenuItem>
 <MenuItem Name="SaveUtf8Menu" Header="Save As UTF-8…" Command="{Binding Actions[subtitle/save/utf8]}" />
-<MenuItem Header="Save As…" InputGesture="{Binding Actions[subtitle/save-as].InputGesture}" Command="{Binding Actions[subtitle/save-as]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.SaveAs}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Export subtitles…" InputGesture="{Binding Actions[automation/export].InputGesture}" Command="{Binding Actions[automation/export]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Export}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Save As…" InputGesture="{Binding Actions[subtitle/save-as].InputGesture}" Command="{Binding Actions[subtitle/save-as]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="SaveAs" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Export subtitles…" InputGesture="{Binding Actions[automation/export].InputGesture}" Command="{Binding Actions[automation/export]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="Export" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Reload from disk…" InputGesture="{Binding Actions[subtitle/revert].InputGesture}" Command="{Binding Actions[subtitle/revert]}" />
 <MenuItem Header="Exit" InputGesture="{Binding Actions[app/exit].InputGesture}" Command="{Binding Actions[app/exit]}" />
 <MenuItem Header="Close tab" InputGesture="{Binding Actions[subtitle/close].InputGesture}" Command="{Binding Actions[subtitle/close]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Close}" /></MenuItem.Icon></MenuItem>
@@ -108,28 +108,28 @@
 <MenuItem Name="EditMenu" Header="Edit">
 <MenuItem Header="Join Next (translator mode)" Command="{Binding Actions[edit/line/join/next/translatormode]}" InputGesture="{Binding Actions[edit/line/join/next/translatormode].InputGesture}" />
 <MenuItem Header="Join Last" Command="{Binding Actions[edit/line/join/last]}" InputGesture="{Binding Actions[edit/line/join/last].InputGesture}" />
-<MenuItem Name="OptionsMenu" Header="Options…" InputGesture="{Binding Actions[app/options].InputGesture}" Command="{Binding Actions[app/options]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Options}" /></MenuItem.Icon></MenuItem>
-<MenuItem Name="UndoMenu" Header="{Binding Actions[edit/undo].Label}" InputGesture="{Binding Actions[edit/undo].InputGesture}" Command="{Binding Actions[edit/undo]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Undo}" /></MenuItem.Icon></MenuItem>
-<MenuItem Name="RedoMenu" Header="{Binding Actions[edit/redo].Label}" InputGesture="{Binding Actions[edit/redo].InputGesture}" Command="{Binding Actions[edit/redo]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Redo}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Copy lines" InputGesture="{Binding Actions[grid/copy].InputGesture}" Command="{Binding Actions[grid/copy]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Copy}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Cut lines" InputGesture="{Binding Actions[grid/cut].InputGesture}" Command="{Binding Actions[grid/cut]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Cut}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Paste lines" InputGesture="{Binding Actions[grid/paste].InputGesture}" Command="{Binding Actions[grid/paste]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Paste}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="OptionsMenu" Header="Options…" InputGesture="{Binding Actions[app/options].InputGesture}" Command="{Binding Actions[app/options]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="Options" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="UndoMenu" Header="{Binding Actions[edit/undo].Label}" InputGesture="{Binding Actions[edit/undo].InputGesture}" Command="{Binding Actions[edit/undo]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="Undo" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="RedoMenu" Header="{Binding Actions[edit/redo].Label}" InputGesture="{Binding Actions[edit/redo].InputGesture}" Command="{Binding Actions[edit/redo]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="Redo" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Copy lines" InputGesture="{Binding Actions[grid/copy].InputGesture}" Command="{Binding Actions[grid/copy]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="Copy" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Cut lines" InputGesture="{Binding Actions[grid/cut].InputGesture}" Command="{Binding Actions[grid/cut]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="Cut" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Paste lines" InputGesture="{Binding Actions[grid/paste].InputGesture}" Command="{Binding Actions[grid/paste]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="Paste" /></MenuItem.Icon></MenuItem>
 <MenuItem Name="PasteOverMenu" Header="Paste Lines Over…" InputGesture="{Binding Actions[edit/line/paste/over].InputGesture}" Command="{Binding Actions[edit/line/paste/over]}" />
 <MenuItem Name="ShowOriginalMenu" Header="Show Original" ToggleType="CheckBox" IsChecked="{Binding ShowOriginal, Mode=OneWay}" Command="{Binding Actions[edit/show_original]}" />
 <MenuItem Header="Insert Original" Command="{Binding Actions[edit/insert_original]}" InputGesture="{Binding Actions[edit/insert_original].InputGesture}" />
 <MenuItem Header="Revert to original" Command="{Binding Actions[edit/revert]}" InputGesture="{Binding Actions[edit/revert].InputGesture}" />
 <MenuItem Header="Select all lines" InputGesture="{Binding Actions[grid/select-all].InputGesture}" Command="{Binding Actions[grid/select-all]}" />
-<MenuItem Name="SelectLinesMenu" Header="Select Lines…" InputGesture="{Binding Actions[tool/line/select].InputGesture}" Command="{Binding Actions[tool/line/select]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.SelectLines}" /></MenuItem.Icon></MenuItem>
-<MenuItem Name="SelectVisibleMenu" Header="Select visible lines" InputGesture="{Binding Actions[subtitle/select/visible].InputGesture}" Command="{Binding Actions[subtitle/select/visible]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.SelectVisible}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="SelectLinesMenu" Header="Select Lines…" InputGesture="{Binding Actions[tool/line/select].InputGesture}" Command="{Binding Actions[tool/line/select]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="SelectLines" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="SelectVisibleMenu" Header="Select visible lines" InputGesture="{Binding Actions[subtitle/select/visible].InputGesture}" Command="{Binding Actions[subtitle/select/visible]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="SelectVisible" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Clear line text" InputGesture="{Binding Actions[edit/clear].InputGesture}" Command="{Binding Actions[edit/clear]}" />
 <MenuItem Header="Clear visible text" InputGesture="{Binding Actions[edit/clear/text].InputGesture}" Command="{Binding Actions[edit/clear/text]}" />
 <MenuItem Header="Color Control Center…" Command="{Binding Actions[edit/color/control_center]}" InputGesture="{Binding Actions[edit/color/control_center].InputGesture}" />
 <MenuItem Header="Insert Color Value…" Command="{Binding Actions[edit/color/insert_value]}" InputGesture="{Binding Actions[edit/color/insert_value].InputGesture}" />
 <MenuItem Header="Subtitle Gradients…" Command="{Binding Actions[edit/mangetsu/gradient]}" InputGesture="{Binding Actions[edit/mangetsu/gradient].InputGesture}" />
 <MenuItem Header="Mangetsu Chat Style…" Command="{Binding Actions[edit/chat/style]}" InputGesture="{Binding Actions[edit/chat/style].InputGesture}" />
-<MenuItem Header="Find…" InputGesture="{Binding Actions[edit/find].InputGesture}" Command="{Binding Actions[edit/find]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Find}" /></MenuItem.Icon></MenuItem>
-<MenuItem Name="FindNextMenu" Header="Find next" InputGesture="{Binding Actions[subtitle/find/next].InputGesture}" Command="{Binding Actions[subtitle/find/next]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.FindNext}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Find / Replace…" InputGesture="{Binding Actions[edit/find_replace].InputGesture}" Command="{Binding Actions[edit/find_replace]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Replace}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Find…" InputGesture="{Binding Actions[edit/find].InputGesture}" Command="{Binding Actions[edit/find]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="Find" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="FindNextMenu" Header="Find next" InputGesture="{Binding Actions[subtitle/find/next].InputGesture}" Command="{Binding Actions[subtitle/find/next]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="FindNext" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Find / Replace…" InputGesture="{Binding Actions[edit/find_replace].InputGesture}" Command="{Binding Actions[edit/find_replace]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="Replace" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Cancel background operation" Command="{Binding Actions[editor/cancel-operation]}" />
 </MenuItem>
 <MenuItem Name="SubtitleMenu" Header="Subtitle">
@@ -138,7 +138,7 @@
 <MenuItem Header="Insert before at video time" Command="{Binding Actions[subtitle/insert/before/videotime]}" InputGesture="{Binding Actions[subtitle/insert/before/videotime].InputGesture}" />
 <MenuItem Header="Insert after at video time" Command="{Binding Actions[subtitle/insert/after/videotime]}" InputGesture="{Binding Actions[subtitle/insert/after/videotime].InputGesture}" />
 <MenuItem Header="Duplicate" InputGesture="{Binding Actions[grid/duplicate].InputGesture}" Command="{Binding Actions[grid/duplicate]}" />
-<MenuItem Header="Delete selected" InputGesture="{Binding Actions[grid/delete].InputGesture}" Command="{Binding Actions[grid/delete]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Delete}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Delete selected" InputGesture="{Binding Actions[grid/delete].InputGesture}" Command="{Binding Actions[grid/delete]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="Delete" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Comment / Uncomment Lines" InputGesture="{Binding Actions[grid/toggle-comment].InputGesture}" Command="{Binding Actions[grid/toggle-comment]}" />
 <MenuItem Header="Invert Comment Flags" InputGesture="{Binding Actions[edit/line/comment/invert].InputGesture}" Command="{Binding Actions[edit/line/comment/invert]}" />
 <MenuItem Header="Split at text cursor">
@@ -157,7 +157,7 @@
 <MenuItem Header="As karaoke" InputGesture="{Binding Actions[edit/line/join/as_karaoke].InputGesture}" Command="{Binding Actions[edit/line/join/as_karaoke]}" />
 <MenuItem Header="With line breaks" InputGesture="{Binding Actions[grid/join].InputGesture}" Command="{Binding Actions[grid/join]}" />
 </MenuItem>
-<MenuItem Header="Swap selected lines" InputGesture="{Binding Actions[grid/swap].InputGesture}" Command="{Binding Actions[grid/swap]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.StyleSort}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Swap selected lines" InputGesture="{Binding Actions[grid/swap].InputGesture}" Command="{Binding Actions[grid/swap]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="StyleSort" /></MenuItem.Icon></MenuItem>
 <MenuItem Name="SortAllLinesMenu" Header="Sort all lines">
 <MenuItem Header="By start" InputGesture="{Binding Actions[grid/sort/start].InputGesture}" Command="{Binding Actions[grid/sort/start]}" />
 <MenuItem Header="By end" InputGesture="{Binding Actions[grid/sort/end].InputGesture}" Command="{Binding Actions[grid/sort/end]}" />
@@ -180,9 +180,9 @@
 </MenuItem>
 <MenuItem Header="Move up" InputGesture="{Binding Actions[grid/move/up].InputGesture}" Command="{Binding Actions[grid/move/up]}" />
 <MenuItem Header="Move down" InputGesture="{Binding Actions[grid/move/down].InputGesture}" Command="{Binding Actions[grid/move/down]}" />
-<MenuItem Header="Styles Manager…" InputGesture="{Binding Actions[styles/manage].InputGesture}" Command="{Binding Actions[styles/manage]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.StylesManager}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Select Lines…" InputGesture="{Binding Actions[tool/line/select].InputGesture}" Command="{Binding Actions[tool/line/select]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.SelectLines}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Select visible lines" InputGesture="{Binding Actions[subtitle/select/visible].InputGesture}" Command="{Binding Actions[subtitle/select/visible]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.SelectVisible}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Styles Manager…" InputGesture="{Binding Actions[styles/manage].InputGesture}" Command="{Binding Actions[styles/manage]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="StylesManager" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Select Lines…" InputGesture="{Binding Actions[tool/line/select].InputGesture}" Command="{Binding Actions[tool/line/select]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="SelectLines" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Select visible lines" InputGesture="{Binding Actions[subtitle/select/visible].InputGesture}" Command="{Binding Actions[subtitle/select/visible]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="SelectVisible" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Line folds">
 <MenuItem Header="Create fold" Command="{Binding Actions[grid/fold/create]}" InputGesture="{Binding Actions[grid/fold/create].InputGesture}" />
 <MenuItem Header="Toggle fold" Command="{Binding Actions[grid/fold/toggle]}" InputGesture="{Binding Actions[grid/fold/toggle].InputGesture}" />
@@ -193,15 +193,15 @@
 <MenuItem Header="Collapse all folds" Command="{Binding Actions[grid/fold/close_all]}" InputGesture="{Binding Actions[grid/fold/close_all].InputGesture}" />
 <MenuItem Header="Remove all folds" Command="{Binding Actions[grid/fold/clear_all]}" InputGesture="{Binding Actions[grid/fold/clear_all].InputGesture}" />
 </MenuItem>
-<MenuItem Header="Script Info…" InputGesture="{Binding Actions[script-info/edit].InputGesture}" Command="{Binding Actions[script-info/edit]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ScriptProperties}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Script Info…" InputGesture="{Binding Actions[script-info/edit].InputGesture}" Command="{Binding Actions[script-info/edit]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="ScriptProperties" /></MenuItem.Icon></MenuItem>
 </MenuItem>
 <MenuItem Header="Timing">
-<MenuItem Name="ShiftTimesMenu" Header="Shift Times…" InputGesture="{Binding Actions[time/shift].InputGesture}" Command="{Binding Actions[time/shift]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ShiftTimes}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="ShiftTimesMenu" Header="Shift Times…" InputGesture="{Binding Actions[time/shift].InputGesture}" Command="{Binding Actions[time/shift]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="ShiftTimes" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Make continuous"><MenuItem Header="Change starts" Command="{Binding Actions[time/continuous/start]}" /><MenuItem Header="Change ends" Command="{Binding Actions[time/continuous/end]}" /></MenuItem>
 <MenuItem Header="Snap starts to video" InputGesture="{Binding Actions[time/snap/start_video].InputGesture}" Command="{Binding Actions[time/snap/start_video]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.StartToVideo}" Foreground="{DynamicResource IconTimingStartBrush}" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Snap ends to video" InputGesture="{Binding Actions[time/snap/end_video].InputGesture}" Command="{Binding Actions[time/snap/end_video]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.EndToVideo}" Foreground="{DynamicResource IconTimingEndBrush}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Snap to scene" InputGesture="{Binding Actions[time/snap/scene].InputGesture}" Command="{Binding Actions[time/snap/scene]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.SnapScene}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Shift selection to current frame" InputGesture="{Binding Actions[time/frame/current].InputGesture}" Command="{Binding Actions[time/frame/current]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ShiftToFrame}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Snap to scene" InputGesture="{Binding Actions[time/snap/scene].InputGesture}" Command="{Binding Actions[time/snap/scene]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="SnapScene" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Shift selection to current frame" InputGesture="{Binding Actions[time/frame/current].InputGesture}" Command="{Binding Actions[time/frame/current]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="ShiftToFrame" /></MenuItem.Icon></MenuItem>
 <Separator />
 <MenuItem Header="Set start to current time" InputGesture="{Binding Actions[timing/set-start].InputGesture}" Command="{Binding Actions[timing/set-start]}" />
 <MenuItem Header="Set end to current time" InputGesture="{Binding Actions[timing/set-end].InputGesture}" Command="{Binding Actions[timing/set-end]}" />
@@ -211,17 +211,17 @@
 <MenuItem Header="Next subtitle" InputGesture="{Binding Actions[grid/line/next].InputGesture}" Command="{Binding Actions[grid/line/next]}" />
 </MenuItem>
 <MenuItem Name="VideoMenu" Header="Video">
-<MenuItem Name="OpenVideoMenu" Header="Open video…" InputGesture="{Binding Actions[video/open].InputGesture}" Command="{Binding Actions[video/open]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoOpen}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="OpenVideoMenu" Header="Open video…" InputGesture="{Binding Actions[video/open].InputGesture}" Command="{Binding Actions[video/open]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="VideoOpen" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Open video/audio…" InputGesture="{Binding Actions[media/open].InputGesture}" Command="{Binding Actions[media/open]}" />
 <MenuItem Name="RecentVideoMenu" Header="Recent video" />
-<MenuItem Name="OpenDummyVideoMenu" Header="Use dummy video…" Command="{Binding Actions[video/open/dummy]}" InputGesture="{Binding Actions[video/open/dummy].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoDummy}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="OpenDummyVideoMenu" Header="Use dummy video…" Command="{Binding Actions[video/open/dummy]}" InputGesture="{Binding Actions[video/open/dummy].InputGesture}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="VideoDummy" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Reload video" Command="{Binding Actions[video/reload]}" InputGesture="{Binding Actions[video/reload].InputGesture}" />
-<MenuItem Name="CloseVideoMenu" Header="Close video" InputGesture="{Binding Actions[video/close].InputGesture}" Command="{Binding Actions[video/close]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoClose}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="CloseVideoMenu" Header="Close video" InputGesture="{Binding Actions[video/close].InputGesture}" Command="{Binding Actions[video/close]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="VideoClose" /></MenuItem.Icon></MenuItem>
 <Separator />
 <MenuItem Header="Playback">
 <MenuItem Name="VideoPlayMenu" Header="Play / Pause" ToggleType="CheckBox" IsChecked="{Binding Actions[video/play].IsChecked, Mode=OneWay}" InputGesture="{Binding Actions[video/play].InputGesture}" Command="{Binding Actions[video/play]}" />
 <MenuItem Name="VideoPlayLineMenu" Header="Play current line" InputGesture="{Binding Actions[video/play/line].InputGesture}" Command="{Binding Actions[video/play/line]}" ><MenuItem.Icon><Viewbox Width="16" Height="16"><Canvas Width="24" Height="24" IsHitTestVisible="False"><Path Data="M2.25,5.25 H5.25 V6.75 H3.75 V17.25 H5.25 V18.75 H2.25 Z M18.75,5.25 H21.75 V18.75 H18.75 V17.25 H20.25 V6.75 H18.75 Z" Fill="{DynamicResource VisualToolPrimaryBrush}" /><Path Data="M9.75,6.75 L15.375,12 L9.75,17.25 Z" Fill="{DynamicResource VisualToolDetailBrush}" /></Canvas></Viewbox></MenuItem.Icon></MenuItem>
-<MenuItem Header="Stop" InputGesture="{Binding Actions[video/stop].InputGesture}" Command="{Binding Actions[video/stop]}"><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoPause}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Stop" InputGesture="{Binding Actions[video/stop].InputGesture}" Command="{Binding Actions[video/stop]}"><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="VideoPause" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Playback speed">
   <MenuItem Header="Increase speed" Command="{Binding Actions[video/playback_speed/increase]}" InputGesture="{Binding Actions[video/playback_speed/increase].InputGesture}" />
   <MenuItem Header="Decrease speed" Command="{Binding Actions[video/playback_speed/decrease]}" InputGesture="{Binding Actions[video/playback_speed/decrease].InputGesture}" />
@@ -235,7 +235,7 @@
 <MenuItem Header="Next subtitle boundary" InputGesture="{Binding Actions[video/frame/next/boundary].InputGesture}" Command="{Binding Actions[video/frame/next/boundary]}" />
 <MenuItem Header="Fast jump backward" InputGesture="{Binding Actions[video/frame/prev/large].InputGesture}" Command="{Binding Actions[video/frame/prev/large]}" />
 <MenuItem Header="Fast jump forward" InputGesture="{Binding Actions[video/frame/next/large].InputGesture}" Command="{Binding Actions[video/frame/next/large]}" />
-<MenuItem Name="VideoJumpMenu" Header="Jump to frame or time…" InputGesture="{Binding Actions[video/jump].InputGesture}" Command="{Binding Actions[video/jump]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoJump}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="VideoJumpMenu" Header="Jump to frame or time…" InputGesture="{Binding Actions[video/jump].InputGesture}" Command="{Binding Actions[video/jump]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="VideoJump" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Jump to subtitle start" InputGesture="{Binding Actions[timing/jump-start].InputGesture}" Command="{Binding Actions[timing/jump-start]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoToStart}" Foreground="{DynamicResource IconTimingStartBrush}" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Jump to subtitle end" InputGesture="{Binding Actions[timing/jump-end].InputGesture}" Command="{Binding Actions[timing/jump-end]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoToEnd}" Foreground="{DynamicResource IconTimingEndBrush}" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Previous frame" InputGesture="{Binding Actions[video/frame/previous].InputGesture}" Command="{Binding Actions[video/frame/previous]}" />
@@ -255,27 +255,27 @@
 <MenuItem Name="VideoZoom50Menu" Header="50%" ToggleType="Radio" IsChecked="{Binding Actions[video/zoom/50].IsChecked, Mode=OneWay}" Command="{Binding Actions[video/zoom/50]}" InputGesture="{Binding Actions[video/zoom/50].InputGesture}" />
 <MenuItem Name="VideoZoom100Menu" Header="100%" ToggleType="Radio" IsChecked="{Binding Actions[video/zoom/100].IsChecked, Mode=OneWay}" Command="{Binding Actions[video/zoom/100]}" InputGesture="{Binding Actions[video/zoom/100].InputGesture}" />
 <MenuItem Name="VideoZoom200Menu" Header="200%" ToggleType="Radio" IsChecked="{Binding Actions[video/zoom/200].IsChecked, Mode=OneWay}" Command="{Binding Actions[video/zoom/200]}" InputGesture="{Binding Actions[video/zoom/200].InputGesture}" />
-<MenuItem Name="VideoZoomInMenu" Header="Zoom In" Command="{Binding Actions[video/zoom/in]}" InputGesture="{Binding Actions[video/zoom/in].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ZoomIn}" /></MenuItem.Icon></MenuItem>
-<MenuItem Name="VideoZoomOutMenu" Header="Zoom Out" Command="{Binding Actions[video/zoom/out]}" InputGesture="{Binding Actions[video/zoom/out].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ZoomOut}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="VideoZoomInMenu" Header="Zoom In" Command="{Binding Actions[video/zoom/in]}" InputGesture="{Binding Actions[video/zoom/in].InputGesture}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="ZoomIn" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="VideoZoomOutMenu" Header="Zoom Out" Command="{Binding Actions[video/zoom/out]}" InputGesture="{Binding Actions[video/zoom/out].InputGesture}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="ZoomOut" /></MenuItem.Icon></MenuItem>
 </MenuItem>
 <MenuItem Name="VideoResetPanMenu" Header="Reset Video Pan" Command="{Binding Actions[video/reset_pan]}" InputGesture="{Binding Actions[video/reset_pan].InputGesture}" />
-<MenuItem Name="VideoDetachMenu" Header="Detach Video" ToggleType="CheckBox" IsChecked="{Binding Actions[video/detach].IsChecked, Mode=OneWay}" Command="{Binding Actions[video/detach]}" InputGesture="{Binding Actions[video/detach].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoDetach}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="VideoDetachMenu" Header="Detach Video" ToggleType="CheckBox" IsChecked="{Binding Actions[video/detach].IsChecked, Mode=OneWay}" Command="{Binding Actions[video/detach]}" InputGesture="{Binding Actions[video/detach].InputGesture}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="VideoDetach" /></MenuItem.Icon></MenuItem>
 <MenuItem Name="VideoOverscanMenu" Header="Show overscan mask" ToggleType="CheckBox" IsChecked="{Binding Actions[video/show_overscan].IsChecked, Mode=OneWay}" Command="{Binding Actions[video/show_overscan]}" InputGesture="{Binding Actions[video/show_overscan].InputGesture}" />
 <Separator />
 <MenuItem Name="TimecodesMenu" Header="Timecodes">
-<MenuItem Name="OpenTimecodesMenu" Header="Open timecodes…" Command="{Binding Actions[timecode/open]}" InputGesture="{Binding Actions[timecode/open].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.TimecodesOpen}" /></MenuItem.Icon></MenuItem>
-<MenuItem Name="SaveTimecodesMenu" Header="Save timecodes…" Command="{Binding Actions[timecode/save]}" InputGesture="{Binding Actions[timecode/save].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.TimecodesSave}" /></MenuItem.Icon></MenuItem>
-<MenuItem Name="CloseTimecodesMenu" Header="Close external timecodes" Command="{Binding Actions[timecode/close]}" InputGesture="{Binding Actions[timecode/close].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.TimecodesClose}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="OpenTimecodesMenu" Header="Open timecodes…" Command="{Binding Actions[timecode/open]}" InputGesture="{Binding Actions[timecode/open].InputGesture}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="TimecodesOpen" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="SaveTimecodesMenu" Header="Save timecodes…" Command="{Binding Actions[timecode/save]}" InputGesture="{Binding Actions[timecode/save].InputGesture}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="TimecodesSave" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="CloseTimecodesMenu" Header="Close external timecodes" Command="{Binding Actions[timecode/close]}" InputGesture="{Binding Actions[timecode/close].InputGesture}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="TimecodesClose" /></MenuItem.Icon></MenuItem>
 <MenuItem Name="RecentTimecodesMenu" Header="Recent timecodes" />
 </MenuItem>
 <MenuItem Name="KeyframesMenu" Header="Keyframes">
-<MenuItem Name="OpenKeyframesMenu" Header="Open keyframes…" Command="{Binding Actions[keyframe/open]}" InputGesture="{Binding Actions[keyframe/open].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.KeyframesOpen}" /></MenuItem.Icon></MenuItem>
-<MenuItem Name="SaveKeyframesMenu" Header="Save keyframes…" Command="{Binding Actions[keyframe/save]}" InputGesture="{Binding Actions[keyframe/save].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.KeyframesSave}" /></MenuItem.Icon></MenuItem>
-<MenuItem Name="CloseKeyframesMenu" Header="Close external keyframes" Command="{Binding Actions[keyframe/close]}" InputGesture="{Binding Actions[keyframe/close].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.KeyframesClose}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="OpenKeyframesMenu" Header="Open keyframes…" Command="{Binding Actions[keyframe/open]}" InputGesture="{Binding Actions[keyframe/open].InputGesture}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="KeyframesOpen" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="SaveKeyframesMenu" Header="Save keyframes…" Command="{Binding Actions[keyframe/save]}" InputGesture="{Binding Actions[keyframe/save].InputGesture}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="KeyframesSave" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="CloseKeyframesMenu" Header="Close external keyframes" Command="{Binding Actions[keyframe/close]}" InputGesture="{Binding Actions[keyframe/close].InputGesture}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="KeyframesClose" /></MenuItem.Icon></MenuItem>
 <MenuItem Name="RecentKeyframesMenu" Header="Recent keyframes" />
 </MenuItem>
 <Separator />
-<MenuItem Header="Track motion…" Command="{Binding Actions[video/motion-track]}" InputGesture="{Binding Actions[video/motion-track].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.MotionTrack}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Track motion…" Command="{Binding Actions[video/motion-track]}" InputGesture="{Binding Actions[video/motion-track].InputGesture}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="MotionTrack" /></MenuItem.Icon></MenuItem>
 <MenuItem Name="VideoFrameImageMenu" Header="Frame images">
 <MenuItem Name="FramecopyMenu" Header="copy: Full frame" Command="{Binding Actions[video/frame/copy]}" InputGesture="{Binding Actions[video/frame/copy].InputGesture}" />
 <MenuItem Name="FramecopyrawMenu" Header="copy: Video only" Command="{Binding Actions[video/frame/copy/raw]}" InputGesture="{Binding Actions[video/frame/copy/raw].InputGesture}" />
@@ -304,13 +304,13 @@
 <MenuItem Name="VideoVectorSmoothMenu" Header="Smooth" ToggleType="Radio" IsChecked="{Binding Actions[video/vector/smooth].IsChecked, Mode=OneWay}" Command="{Binding Actions[video/vector/smooth]}" InputGesture="{Binding Actions[video/vector/smooth].InputGesture}" />
 </MenuItem>
 </MenuItem>
-<MenuItem Name="VideoDetailsMenu" Header="Show video details" Command="{Binding Actions[video/details]}" InputGesture="{Binding Actions[video/details].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.VideoDetails}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="VideoDetailsMenu" Header="Show video details" Command="{Binding Actions[video/details]}" InputGesture="{Binding Actions[video/details].InputGesture}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="VideoDetails" /></MenuItem.Icon></MenuItem>
 </MenuItem>
 <MenuItem Name="AudioMenu" Header="Audio">
-<MenuItem Name="OpenAudioMenu" Header="Open audio…" InputGesture="{Binding Actions[audio/open].InputGesture}" Command="{Binding Actions[audio/open]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioOpen}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="OpenAudioMenu" Header="Open audio…" InputGesture="{Binding Actions[audio/open].InputGesture}" Command="{Binding Actions[audio/open]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="AudioOpen" /></MenuItem.Icon></MenuItem>
 <MenuItem Name="AudioFromVideoMenu" Header="Open audio from video" Command="{Binding Actions[audio/open/video]}" InputGesture="{Binding Actions[audio/open/video].InputGesture}" />
 <MenuItem Name="AudioStreamMenu" Header="Select audio stream…" Command="{Binding Actions[audio/stream]}" InputGesture="{Binding Actions[audio/stream].InputGesture}" />
-<MenuItem Name="CloseAudioMenu" Header="Close audio" InputGesture="{Binding Actions[audio/close].InputGesture}" Command="{Binding Actions[audio/close]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioClose}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="CloseAudioMenu" Header="Close audio" InputGesture="{Binding Actions[audio/close].InputGesture}" Command="{Binding Actions[audio/close]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="AudioClose" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Reload audio" Command="{Binding Actions[audio/reload]}" InputGesture="{Binding Actions[audio/reload].InputGesture}" />
 <MenuItem Name="RecentAudioMenu" Header="Recent audio" />
 <Separator />
@@ -321,9 +321,9 @@
 <MenuItem Name="YohaneAutomaticMenu" Header="Automatic Japanese K-Timing…" Command="{Binding Actions[audio/karaoke/automatic]}" InputGesture="{Binding Actions[audio/karaoke/automatic].InputGesture}" />
 <MenuItem Header="Commit Automatic K-Timing" Command="{Binding Actions[karaoke/automatic/apply]}" InputGesture="{Binding Actions[karaoke/automatic/apply].InputGesture}" />
 <MenuItem Header="Discard Automatic K-Timing Review" Command="{Binding Actions[karaoke/automatic/discard]}" />
-<MenuItem Name="KaraokeCancelMenu" Header="Cancel pending karaoke edits" Command="{Binding Actions[karaoke/cancel]}" InputGesture="{Binding Actions[karaoke/cancel].InputGesture}"><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.KaraokeCancel}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="KaraokeCancelMenu" Header="Cancel pending karaoke edits" Command="{Binding Actions[karaoke/cancel]}" InputGesture="{Binding Actions[karaoke/cancel].InputGesture}"><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="KaraokeCancel" /></MenuItem.Icon></MenuItem>
 <MenuItem Name="AudioTimingMenu" Header="Timing">
-<MenuItem Name="AudioCommitMenu" Header="Commit timing" Command="{Binding Actions[audio/commit]}" InputGesture="{Binding Actions[audio/commit].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioCommit}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="AudioCommitMenu" Header="Commit timing" Command="{Binding Actions[audio/commit]}" InputGesture="{Binding Actions[audio/commit].InputGesture}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="AudioCommit" /></MenuItem.Icon></MenuItem>
 <MenuItem Name="AudioCommitStayMenu" Header="Commit and stay" Command="{Binding Actions[audio/commit/stay]}" InputGesture="{Binding Actions[audio/commit/stay].InputGesture}" />
 <MenuItem Header="Commit and next" Command="{Binding Actions[audio/commit/next]}" InputGesture="{Binding Actions[audio/commit/next].InputGesture}" />
 <MenuItem Header="Commit and default next" Command="{Binding Actions[audio/commit/default]}" InputGesture="{Binding Actions[audio/commit/default].InputGesture}" />
@@ -333,10 +333,10 @@
 <MenuItem Name="AudioAutoNextMenu" Header="Next line on commit" ToggleType="CheckBox" IsChecked="{Binding Actions[audio/opt/autonext].IsChecked, Mode=OneWay}" Command="{Binding Actions[audio/opt/autonext]}" InputGesture="{Binding Actions[audio/opt/autonext].InputGesture}" />
 <MenuItem Header="Timing preferences…" Command="{Binding Actions[audio/timing/options]}" />
 <Separator />
-<MenuItem Header="Previous timing line" Command="{Binding Actions[time/prev]}" InputGesture="{Binding Actions[time/prev].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.TimingPrevious}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Next timing line" Command="{Binding Actions[time/next]}" InputGesture="{Binding Actions[time/next].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.TimingNext}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Add lead-in" Command="{Binding Actions[time/lead/in]}" InputGesture="{Binding Actions[time/lead/in].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.LeadIn}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Add lead-out" Command="{Binding Actions[time/lead/out]}" InputGesture="{Binding Actions[time/lead/out].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.LeadOut}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Previous timing line" Command="{Binding Actions[time/prev]}" InputGesture="{Binding Actions[time/prev].InputGesture}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="TimingPrevious" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Next timing line" Command="{Binding Actions[time/next]}" InputGesture="{Binding Actions[time/next].InputGesture}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="TimingNext" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Add lead-in" Command="{Binding Actions[time/lead/in]}" InputGesture="{Binding Actions[time/lead/in].InputGesture}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="LeadIn" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Add lead-out" Command="{Binding Actions[time/lead/out]}" InputGesture="{Binding Actions[time/lead/out].InputGesture}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="LeadOut" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Add lead-in and out" Command="{Binding Actions[time/lead/both]}" InputGesture="{Binding Actions[time/lead/both].InputGesture}" />
 <MenuItem Header="Adjust markers">
 <MenuItem Header="Start −10 ms" Command="{Binding Actions[time/start/decrease]}" InputGesture="{Binding Actions[time/start/decrease].InputGesture}" />
@@ -355,7 +355,7 @@
 <MenuItem Name="AudioSpectrumMenu" Header="Spectrum" ToggleType="Radio" IsChecked="{Binding Actions[audio/view/spectrum].IsChecked, Mode=OneWay}" Command="{Binding Actions[audio/view/spectrum]}" InputGesture="{Binding Actions[audio/view/spectrum].InputGesture}" />
 <MenuItem Name="AudioAutoScrollMenu" Header="Autoscroll to selected line" ToggleType="CheckBox" IsChecked="{Binding Actions[audio/opt/autoscroll].IsChecked, Mode=OneWay}" Command="{Binding Actions[audio/opt/autoscroll]}" InputGesture="{Binding Actions[audio/opt/autoscroll].InputGesture}" />
 <MenuItem Name="AudioLinkMenu" Header="Link amplitude and volume" ToggleType="CheckBox" IsChecked="{Binding Actions[audio/opt/vertical_link].IsChecked, Mode=OneWay}" Command="{Binding Actions[audio/opt/vertical_link]}" InputGesture="{Binding Actions[audio/opt/vertical_link].InputGesture}" />
-<MenuItem Header="Go to selection" Command="{Binding Actions[audio/go_to]}" InputGesture="{Binding Actions[audio/go_to].InputGesture}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioGoTo}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Go to selection" Command="{Binding Actions[audio/go_to]}" InputGesture="{Binding Actions[audio/go_to].InputGesture}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="AudioGoTo" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Center selection start" Command="{Binding Actions[audio/go_to/start]}" InputGesture="{Binding Actions[audio/go_to/start].InputGesture}" />
 <MenuItem Header="Center selection end" Command="{Binding Actions[audio/go_to/end]}" InputGesture="{Binding Actions[audio/go_to/end].InputGesture}" />
 <MenuItem Header="Scroll left" Command="{Binding Actions[audio/scroll/left]}" InputGesture="{Binding Actions[audio/scroll/left].InputGesture}" />
@@ -366,21 +366,21 @@
 <MenuItem Header="Play current line" InputGesture="{Binding Actions[audio/play/line].InputGesture}" Command="{Binding Actions[audio/play/line]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioPlayLine}" Foreground="{DynamicResource IconAudioLineBrush}" /></MenuItem.Icon></MenuItem>
 <MenuItem Name="AudioPlayCurrentMenu" Header="Play captured selection" InputGesture="{Binding Actions[audio/play/current].InputGesture}" Command="{Binding Actions[audio/play/current]}" />
 <MenuItem Header="Play selection or stop" ToggleType="CheckBox" IsChecked="{Binding Actions[audio/play/toggle].IsChecked, Mode=OneWay}" InputGesture="{Binding Actions[audio/play/toggle].InputGesture}" Command="{Binding Actions[audio/play/toggle]}" />
-<MenuItem Header="Stop playback" InputGesture="{Binding Actions[audio/stop].InputGesture}" Command="{Binding Actions[audio/stop]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Stop}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Stop playback" InputGesture="{Binding Actions[audio/stop].InputGesture}" Command="{Binding Actions[audio/stop]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="Stop" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Preview selection">
-<MenuItem Header="500 ms before" InputGesture="{Binding Actions[audio/play/selection/before].InputGesture}" Command="{Binding Actions[audio/play/selection/before]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioPlayBefore}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="500 ms after" InputGesture="{Binding Actions[audio/play/selection/after].InputGesture}" Command="{Binding Actions[audio/play/selection/after]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioPlayAfter}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="First 500 ms" InputGesture="{Binding Actions[audio/play/selection/begin].InputGesture}" Command="{Binding Actions[audio/play/selection/begin]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioPlayBegin}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Last 500 ms" InputGesture="{Binding Actions[audio/play/selection/end].InputGesture}" Command="{Binding Actions[audio/play/selection/end]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioPlayEnd}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="500 ms before" InputGesture="{Binding Actions[audio/play/selection/before].InputGesture}" Command="{Binding Actions[audio/play/selection/before]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="AudioPlayBefore" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="500 ms after" InputGesture="{Binding Actions[audio/play/selection/after].InputGesture}" Command="{Binding Actions[audio/play/selection/after]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="AudioPlayAfter" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="First 500 ms" InputGesture="{Binding Actions[audio/play/selection/begin].InputGesture}" Command="{Binding Actions[audio/play/selection/begin]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="AudioPlayBegin" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Last 500 ms" InputGesture="{Binding Actions[audio/play/selection/end].InputGesture}" Command="{Binding Actions[audio/play/selection/end]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="AudioPlayEnd" /></MenuItem.Icon></MenuItem>
 </MenuItem>
-<MenuItem Header="Play selection to end of audio" InputGesture="{Binding Actions[audio/play/to_end].InputGesture}" Command="{Binding Actions[audio/play/to_end]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioPlayToEnd}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Play selection to end of audio" InputGesture="{Binding Actions[audio/play/to_end].InputGesture}" Command="{Binding Actions[audio/play/to_end]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="AudioPlayToEnd" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Play from cursor" InputGesture="{Binding Actions[audio/play/cursor].InputGesture}" Command="{Binding Actions[audio/play/cursor]}" />
 </MenuItem>
 <MenuItem Header="Zoom in" InputGesture="{Binding Actions[audio/zoom/in].InputGesture}" Command="{Binding Actions[audio/zoom/in]}" />
 <MenuItem Header="Zoom out" InputGesture="{Binding Actions[audio/zoom/out].InputGesture}" Command="{Binding Actions[audio/zoom/out]}" />
 </MenuItem>
 <MenuItem Name="AutomationMacroMenu" Header="Automation" SubmenuOpened="AutomationMenuOpened">
-<MenuItem Header="Automation Manager…" InputGesture="{Binding Actions[automation/manager].InputGesture}" Command="{Binding Actions[automation/manager]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AutomationManager}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Automation Manager…" InputGesture="{Binding Actions[automation/manager].InputGesture}" Command="{Binding Actions[automation/manager]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="AutomationManager" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Rescan autoload" InputGesture="{Binding Actions[automation/rescan].InputGesture}" Command="{Binding Actions[automation/rescan]}" />
 <MenuItem Header="Customize Layout…" InputGesture="{Binding Actions[automation/layout].InputGesture}" Command="{Binding Actions[automation/layout]}" />
 <Separator />
@@ -392,7 +392,7 @@
 <MenuItem Name="HideTagsMenu" Header="Hide tags" ToggleType="Radio" GroupName="GridTagDisplay" IsChecked="{Binding Actions[grid/tags/hide].IsChecked, Mode=OneWay}" InputGesture="{Binding Actions[grid/tags/hide].InputGesture}" Command="{Binding Actions[grid/tags/hide]}" />
 <MenuItem Header="Show Grid Line Breaks" ToggleType="CheckBox" IsChecked="{Binding Actions[grid/display/line-breaks].IsChecked, Mode=OneWay}" Command="{Binding Actions[grid/display/line-breaks]}" />
 <MenuItem Header="Show Mangetsu Metadata" ToggleType="CheckBox" IsChecked="{Binding Actions[grid/display/mangetsu-metadata].IsChecked, Mode=OneWay}" Command="{Binding Actions[grid/display/mangetsu-metadata]}" InputGesture="{Binding Actions[grid/display/mangetsu-metadata].InputGesture}" />
-<MenuItem Header="Cycle tag display" InputGesture="{Binding Actions[grid/tag/cycle_hiding].InputGesture}" Command="{Binding Actions[grid/tag/cycle_hiding]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.TagDisplay}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Cycle tag display" InputGesture="{Binding Actions[grid/tag/cycle_hiding].InputGesture}" Command="{Binding Actions[grid/tag/cycle_hiding]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="TagDisplay" /></MenuItem.Icon></MenuItem>
 </MenuItem>
 <MenuItem Name="ViewDefault" Header="Default" ToggleType="Radio" IsChecked="{Binding Actions[view/default].IsChecked, Mode=OneWay}" InputGesture="{Binding Actions[view/default].InputGesture}" Command="{Binding Actions[view/default]}" />
 <MenuItem Name="ViewAudio" Header="Audio" ToggleType="Radio" IsChecked="{Binding Actions[view/audio].IsChecked, Mode=OneWay}" InputGesture="{Binding Actions[view/audio].InputGesture}" Command="{Binding Actions[view/audio]}" />
@@ -400,7 +400,7 @@
 <MenuItem Name="ViewAudioVideo" Header="Audio + Video" ToggleType="Radio" IsChecked="{Binding Actions[view/audio-video].IsChecked, Mode=OneWay}" InputGesture="{Binding Actions[view/audio-video].InputGesture}" Command="{Binding Actions[view/audio-video]}" />
 <Separator />
 <MenuItem Name="ToolbarMenu" Header="Toolbar" ToggleType="CheckBox" IsChecked="{Binding Actions[app/toggle/toolbar].IsChecked, Mode=OneWay}" Command="{Binding Actions[app/toggle/toolbar]}" />
-<MenuItem Header="Log window…" Command="{Binding Actions[app/log]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Information}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Log window…" Command="{Binding Actions[app/log]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="Information" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Cycle theme" InputGesture="{Binding Actions[view/theme/cycle].InputGesture}" Command="{Binding Actions[view/theme/cycle]}" />
 </MenuItem>
 <MenuItem Name="ToolsMenu" Header="Tools">
@@ -409,39 +409,39 @@
 <MenuItem Name="KanjiTimingMenu" Header="Kanji Timing Copier…" Command="{Binding Actions[tool/time/kanji]}" />
 <MenuItem Name="TranslationAssistantMenu" Header="Translation Assistant…" Command="{Binding Actions[tool/translation_assistant]}" InputGesture="{Binding Actions[tool/translation_assistant].InputGesture}" />
 <MenuItem Name="StylingAssistantMenu" Header="Styling Assistant…" Command="{Binding Actions[tool/style/assistant]}" InputGesture="{Binding Actions[tool/style/assistant].InputGesture}" />
-<MenuItem Name="ResampleMenu" Header="Resample Resolution…" InputGesture="{Binding Actions[tool/resampleres].InputGesture}" Command="{Binding Actions[tool/resampleres]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Resample}" /></MenuItem.Icon></MenuItem>
-<MenuItem Name="FontManagerMenu" Header="Font Manager…" InputGesture="{Binding Actions[tool/font_manager].InputGesture}" Command="{Binding Actions[tool/font_manager]}"><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.FontCollector}" /></MenuItem.Icon></MenuItem>
-<MenuItem Name="FontCollectorMenu" Header="Fonts Collector…" InputGesture="{Binding Actions[tool/font_collector].InputGesture}" Command="{Binding Actions[tool/font_collector]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.FontCollector}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="ResampleMenu" Header="Resample Resolution…" InputGesture="{Binding Actions[tool/resampleres].InputGesture}" Command="{Binding Actions[tool/resampleres]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="Resample" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="FontManagerMenu" Header="Font Manager…" InputGesture="{Binding Actions[tool/font_manager].InputGesture}" Command="{Binding Actions[tool/font_manager]}"><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="FontCollector" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="FontCollectorMenu" Header="Fonts Collector…" InputGesture="{Binding Actions[tool/font_collector].InputGesture}" Command="{Binding Actions[tool/font_collector]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="FontCollector" /></MenuItem.Icon></MenuItem>
 </MenuItem>
 </controls:EditorMainMenu><Grid Name="MainToolbar" help:ContextHelp.Topic="toolbar" MinHeight="42" IsVisible="{Binding ToolbarVisible}" Grid.Row="1" Margin="6,2" ColumnDefinitions="*,Auto" ColumnSpacing="6">
 <ScrollViewer Name="MainActionScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
 <StackPanel Orientation="Horizontal" Spacing="2">
-<Button Command="{Binding Actions[subtitle/new]}" Padding="4,2" ToolTip.Tip="New subtitle"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.New}" /></Button>
-<Button Command="{Binding Actions[subtitle/open]}" Padding="4,2" ToolTip.Tip="Open subtitle"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.Open}" /></Button>
-<Button Command="{Binding Actions[subtitle/save]}" Padding="4,2" ToolTip.Tip="Save subtitle"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.Save}" /></Button>
-<Button Command="{Binding Actions[subtitle/save-as]}" Padding="4,2" ToolTip.Tip="Save subtitle as"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.SaveAs}" /></Button>
-<Button Command="{Binding Actions[edit/undo]}" Padding="4,2" ToolTip.Tip="Undo"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.Undo}" /></Button>
-<Button Command="{Binding Actions[edit/redo]}" Padding="4,2" ToolTip.Tip="Redo"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.Redo}" /></Button>
-<Button Command="{Binding Actions[video/open]}" Padding="4,2" ToolTip.Tip="Open video"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.VideoOpen}" /></Button>
-<Button Command="{Binding Actions[video/close]}" Padding="4,2" ToolTip.Tip="Close video"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.VideoClose}" /></Button>
-<Button Command="{Binding Actions[audio/open]}" Padding="4,2" ToolTip.Tip="Open audio"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.AudioOpen}" /></Button>
-<Button Command="{Binding Actions[audio/close]}" Padding="4,2" ToolTip.Tip="Close audio"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.AudioClose}" /></Button>
-<Button Command="{Binding Actions[video/jump]}" Padding="4,2" ToolTip.Tip="Jump to frame or time"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.VideoJump}" /></Button>
-<Button Command="{Binding Actions[video/zoom/in]}" Padding="4,2" ToolTip.Tip="Zoom video in"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.ZoomIn}" /></Button>
-<Button Command="{Binding Actions[video/zoom/out]}" Padding="4,2" ToolTip.Tip="Zoom video out"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.ZoomOut}" /></Button>
-<Button Command="{Binding Actions[subtitle/select/visible]}" Padding="4,2" ToolTip.Tip="Select visible lines"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.SelectVisible}" /></Button>
-<Button Command="{Binding Actions[time/snap/scene]}" Padding="4,2" ToolTip.Tip="Snap subtitles to scene"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.SnapScene}" /></Button>
-<Button Command="{Binding Actions[time/frame/current]}" Padding="4,2" ToolTip.Tip="Shift selection to current frame"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.ShiftToFrame}" /></Button>
-<Button Command="{Binding Actions[styles/manage]}" Padding="4,2" ToolTip.Tip="Styles Manager"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.StylesManager}" /></Button>
-<Button Command="{Binding Actions[script-info/edit]}" Padding="4,2" ToolTip.Tip="Subtitle properties"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.ScriptProperties}" /></Button>
-<Button Command="{Binding Actions[subtitle/attachment]}" Padding="4,2" ToolTip.Tip="Attachments"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.Attachments}" /></Button>
-<Button Command="{Binding Actions[tool/font_collector]}" Padding="4,2" ToolTip.Tip="Font Collector"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.FontCollector}" /></Button>
-<Button Command="{Binding Actions[drawing/workspace]}" Name="DrawingWorkspaceButton" Padding="4,2" ToolTip.Tip="Drawing workspace" help:ContextHelp.Topic="drawing/workspace" AutomationProperties.Name="Drawing workspace"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.VisualDrawing}" /></Button>
-<Button Command="{Binding Actions[automation/manager]}" Padding="4,2" ToolTip.Tip="Automation Manager"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.AutomationManager}" /></Button>
-<Button Command="{Binding Actions[time/shift]}" Padding="4,2" ToolTip.Tip="Shift times"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.ShiftTimes}" /></Button>
-<Button Command="{Binding Actions[tool/resampleres]}" Padding="4,2" ToolTip.Tip="Resample resolution"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.Resample}" /></Button>
-<Button Command="{Binding Actions[app/options]}" Padding="4,2" ToolTip.Tip="Options"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.Options}" /></Button>
-<Button Command="{Binding Actions[grid/tag/cycle_hiding]}" Padding="4,2" ToolTip.Tip="Cycle tag display"><PathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" Data="{x:Static icons:IconGeometries.TagDisplay}" /></Button>
+<Button Command="{Binding Actions[subtitle/new]}" Padding="4,2" ToolTip.Tip="New subtitle"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="New" /></Button>
+<Button Command="{Binding Actions[subtitle/open]}" Padding="4,2" ToolTip.Tip="Open subtitle"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="Open" /></Button>
+<Button Command="{Binding Actions[subtitle/save]}" Padding="4,2" ToolTip.Tip="Save subtitle"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="Save" /></Button>
+<Button Command="{Binding Actions[subtitle/save-as]}" Padding="4,2" ToolTip.Tip="Save subtitle as"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="SaveAs" /></Button>
+<Button Command="{Binding Actions[edit/undo]}" Padding="4,2" ToolTip.Tip="Undo"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="Undo" /></Button>
+<Button Command="{Binding Actions[edit/redo]}" Padding="4,2" ToolTip.Tip="Redo"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="Redo" /></Button>
+<Button Command="{Binding Actions[video/open]}" Padding="4,2" ToolTip.Tip="Open video"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="VideoOpen" /></Button>
+<Button Command="{Binding Actions[video/close]}" Padding="4,2" ToolTip.Tip="Close video"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="VideoClose" /></Button>
+<Button Command="{Binding Actions[audio/open]}" Padding="4,2" ToolTip.Tip="Open audio"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="AudioOpen" /></Button>
+<Button Command="{Binding Actions[audio/close]}" Padding="4,2" ToolTip.Tip="Close audio"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="AudioClose" /></Button>
+<Button Command="{Binding Actions[video/jump]}" Padding="4,2" ToolTip.Tip="Jump to frame or time"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="VideoJump" /></Button>
+<Button Command="{Binding Actions[video/zoom/in]}" Padding="4,2" ToolTip.Tip="Zoom video in"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="ZoomIn" /></Button>
+<Button Command="{Binding Actions[video/zoom/out]}" Padding="4,2" ToolTip.Tip="Zoom video out"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="ZoomOut" /></Button>
+<Button Command="{Binding Actions[subtitle/select/visible]}" Padding="4,2" ToolTip.Tip="Select visible lines"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="SelectVisible" /></Button>
+<Button Command="{Binding Actions[time/snap/scene]}" Padding="4,2" ToolTip.Tip="Snap subtitles to scene"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="SnapScene" /></Button>
+<Button Command="{Binding Actions[time/frame/current]}" Padding="4,2" ToolTip.Tip="Shift selection to current frame"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="ShiftToFrame" /></Button>
+<Button Command="{Binding Actions[styles/manage]}" Padding="4,2" ToolTip.Tip="Styles Manager"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="StylesManager" /></Button>
+<Button Command="{Binding Actions[script-info/edit]}" Padding="4,2" ToolTip.Tip="Subtitle properties"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="ScriptProperties" /></Button>
+<Button Command="{Binding Actions[subtitle/attachment]}" Padding="4,2" ToolTip.Tip="Attachments"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="Attachments" /></Button>
+<Button Command="{Binding Actions[tool/font_collector]}" Padding="4,2" ToolTip.Tip="Font Collector"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="FontCollector" /></Button>
+<Button Command="{Binding Actions[drawing/workspace]}" Name="DrawingWorkspaceButton" Padding="4,2" ToolTip.Tip="Drawing workspace" help:ContextHelp.Topic="drawing/workspace" AutomationProperties.Name="Drawing workspace"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="VisualDrawing" /></Button>
+<Button Command="{Binding Actions[automation/manager]}" Padding="4,2" ToolTip.Tip="Automation Manager"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="AutomationManager" /></Button>
+<Button Command="{Binding Actions[time/shift]}" Padding="4,2" ToolTip.Tip="Shift times"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="ShiftTimes" /></Button>
+<Button Command="{Binding Actions[tool/resampleres]}" Padding="4,2" ToolTip.Tip="Resample resolution"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="Resample" /></Button>
+<Button Command="{Binding Actions[app/options]}" Padding="4,2" ToolTip.Tip="Options"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="Options" /></Button>
+<Button Command="{Binding Actions[grid/tag/cycle_hiding]}" Padding="4,2" ToolTip.Tip="Cycle tag display"><controls:LayeredPathIcon Width="{Binding ToolbarIconSize}" Height="{Binding ToolbarIconSize}" IconName="TagDisplay" /></Button>
 </StackPanel></ScrollViewer>
 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"><TextBlock Name="VisualToolStatus" MaxWidth="120" Text="{Binding VisualHint}" ToolTip.Tip="{Binding VisualHint}" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource YoakeUiFontSizeTiny}" VerticalAlignment="Center" /><TextBlock MaxWidth="160" Classes="subtitle-counter" Classes.cps-warning="{Binding CharacterCounterWarning}" Classes.cps-error="{Binding CharacterCounterError}" Text="{Binding SubtitleStatusReadout}" ToolTip.Tip="{Binding SubtitleStatusDetails}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" /></StackPanel>
 </Grid></Grid></Border>
@@ -618,25 +618,25 @@
       <Grid Name="AudioHost" help:ContextHelp.Topic="audio.display" RowDefinitions="*">
       <Grid Name="AudioRegion" Margin="3,3,3,2" RowDefinitions="*,14,Auto" RowSpacing="1">
         <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="3" MinHeight="30"><ScrollViewer Name="AudioActionScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><StackPanel Orientation="Horizontal" Spacing="2">
-<Button Command="{Binding Actions[audio/zoom/out]}" Padding="3,1" ToolTip.Tip="Zoom audio out"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ZoomOut}" /></Button><Button Command="{Binding Actions[audio/zoom/in]}" Padding="3,1" ToolTip.Tip="Zoom audio in"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ZoomIn}" /></Button><Button Command="{Binding Actions[time/prev]}" Padding="3,1" ToolTip.Tip="Previous timing line"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.TimingPrevious}" /></Button>
-<Button Command="{Binding Actions[time/next]}" Padding="3,1" ToolTip.Tip="Next timing line"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.TimingNext}" /></Button>
+<Button Command="{Binding Actions[audio/zoom/out]}" Padding="3,1" ToolTip.Tip="Zoom audio out"><controls:LayeredPathIcon Width="16" Height="16" IconName="ZoomOut" /></Button><Button Command="{Binding Actions[audio/zoom/in]}" Padding="3,1" ToolTip.Tip="Zoom audio in"><controls:LayeredPathIcon Width="16" Height="16" IconName="ZoomIn" /></Button><Button Command="{Binding Actions[time/prev]}" Padding="3,1" ToolTip.Tip="Previous timing line"><controls:LayeredPathIcon Width="16" Height="16" IconName="TimingPrevious" /></Button>
+<Button Command="{Binding Actions[time/next]}" Padding="3,1" ToolTip.Tip="Next timing line"><controls:LayeredPathIcon Width="16" Height="16" IconName="TimingNext" /></Button>
 <Button Command="{Binding Actions[audio/play/selection]}" Padding="3,1" ToolTip.Tip="Play selection"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioPlaySelection}" Foreground="{DynamicResource IconAudioSelectionBrush}" /></Button>
 <Button Command="{Binding Actions[audio/play/line]}" Padding="3,1" ToolTip.Tip="Play current line"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioPlayLine}" Foreground="{DynamicResource IconAudioLineBrush}" /></Button>
-<Button Command="{Binding Actions[audio/stop]}" Padding="3,1" ToolTip.Tip="Stop playback"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.Stop}" /></Button>
-<Button Command="{Binding Actions[audio/play/selection/before]}" Padding="3,1" ToolTip.Tip="Play 500 ms before selection"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioPlayBefore}" /></Button>
-<Button Command="{Binding Actions[audio/play/selection/after]}" Padding="3,1" ToolTip.Tip="Play 500 ms after selection"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioPlayAfter}" /></Button>
-<Button Command="{Binding Actions[audio/play/selection/begin]}" Padding="3,1" ToolTip.Tip="Play first 500 ms"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioPlayBegin}" /></Button>
-<Button Command="{Binding Actions[audio/play/selection/end]}" Padding="3,1" ToolTip.Tip="Play last 500 ms"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioPlayEnd}" /></Button>
-<Button Command="{Binding Actions[audio/play/to_end]}" Padding="3,1" ToolTip.Tip="Play selection to end of audio"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioPlayToEnd}" /></Button>
-<Button Command="{Binding Actions[time/lead/in]}" Padding="3,1" ToolTip.Tip="Add lead-in"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.LeadIn}" /></Button>
-<Button Command="{Binding Actions[time/lead/out]}" Padding="3,1" ToolTip.Tip="Add lead-out"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.LeadOut}" /></Button>
-<Button Command="{Binding Actions[audio/commit]}" Padding="3,1" ToolTip.Tip="Commit timing"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioCommit}" /></Button>
-<Button Command="{Binding Actions[audio/go_to]}" Padding="3,1" ToolTip.Tip="Go to selection"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioGoTo}" /></Button>
-<ToggleButton Classes="authoring" IsChecked="{Binding Actions[audio/opt/autocommit].IsChecked, Mode=OneWay}" Command="{Binding Actions[audio/opt/autocommit]}" Padding="3,1" ToolTip.Tip="Auto-commit timing"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioAutocommit}" /></ToggleButton>
-<ToggleButton Classes="authoring" IsChecked="{Binding Actions[audio/opt/autonext].IsChecked, Mode=OneWay}" Command="{Binding Actions[audio/opt/autonext]}" Padding="3,1" ToolTip.Tip="Next line on commit"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioAutonext}" /></ToggleButton>
-<ToggleButton Classes="authoring" IsChecked="{Binding Actions[audio/opt/autoscroll].IsChecked, Mode=OneWay}" Command="{Binding Actions[audio/opt/autoscroll]}" Padding="3,1" ToolTip.Tip="Autoscroll audio"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioAutoscroll}" /></ToggleButton>
-<ToggleButton Classes="authoring" IsChecked="{Binding Actions[audio/opt/spectrum].IsChecked, Mode=OneWay}" Command="{Binding Actions[audio/opt/spectrum]}" Padding="3,1" ToolTip.Tip="Spectrum analyzer"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.AudioSpectrum}" /></ToggleButton>
-<ToggleButton Classes="authoring" Name="KaraokeToggle" IsChecked="{Binding Actions[audio/karaoke].IsChecked, Mode=OneWay}" Command="{Binding Actions[audio/karaoke]}" Padding="3,1" ToolTip.Tip="Toshiki K-Timing"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.KaraokeTiming}" /></ToggleButton>
+<Button Command="{Binding Actions[audio/stop]}" Padding="3,1" ToolTip.Tip="Stop playback"><controls:LayeredPathIcon Width="16" Height="16" IconName="Stop" /></Button>
+<Button Command="{Binding Actions[audio/play/selection/before]}" Padding="3,1" ToolTip.Tip="Play 500 ms before selection"><controls:LayeredPathIcon Width="16" Height="16" IconName="AudioPlayBefore" /></Button>
+<Button Command="{Binding Actions[audio/play/selection/after]}" Padding="3,1" ToolTip.Tip="Play 500 ms after selection"><controls:LayeredPathIcon Width="16" Height="16" IconName="AudioPlayAfter" /></Button>
+<Button Command="{Binding Actions[audio/play/selection/begin]}" Padding="3,1" ToolTip.Tip="Play first 500 ms"><controls:LayeredPathIcon Width="16" Height="16" IconName="AudioPlayBegin" /></Button>
+<Button Command="{Binding Actions[audio/play/selection/end]}" Padding="3,1" ToolTip.Tip="Play last 500 ms"><controls:LayeredPathIcon Width="16" Height="16" IconName="AudioPlayEnd" /></Button>
+<Button Command="{Binding Actions[audio/play/to_end]}" Padding="3,1" ToolTip.Tip="Play selection to end of audio"><controls:LayeredPathIcon Width="16" Height="16" IconName="AudioPlayToEnd" /></Button>
+<Button Command="{Binding Actions[time/lead/in]}" Padding="3,1" ToolTip.Tip="Add lead-in"><controls:LayeredPathIcon Width="16" Height="16" IconName="LeadIn" /></Button>
+<Button Command="{Binding Actions[time/lead/out]}" Padding="3,1" ToolTip.Tip="Add lead-out"><controls:LayeredPathIcon Width="16" Height="16" IconName="LeadOut" /></Button>
+<Button Command="{Binding Actions[audio/commit]}" Padding="3,1" ToolTip.Tip="Commit timing"><controls:LayeredPathIcon Width="16" Height="16" IconName="AudioCommit" /></Button>
+<Button Command="{Binding Actions[audio/go_to]}" Padding="3,1" ToolTip.Tip="Go to selection"><controls:LayeredPathIcon Width="16" Height="16" IconName="AudioGoTo" /></Button>
+<ToggleButton Classes="authoring" IsChecked="{Binding Actions[audio/opt/autocommit].IsChecked, Mode=OneWay}" Command="{Binding Actions[audio/opt/autocommit]}" Padding="3,1" ToolTip.Tip="Auto-commit timing"><controls:LayeredPathIcon Width="16" Height="16" IconName="AudioAutocommit" /></ToggleButton>
+<ToggleButton Classes="authoring" IsChecked="{Binding Actions[audio/opt/autonext].IsChecked, Mode=OneWay}" Command="{Binding Actions[audio/opt/autonext]}" Padding="3,1" ToolTip.Tip="Next line on commit"><controls:LayeredPathIcon Width="16" Height="16" IconName="AudioAutonext" /></ToggleButton>
+<ToggleButton Classes="authoring" IsChecked="{Binding Actions[audio/opt/autoscroll].IsChecked, Mode=OneWay}" Command="{Binding Actions[audio/opt/autoscroll]}" Padding="3,1" ToolTip.Tip="Autoscroll audio"><controls:LayeredPathIcon Width="16" Height="16" IconName="AudioAutoscroll" /></ToggleButton>
+<ToggleButton Classes="authoring" IsChecked="{Binding Actions[audio/opt/spectrum].IsChecked, Mode=OneWay}" Command="{Binding Actions[audio/opt/spectrum]}" Padding="3,1" ToolTip.Tip="Spectrum analyzer"><controls:LayeredPathIcon Width="16" Height="16" IconName="AudioSpectrum" /></ToggleButton>
+<ToggleButton Classes="authoring" Name="KaraokeToggle" IsChecked="{Binding Actions[audio/karaoke].IsChecked, Mode=OneWay}" Command="{Binding Actions[audio/karaoke]}" Padding="3,1" ToolTip.Tip="Toshiki K-Timing"><controls:LayeredPathIcon Width="16" Height="16" IconName="KaraokeTiming" /></ToggleButton>
 <ToggleButton Classes="authoring" Content="Mute" IsChecked="{Binding PlaybackMuted, Mode=TwoWay}" Padding="3,0" ToolTip.Tip="Mute editor playback" />
 <ComboBox Name="AudioMode" Margin="4,0,0,0" SelectedIndex="{Binding AudioDisplayModeIndex, Mode=TwoWay}" Padding="5,0"><ComboBoxItem Content="Waveform" /><ComboBoxItem Content="Spectrogram" /></ComboBox>
 </StackPanel></ScrollViewer><TextBlock Grid.Column="1" MaxWidth="100" Name="AudioStatus" Text="{Binding MediaStatus}" ToolTip.Tip="{Binding MediaStatus}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="{DynamicResource YoakeUiFontSizeTiny}" /></Grid>
@@ -672,7 +672,7 @@
             <ToggleButton Name="SubtitleStrikeoutButton" ContextRequested="DecorationContextRequested" Classes="authoring" IsThreeState="True" IsChecked="{Binding Formatting.Strikeout, Mode=OneWay}" Command="{Binding Actions[text/format/strikeout]}" ToolTip.Tip="Strikeout — right-click for extensions"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.FormatStrikeout}" /></ToggleButton>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Margin="0,0,5,0">
-            <Button Name="SubtitleFontButton" Command="{Binding Actions[text/format/font]}" Padding="5,0" ToolTip.Tip="Font family and size for selection"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.FormatFont}" /></Button>
+            <Button Name="SubtitleFontButton" Command="{Binding Actions[text/format/font]}" Padding="5,0" ToolTip.Tip="Font family and size for selection"><controls:LayeredPathIcon Width="16" Height="16" IconName="FormatFont" /></Button>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="3" Margin="0,0,5,0">
             <controls:AssColorButton Value="{Binding Formatting.Primary}" Label="1" Command="{Binding Actions[text/format/primary]}" ToolTip.Tip="Primary color and alpha at the caret" />
@@ -692,7 +692,7 @@
               </Canvas></Viewbox>
             </Button>
             <Button Name="SubtitleAlignmentButton" Command="{Binding Actions[edit/mangetsu/alignment/cycle]}" ToolTip.Tip="Mangetsu Text Alignment" AutomationProperties.Name="Mangetsu Text Alignment" Padding="5,0"><PathIcon Name="SubtitleAlignmentGlyph" Width="16" Height="16" Data="M3,4 H21 V6 H3 Z M7,9 H17 V11 H7 Z M3,14 H21 V16 H3 Z M7,19 H17 V21 H7 Z" /></Button>
-             <Button Name="SubtitleChatStyleButton" Command="{Binding Actions[edit/chat/style]}" Padding="5,0" ToolTip.Tip="Mangetsu Chat Style" AutomationProperties.Name="Mangetsu Chat Style"><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ChatStyle}" /></Button>
+             <Button Name="SubtitleChatStyleButton" Command="{Binding Actions[edit/chat/style]}" Padding="5,0" ToolTip.Tip="Mangetsu Chat Style" AutomationProperties.Name="Mangetsu Chat Style"><controls:LayeredPathIcon Width="16" Height="16" IconName="ChatStyle" /></Button>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="3" Margin="0,0,4,0">
             <Button Name="JapaneseBracketsButton" IsEnabled="{Binding HasSelectedEvent}" Content="『』" Padding="5,0" ToolTip.Tip="Insert paired Japanese brackets around the selection or at the caret" />
@@ -785,7 +785,7 @@
 </Grid>
 <Grid Name="StyleControls" Width="145" ColumnDefinitions="*,24" ColumnSpacing="2" Margin="0,0,3,0">
 <ComboBox Name="LineStyle" VerticalAlignment="Center" ItemsSource="{Binding LineStyleChoices}" SelectedItem="{Binding EditorDraft.Style, Mode=TwoWay}" HorizontalAlignment="Stretch" Padding="3,0" ToolTip.Tip="Style" MinHeight="{DynamicResource YoakeUiRowHeight}" />
-<Button Grid.Column="1" Command="{Binding Actions[styles/manage]}" Padding="3,0" ToolTip.Tip="Edit selected style in Styles Manager" MinHeight="{DynamicResource YoakeUiRowHeight}"><PathIcon Width="14" Height="14" Data="{x:Static icons:IconGeometries.StylesManager}" /></Button>
+<Button Grid.Column="1" Command="{Binding Actions[styles/manage]}" Padding="3,0" ToolTip.Tip="Edit selected style in Styles Manager" MinHeight="{DynamicResource YoakeUiRowHeight}"><controls:LayeredPathIcon Width="14" Height="14" IconName="StylesManager" /></Button>
 </Grid>
           <Grid Name="MetadataOtherFields" Width="146" ColumnDefinitions="*,24" ColumnSpacing="2" Margin="0,0,3,0">
             <Grid ColumnDefinitions="*,20" VerticalAlignment="Center">
@@ -862,7 +862,7 @@
 <MenuItem Header="Split by karaoke" InputGesture="{Binding Actions[edit/line/split/by_karaoke].InputGesture}" Command="{Binding Actions[edit/line/split/by_karaoke]}" />
 <MenuItem Header="Recombine lines" Command="{Binding Actions[edit/line/recombine]}" InputGesture="{Binding Actions[edit/line/recombine].InputGesture}" />
 <Separator />
-<MenuItem Header="Swap selected lines" InputGesture="{Binding Actions[grid/swap].InputGesture}" Command="{Binding Actions[grid/swap]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.StyleSort}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Swap selected lines" InputGesture="{Binding Actions[grid/swap].InputGesture}" Command="{Binding Actions[grid/swap]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="StyleSort" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Join selected">
 <MenuItem Header="Concatenate" InputGesture="{Binding Actions[edit/line/join/concatenate].InputGesture}" Command="{Binding Actions[edit/line/join/concatenate]}" />
 <MenuItem Header="Keep first text" InputGesture="{Binding Actions[edit/line/join/keep_first].InputGesture}" Command="{Binding Actions[edit/line/join/keep_first]}" />
@@ -883,20 +883,20 @@
 </MenuItem>
 <Separator />
 <MenuItem Header="Timing">
-<MenuItem Header="Shift Times…" InputGesture="{Binding Actions[time/shift].InputGesture}" Command="{Binding Actions[time/shift]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ShiftTimes}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Shift Times…" InputGesture="{Binding Actions[time/shift].InputGesture}" Command="{Binding Actions[time/shift]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="ShiftTimes" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Make starts continuous" Command="{Binding Actions[time/continuous/start]}" />
 <MenuItem Header="Make ends continuous" Command="{Binding Actions[time/continuous/end]}" />
 <MenuItem Header="Snap starts to video" InputGesture="{Binding Actions[time/snap/start_video].InputGesture}" Command="{Binding Actions[time/snap/start_video]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.StartToVideo}" Foreground="{DynamicResource IconTimingStartBrush}" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Snap ends to video" InputGesture="{Binding Actions[time/snap/end_video].InputGesture}" Command="{Binding Actions[time/snap/end_video]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.EndToVideo}" Foreground="{DynamicResource IconTimingEndBrush}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Snap to scene" InputGesture="{Binding Actions[time/snap/scene].InputGesture}" Command="{Binding Actions[time/snap/scene]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.SnapScene}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Shift to current frame" InputGesture="{Binding Actions[time/frame/current].InputGesture}" Command="{Binding Actions[time/frame/current]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.ShiftToFrame}" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Snap to scene" InputGesture="{Binding Actions[time/snap/scene].InputGesture}" Command="{Binding Actions[time/snap/scene]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="SnapScene" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Shift to current frame" InputGesture="{Binding Actions[time/frame/current].InputGesture}" Command="{Binding Actions[time/frame/current]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="ShiftToFrame" /></MenuItem.Icon></MenuItem>
 </MenuItem>
 <Separator />
 <MenuItem Header="Automatic K-Timing" Command="{Binding Actions[audio/karaoke/automatic/selected]}" InputGesture="{Binding Actions[audio/karaoke/automatic/selected].InputGesture}" />
 <MenuItem Header="Save selected-line audio clip…" Command="{Binding Actions[audio/save/clip]}" InputGesture="{Binding Actions[audio/save/clip].InputGesture}" />
 <Separator />
-<MenuItem Name="SelectLinesContextMenu" Header="Select Lines…" InputGesture="{Binding Actions[tool/line/select].InputGesture}" Command="{Binding Actions[tool/line/select]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.SelectLines}" /></MenuItem.Icon></MenuItem>
-<MenuItem Header="Select visible lines" InputGesture="{Binding Actions[subtitle/select/visible].InputGesture}" Command="{Binding Actions[subtitle/select/visible]}" ><MenuItem.Icon><PathIcon Width="16" Height="16" Data="{x:Static icons:IconGeometries.SelectVisible}" /></MenuItem.Icon></MenuItem>
+<MenuItem Name="SelectLinesContextMenu" Header="Select Lines…" InputGesture="{Binding Actions[tool/line/select].InputGesture}" Command="{Binding Actions[tool/line/select]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="SelectLines" /></MenuItem.Icon></MenuItem>
+<MenuItem Header="Select visible lines" InputGesture="{Binding Actions[subtitle/select/visible].InputGesture}" Command="{Binding Actions[subtitle/select/visible]}" ><MenuItem.Icon><controls:LayeredPathIcon Width="16" Height="16" IconName="SelectVisible" /></MenuItem.Icon></MenuItem>
 <MenuItem Header="Select all lines" InputGesture="{Binding Actions[grid/select-all].InputGesture}" Command="{Binding Actions[grid/select-all]}" />
 <MenuItem Header="Line folds">
 <MenuItem Header="Create fold" Command="{Binding Actions[grid/fold/create]}" InputGesture="{Binding Actions[grid/fold/create].InputGesture}" />

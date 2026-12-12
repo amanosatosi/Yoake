@@ -104,16 +104,16 @@ internal sealed class DrawingWorkspace : Border
         Topic(_contours, "drawing/contours");
         Topic(_components, "drawing/components");
 
-        var toolbar = Row(Button("workspace", "Close", IconGeometries.VisualDrawing), _targets,
-            Button("object", "Object selection", IconGeometries.VisualPosition),
-            Button("contour", "Contour selection", IconGeometries.VisualRectangle),
-            Button("node", "Node selection", IconGeometries.VectorSelect),
-            Button("line", "Line", IconGeometries.VectorLine),
-            Button("cubic", "Cubic", IconGeometries.VectorBicubic), Button("quadratic", "Quadratic", IconGeometries.VectorSmooth),
-            Button("arc", "Arc", IconGeometries.VectorConvert), Button("spline", "B-spline", IconGeometries.VectorFreehand),
-            Button("shape", "Shape", IconGeometries.VisualRectangle), Button("pan", "Pan", IconGeometries.VisualCrosshair),
+        var toolbar = Row(Button("workspace", "Close", nameof(IconGeometries.VisualDrawing)), _targets,
+            Button("object", "Object selection", nameof(IconGeometries.VisualPosition)),
+            Button("contour", "Contour selection", nameof(IconGeometries.VisualRectangle)),
+            Button("node", "Node selection", nameof(IconGeometries.VectorSelect)),
+            Button("line", "Line", nameof(IconGeometries.VectorLine)),
+            Button("cubic", "Cubic", nameof(IconGeometries.VectorBicubic)), Button("quadratic", "Quadratic", nameof(IconGeometries.VectorSmooth)),
+            Button("arc", "Arc", nameof(IconGeometries.VectorConvert)), Button("spline", "B-spline", nameof(IconGeometries.VectorFreehand)),
+            Button("shape", "Shape", nameof(IconGeometries.VisualRectangle)), Button("pan", "Pan", nameof(IconGeometries.VisualCrosshair)),
             Button("fit", "Fit"), Button("reset", "1:1"), Button("snap", "Snap"),
-            Button("undo", "Undo", IconGeometries.Undo), Button("redo", "Redo", IconGeometries.Redo));
+            Button("undo", "Undo", nameof(IconGeometries.Undo)), Button("redo", "Redo", nameof(IconGeometries.Redo)));
         var actions = Row(_format, Button("new", "Insert"), Button("apply", "Apply"), Button("revert", "Revert"),
             Button("components", "Layers"), Button("properties", "Properties"), Button("source", "Source"), Button("preview", "Preview"));
         var top = new StackPanel { Spacing = 2, Children =
@@ -907,10 +907,10 @@ internal sealed class DrawingWorkspace : Border
     private void Status(string message) { _status.Text = message; ToolTip.SetTip(_status, message); }
     private static NumericUpDown Number(decimal value, decimal min, decimal max) =>
         new() { Minimum = min, Maximum = max, Value = value, Increment = 1, FormatString = "0.##", MinWidth = 55 };
-    private Button Button(string id, string label, Geometry? icon = null)
+    private Button Button(string id, string label, string? icon = null)
     {
         var button = new Button { Padding = new Thickness(4, 1), Command = _model.Actions["drawing/" + id],
-            Content = icon is null ? label : new PathIcon { Data = icon, Width = 15, Height = 15 } };
+            Content = icon is null ? label : new LayeredPathIcon { IconName = icon, Width = 15, Height = 15 } };
         ToolTip.SetTip(button, label);
         Avalonia.Automation.AutomationProperties.SetName(button, label);
         return Topic(button, "drawing/" + id);

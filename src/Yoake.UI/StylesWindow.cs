@@ -270,14 +270,14 @@ public sealed class StylesWindow : Window
         menu.Opened+=(_,_)=> 
         {
             var prefix=library?"library/preset/":"script/style/";
-            ContextIconStrip.ActionItem Action(string label,Geometry geometry,string id,bool enabled)
-                =>new(label,geometry,enabled,()=>{Select(library);Invoke(id);});
+            ContextIconStrip.ActionItem Action(string label,Geometry geometry,string id,bool enabled,string? colorIcon=null)
+                =>new(label,geometry,enabled,()=>{Select(library);Invoke(id);},colorIcon);
             var selection=SelectedStyles(library).Length>0;
             strip.Header=ContextIconStrip.Build(menu,[
                 Action("Duplicate",Geometry.Parse("M3,3 L15,3 L15,6 L6,6 L6,18 L3,18 Z M8,8 L21,8 L21,21 L8,21 Z M10,10 L10,19 L19,19 L19,10 Z"),prefix+"duplicate",selection),
-                Action("Move up",IconGeometries.StyleUp,"styles/reorder/up",selection),
-                Action("Move down",IconGeometries.StyleDown,"styles/reorder/down",selection),
-                Action("Delete",IconGeometries.Delete,prefix+"delete",selection)
+                Action("Move up",IconGeometries.StyleUp,"styles/reorder/up",selection,"StyleUp"),
+                Action("Move down",IconGeometries.StyleDown,"styles/reorder/down",selection,"StyleDown"),
+                Action("Delete",IconGeometries.Delete,prefix+"delete",selection,"Delete")
             ]);
         };
     }
@@ -362,7 +362,7 @@ public sealed class StylesWindow : Window
                 if(shared){button.Width=28;button.Margin=new Thickness(0);}
                 Avalonia.Automation.AutomationProperties.SetName(button,label);
             }
-            else{var content=new StackPanel{Orientation=Orientation.Horizontal,Spacing=4};content.Children.Add(icon);content.Children.Add(new TextBlock{Text=label});button.Content=content;}
+            else{var content=new StackPanel{Orientation=Orientation.Horizontal,Spacing=4};content.Children.Add(operation is "undo" or "redo"?new LayeredPathIcon{Width=14,Height=14,IconName=operation=="undo"?"Undo":"Redo"}:icon);content.Children.Add(new TextBlock{Text=label});button.Content=content;}
         }
         if(id=="styles/apply")button.Classes.Add("accent");
         if(id is "library/create" or "library/delete")
