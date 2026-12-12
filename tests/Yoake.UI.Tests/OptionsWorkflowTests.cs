@@ -85,7 +85,13 @@ public sealed partial class EditorWorkflowTests
         Assert.Equal((1920,1080), _model.ScriptResolution);
         Assert.Equal(original,document.Serialize());
         var source = AssDocument.CreateNew();
-        Assert.Equal((1920,1080),ResampleGeometry.ReadResolution(source.GetScriptInfo("PlayResX"),source.GetScriptInfo("PlayResY")));
+        var import = _model.ActiveEditor.PrepareStyleImport(source);
+        Assert.Equal((1920,1080),import.SourceResolution);
+        Assert.Equal(import.SourceResolution,import.DestinationResolution);
+        var imported = _model.ActiveEditor.ApplyStyleImport(import,import.Entries.Select(entry =>
+            new StyleImportChoice(entry.Source,entry.Existing is null ? StyleConflictAction.Add : StyleConflictAction.Replace)).ToArray());
+        Assert.Single(imported);
+        Assert.Equal((1920,1080),_model.ScriptResolution);
     }
 
     [Fact]
