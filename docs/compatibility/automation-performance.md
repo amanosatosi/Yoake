@@ -50,3 +50,23 @@ For normal desktop diagnostics, start Yoake with
 `YOAKE_AUTOMATION_DIAGNOSTICS=1`; summaries appear in the existing Automation log.
 See the architecture contract for phase boundaries and the compatibility ledger
 for remaining API differences and physical-device QA.
+
+## Hot request transport experiment
+
+The default adapter now sends count/read as fixed-size native scalar requests
+and subtitle mutations, karaoke parsing, text metrics and progress/log calls
+as native luabins tuples. Both profiles use the same transport. Dialogs,
+module loading and other cold requests still use JSON; final invocation results
+are unchanged. Both paths share the same managed host handlers. Cancellation
+hooks, private document projection, provenance and undo publication are
+unchanged. The native shim remains the only code touching the Lua stack.
+
+For an A/B run on the same Windows runner and runtime, set
+`YOAKE_AUTOMATION_JSON_REQUESTS=1` before starting the test process to select
+the previous request encoding. Unset it for the candidate. Keep separate
+`YOAKE_AUTOMATION_BENCHMARK_OUTPUT` directories and alternate run order.
+Compare warm run_ms, allocation counts and the exact output/undo assertions.
+`transport.scalar_request` includes the host operation; do not add it to
+`host.subs_read` or `host.subs_count`. Binary decode is reported separately.
+The existing cancellation and GC finalizer tests must pass in both modes.
+No JIT change or speed claim is included in this experiment.

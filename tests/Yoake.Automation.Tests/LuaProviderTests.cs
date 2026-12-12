@@ -1085,6 +1085,47 @@ end)
     }
 
     [Fact]
+    public async Task HotRequestTransportPreservesMutationReadbackAndRollback()
+    {
+        using var script = await Load("""
+aegisub.register_macro('Transport','',function(subs)
+  local n=#subs
+  local line=subs[n]
+  line.text='日本語 မြန်မာ "quote" \\0'
+  line.extra['binary']=string.char(0,128,255)
+  subs[n]=line
+  assert(subs[n].text==line.text)
+  assert(subs[n].extra.binary==line.extra.binary)
+  subs.append(line,line)
+  assert(#subs==n+2)
+  subs.delete({n+1,n+2})
+  assert(#subs==n)
+  assert(not pcall(function() return subs[n+10] end))
+  assert(subs[n].text==line.text)
+  aegisub.set_undo_point('transport')
+end)
+""");
+        var document = Document(); var original = document.Serialize();
+        var editor = new SubtitleEditor(document);
+        var diagnostics = new AutomationDiagnostics();
+        using var subs = new AutomationSubtitleDocument(document);
+        await script.RunAsync(1, Context(subs) with { Diagnostics = diagnostics }, default);
+        var report = diagnostics.Report();
+        if (Environment.GetEnvironmentVariable("YOAKE_AUTOMATION_JSON_REQUESTS") != "1")
+        {
+            Assert.Contains("transport.scalar_request:", report);
+            Assert.Contains("transport.binary_request_decode:", report);
+        }
+        else Assert.Contains("transport.json_parse:", report);
+        Assert.Equal(original, document.Serialize());
+        subs.Commit(editor, "Transport");
+        Assert.Single(document.Events);
+        Assert.Equal("日本語 မြန်မာ \"quote\" \0", document.Events[0].Text);
+        Assert.Equal("evidence", document.Events[0].Get("Future"));
+        editor.Undo.Undo(); Assert.Equal(original, document.Serialize());
+    }
+
+    [Fact]
     public async Task NativeReplyBuffersSurviveHostCallsFromGcFinalizers()
     {
         using var script = await Load("""

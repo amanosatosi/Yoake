@@ -45,7 +45,25 @@ local function measured_receive(started, ...)
   profile.calls = profile.calls + 1
   return receive(...)
 end
+-- Keep the previous request path available for A/B benchmarks. Only the
+-- subtitle/metrics hot path changes; dialogs and loading retain JSON.
+local binary_requests = os.getenv('YOAKE_AUTOMATION_JSON_REQUESTS') ~= '1'
+local binary_ops = {subs_write=true, subs_append=true, subs_insert=true,
+  subs_delete=true, subs_deleterange=true, undo_point=true, karaoke=true,
+  text_extents=true, progress=true, log=true, is_cancelled=true}
 local function host(op, ...)
+  if binary_requests then
+    if op == 'subs_count' or op == 'subs_read' then
+      local code = op == 'subs_count' and 0 or 1
+      if not profile then return receive(transport(code, ...)) end
+      return measured_receive(diagnostic_clock(), transport(code, ...))
+    end
+    if binary_ops[op] then
+      local args = {n=select('#', ...), ...}
+      if not profile then return receive(transport(op, args)) end
+      return measured_receive(diagnostic_clock(), transport(op, args))
+    end
+  end
   local args = {n=select('#', ...), ...}
   local started = profile and diagnostic_clock()
   local request = json({op=op, args=args})

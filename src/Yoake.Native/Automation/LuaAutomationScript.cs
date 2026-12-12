@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -220,14 +221,35 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
                 var script = (LuaAutomationScript)GCHandle.FromIntPtr(owner).Target!;
                 diagnostics = script._invocation?.Diagnostics;
                 started = diagnostics?.Start() ?? 0;
-                var reader = new Utf8JsonReader(new ReadOnlySpan<byte>((void*)request, length));
-                using var json = JsonDocument.ParseValue(ref reader);
-                diagnostics?.Finish("transport.json_parse", started);
-                var root = json.RootElement;
-                var op = root.GetProperty("op").GetString()!;
-                var handling = diagnostics?.Start() ?? 0;
-                var values = script.Handle(op, root.GetProperty("args"));
-                diagnostics?.Finish("host." + op, handling);
+                var bytes = new ReadOnlySpan<byte>((void*)request, length);
+                object?[] values;
+                if (bytes.Length == 0) throw new ArgumentException("Empty Automation request.");
+                if (bytes[0] == (byte)'F')
+                {
+                    var handling = diagnostics?.Start() ?? 0;
+                    values = script.HandleScalar(bytes);
+                    diagnostics?.Finish(bytes[1] == 0 ? "host.subs_count" : "host.subs_read", handling);
+                    diagnostics?.Finish("transport.scalar_request", started);
+                }
+                else if (bytes[0] == 2)
+                {
+                    var (op, args) = AutomationRequest.Decode(bytes);
+                    diagnostics?.Finish("transport.binary_request_decode", started);
+                    var handling = diagnostics?.Start() ?? 0;
+                    values = script.Handle(op, args);
+                    diagnostics?.Finish("host." + op, handling);
+                }
+                else
+                {
+                    var reader = new Utf8JsonReader(bytes);
+                    using var json = JsonDocument.ParseValue(ref reader);
+                    diagnostics?.Finish("transport.json_parse", started);
+                    var root = json.RootElement;
+                    var op = root.GetProperty("op").GetString()!;
+                    var handling = diagnostics?.Start() ?? 0;
+                    values = script.Handle(op, root.GetProperty("args"));
+                    diagnostics?.Finish("host." + op, handling);
+                }
                 var encoding = diagnostics?.Start() ?? 0;
                 data = AutomationReply.Encode(values);
                 diagnostics?.Finish("transport.binary_encode", encoding);
@@ -247,9 +269,39 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
         }
     }
 
-    private object?[] Handle(string op, JsonElement args)
+    private object?[] HandleScalar(ReadOnlySpan<byte> bytes)
     {
-        JsonElement Arg(int i) => args.TryGetProperty(i.ToString(CultureInfo.InvariantCulture), out var v) ? v : default;
+        var subs = _invocation?.Subtitles ?? throw new InvalidOperationException("No active Automation subtitle context.");
+        if (bytes.Length == 2 && bytes[1] == 0) return [subs.Count];
+        if (bytes.Length == 10 && bytes[1] == 1)
+        {
+            var index = BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(bytes[2..]));
+            return ReadSubtitle(subs, CheckedInteger(index));
+        }
+        throw new ArgumentException("Invalid scalar Automation request.");
+    }
+
+    private object?[] ReadSubtitle(AutomationSubtitleDocument subs, int index)
+    {
+        var line = subs.Read(index); var id = ++_nextRead; _reads[id] = line;
+        if (line["class"] is string kind && line["raw"] is string raw)
+        {
+            var key = (kind, raw);
+            if (_templates.TryGetValue(key, out var previous))
+            {
+                if (previous is not null && !previous.SourceFieldNames.SequenceEqual(line.SourceFieldNames)) _templates[key] = null;
+            }
+            else _templates.Add(key, line);
+        }
+        var fields = new Dictionary<string, object?>(line.Fields, StringComparer.Ordinal);
+        if (line["extra"] is IReadOnlyDictionary<string, string> extra)
+            fields["extra"] = extra.ToDictionary(p => AutomationExtraCodec.ToHex(p.Key), p => AutomationExtraCodec.ToHex(p.Value), StringComparer.Ordinal);
+        return [fields, id];
+    }
+
+    private object?[] Handle(string op, AutomationArgument args)
+    {
+        AutomationArgument Arg(int i) => args.TryGetProperty(i.ToString(CultureInfo.InvariantCulture), out var v) ? v : default;
         string Text(int i) => Arg(i).ValueKind is JsonValueKind.String or JsonValueKind.Number ? Arg(i).ToString() : throw new ArgumentException("Expected a string argument.");
         int Index(int i) => Integer(Arg(i));
         var subs = _invocation?.Subtitles;
@@ -334,21 +386,7 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
             case "selection": return [_invocation!.SelectedLines, _invocation.ActiveLine];
             case "subs_count": return [subs!.Count];
             case "subs_script_resolution": return [subs!.ScriptResolution.Width,subs.ScriptResolution.Height];
-            case "subs_read":
-                var line = subs!.Read(Index(1)); var id = ++_nextRead; _reads[id] = line;
-                if (line["class"] is string kind && line["raw"] is string raw)
-                {
-                    var key = (kind, raw);
-                    if (_templates.TryGetValue(key, out var previous))
-                    {
-                        if (previous is not null && !previous.SourceFieldNames.SequenceEqual(line.SourceFieldNames)) _templates[key] = null;
-                    }
-                    else _templates.Add(key, line);
-                }
-                var fields = new Dictionary<string,object?>(line.Fields,StringComparer.Ordinal);
-                if (line["extra"] is IReadOnlyDictionary<string,string> extra)
-                    fields["extra"] = extra.ToDictionary(p => AutomationExtraCodec.ToHex(p.Key),p => AutomationExtraCodec.ToHex(p.Value),StringComparer.Ordinal);
-                return [fields, id];
+            case "subs_read": return ReadSubtitle(subs!, Index(1));
             case "subs_write":
                 subs!.Write(Index(1), Arg(2).ValueKind is JsonValueKind.Null or JsonValueKind.Undefined ? null : Line(Arg(2), Arg(3), writing: true)); return [];
             case "subs_delete":
@@ -399,7 +437,7 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
             case "clipboard_get": return [(services ?? _platformServices)?.ClipboardGet()];
             case "clipboard_set": return [(services ?? _platformServices)?.ClipboardSet(Text(1)) ?? false];
             case "file_dialog_open": case "file_dialog_save":
-                static bool Truth(JsonElement v) => v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined or JsonValueKind.False);
+                static bool Truth(AutomationArgument v) => v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined or JsonValueKind.False);
                 var save = op == "file_dialog_save";
                 var multiple = !save && Truth(Arg(5));
                 var mustExist = !save && (Arg(6).ValueKind is JsonValueKind.Null or JsonValueKind.Undefined || Truth(Arg(6)));
@@ -426,7 +464,7 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
         throw new AutomationDependencyDeferredException();
     }
 
-    private AutomationLine Line(JsonElement table, JsonElement token, bool writing = false)
+    private AutomationLine Line(AutomationArgument table, AutomationArgument token, bool writing = false)
     {
         if (table.ValueKind != JsonValueKind.Object) throw new ArgumentException("Can't convert a non-table value to AssEntry.");
         AutomationLine? template = null;
@@ -454,26 +492,30 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
         return line;
     }
 
-    private static IEnumerable<JsonElement> Values(JsonElement table) => table.EnumerateObject()
+    private static IEnumerable<AutomationArgument> Values(AutomationArgument table) => table.EnumerateObject()
         .Where(p => p.Name != "n").OrderBy(p => int.TryParse(p.Name, out var i) ? i : int.MaxValue).Select(p => p.Value);
-    private static object? Data(JsonElement value) => value.ValueKind switch
+    private static object? Data(AutomationArgument value) => value.ValueKind switch
     {
         JsonValueKind.Object => value.EnumerateObject().ToDictionary(p => p.Name, p => Data(p.Value), StringComparer.Ordinal),
         JsonValueKind.String => value.GetString(), JsonValueKind.Number => value.GetDouble(),
         JsonValueKind.True => true, JsonValueKind.False => false, JsonValueKind.Null => null,
         _ => throw new ArgumentException("Unsupported Automation data value.")
     };
-    private static int Integer(JsonElement element)
+    private static int Integer(AutomationArgument element)
     {
         double n;
         if (element.ValueKind == JsonValueKind.Number) n = element.GetDouble();
         else if (element.ValueKind == JsonValueKind.String && double.TryParse(element.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)) n = parsed;
         else throw new ArgumentException("Expected numeric Automation argument.");
+        return CheckedInteger(n);
+    }
+    private static int CheckedInteger(double n)
+    {
         if (!double.IsFinite(n) || n < int.MinValue || n > int.MaxValue) throw new ArgumentException("Automation integer out of range.");
         return (int)n;
     }
-    private static double? NullableNumber(JsonElement v) => v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
-    private static string? NullableText(JsonElement v) => v.ValueKind is JsonValueKind.String or JsonValueKind.Number ? v.ToString() : null;
+    private static double? NullableNumber(AutomationArgument v) => v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+    private static string? NullableText(AutomationArgument v) => v.ValueKind is JsonValueKind.String or JsonValueKind.Number ? v.ToString() : null;
 
     // Data-only Lua literals. Strings are byte-escaped; input cannot become code.
     private static string Literal(object? value)
@@ -511,7 +553,7 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
         finally { _gate.Release(); }
     }
 
-    [LibraryImport("yoake-automation.dll", EntryPoint = "ya_create_v2")]
+    [LibraryImport("yoake-automation.dll", EntryPoint = "ya_create_v3")]
     private static partial IntPtr Create(IntPtr callback, IntPtr context);
     [LibraryImport("yoake-automation.dll", EntryPoint = "ya_execute", StringMarshalling = StringMarshalling.Utf8)]
     private static partial int Execute(IntPtr runtime, byte[] source, int length, string name, out IntPtr result);
@@ -521,7 +563,7 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
     private static partial void ResetCancellation(IntPtr runtime);
     [LibraryImport("yoake-automation.dll", EntryPoint = "ya_destroy")]
     private static partial void Destroy(IntPtr runtime);
-    [LibraryImport("yoake-automation-modern.dll", EntryPoint = "ya_create_v2")]
+    [LibraryImport("yoake-automation-modern.dll", EntryPoint = "ya_create_v3")]
     private static partial IntPtr CreateModern(IntPtr callback, IntPtr context);
     [LibraryImport("yoake-automation-modern.dll", EntryPoint = "ya_execute", StringMarshalling = StringMarshalling.Utf8)]
     private static partial int ExecuteModern(IntPtr runtime, byte[] source, int length, string name, out IntPtr result);
