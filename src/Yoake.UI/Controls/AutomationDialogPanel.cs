@@ -71,6 +71,17 @@ public sealed class AutomationDialogPanel : UserControl
                             button.Click += (_, _) => { try { entry.Text = Math.Clamp((double)ReadNumber() + delta, low, high).ToString("G17", CultureInfo.InvariantCulture); } catch (ArgumentException e) { _error.Text = e.Message; _error.IsVisible = true; } };
                             Grid.SetColumn(button, direction < 0 ? 1 : 2); panel.Children.Add(button);
                         }
+                        entry.KeyDown += (_,e) =>
+                        {
+                            if(e.Key is not (Key.Up or Key.Down)) return;
+                            try
+                            {
+                                var delta=e.Key==Key.Up?step:-step;
+                                entry.Text=Math.Clamp((double)ReadNumber()+delta,low,high).ToString("G17",CultureInfo.InvariantCulture);
+                            }
+                            catch(ArgumentException error) { _error.Text=error.Message; _error.IsVisible=true; }
+                            e.Handled=true;
+                        };
                         control = panel;
                     }
                     break;
@@ -160,6 +171,8 @@ internal sealed class AutomationComboBox(string[] choices) : ComboBox
         }
         // Reserve room for the arrow, padding and border of the themed control.
         var natural = Math.Min(availableSize.Width, textWidth + 40);
-        return new Size(Math.Max(desired.Width, natural), desired.Height);
+        // Base measurement depends on the current selection and can exceed our
+        // natural width (template padding). Keep the width independent of it.
+        return new Size(Math.Min(availableSize.Width, Math.Max(80, natural)), desired.Height);
     }
 }

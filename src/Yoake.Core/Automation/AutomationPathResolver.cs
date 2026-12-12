@@ -200,9 +200,11 @@ public sealed class AutomationPathResolver
             ? "yoake.bundled/" + parts[2] : null;
     }
 
-    private static bool TrustedModule(string name) =>
-        name is "aegisub" or "karaskel" or "karaskel-auto4" or "mangetsu-karaskel" or "moonscript"
-            or "utils" or "utils-auto4" or "unicode" or "unicode-monkeypatch" or "clipboard" or "re" or "lfs" ||
+    private bool TrustedModule(string name) =>
+        // Keep provider-sensitive native wrappers isolated. Legacy authoring
+        // libraries may be customized in master/configured/user include paths.
+        name is "aegisub" or "mangetsu-karaskel" or "moonscript" or "unicode" or "unicode-monkeypatch" or "clipboard" or "re" or "lfs" ||
+        (_modern && name is ("karaskel" or "karaskel-auto4" or "utils" or "utils-auto4")) ||
         name.StartsWith("aegisub.", StringComparison.Ordinal) ||
         name.StartsWith("moonscript.", StringComparison.Ordinal);
 

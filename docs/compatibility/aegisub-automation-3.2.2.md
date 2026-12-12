@@ -111,26 +111,22 @@ The frozen manual is checked alongside source, with these known discrepancies:
   installation/lifetime policy; it is not enabled or claimed as verified here.
   See [pinned recorder](https://raw.githubusercontent.com/LuaJIT/LuaJIT/c6ffc141a8762b41703f9287d63d93622a13dd8f/src/lj_record.c).
 * Modified relative `package.path` templates resolve against the master directory,
-  protecting other document sessions from process CWD changes.
+  protecting other document sessions from process CWD changes. Legacy authoring libraries karaskel, karaskel-auto4, utils and utils-auto4 respect configured/user search order; provider-sensitive wrappers and the Mangetsu adapter remain protected.
 * Extradata now reads escaped and ASS-uuencoded definitions, transports arbitrary Lua bytes as hex, deduplicates key/value pairs, writes escaped definitions and restores references through undo. Unknown or missing references are preserved rather than destroyed. New definitions are emitted only when referenced by a committed checkpoint.
 * Negative deleterange endpoints are rejected instead of reproducing unsigned
   conversion/wraparound. Header/raw class writes are rejected, as in 3.2.2.
-* Multi-argument append validates every argument before changing Yoake's working
-  view. The release's `ObjectAppend` inserts each converted argument immediately,
-  so a Lua `pcall` catching a later conversion error can retain the valid prefix.
-  Yoake's existing atomic validation policy is retained by the grouped fast path.
+* Legacy append and insert-at-end now retain the successfully converted prefix when a later argument fails, as in the release. Uncaught errors still discard the entire run. Modern append retains atomic validation.
 * Returned selection values use Lua numeric-string coercion and ignore nonnumeric
   helpers; invalid/non-dialogue indexes log an error and stop readback as in the
   release. The legacy provider now restores dialogue ordinals for absent selection returns, ignores an active-only return in that case, and retains a surviving active row for an explicit empty selection. Modern provider behavior is unchanged.
 * Lua table-copy helpers lose weak identity; the native bridge now recovers schema
   provenance from exact class/raw fields. Copy/unknown-column and cyclic authoring-helper regressions pass native CI. When identical raw lines have distinct Format schemas, a copied-table mutation is rejected explicitly; original detached tables retain exact schema identity. This rare integrity guard has a native regression.
-* Nonzero GDI spacing uses whole-string shaping plus one space increment per
-  grapheme. 3.2.2 instead measures UTF-16 units individually; Yoake preserves
-  surrogate pairs, combining sequences and complex-script shaping. Zero-spacing
-  uses the same whole-string GDI path as the reference.
+* Legacy `text_extents` now uses the release's per-UTF-16-unit GDI measurement for nonzero spacing; modern/native measurement retains whole-string shaping and grapheme spacing. Zero-spacing uses the whole-string GDI path.
 * Interpreter/provider tests are not packaged application acceptance evidence.
   The expanded actual-window probe checks dialogs, Unicode clipboard, forced loop
   cancellation, full failure traces, interpreter reuse and configured isolated
   export in addition to mutation/selection/undo and actual preview pixels. These workflows passed packaged CI on `473b788`; the final revision must
   also pass its expanded menu and dialog-dismissal assertions. Manager/Add/Save As/reopen and shipped Karaoke Templater are also
   exercised by that probe. Native file-picker interaction remains manual QA; source/provider checks alone do not close those gaps.
+
+The legacy parity pass also keeps dropdown desired width independent of selected item, and handles Up/Down on stepped float editors. The omitted stepped-float bounds policy remains unchanged pending a wxWidgets runtime comparison; JIT remains disabled pending a verified cancellation-safe implementation.

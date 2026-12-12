@@ -359,12 +359,23 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
                 var table = Arg(1); var provenance = Arg(2); var count = table.GetProperty("n").GetInt32();
                 var offset = op == "subs_insert" ? 2 : 1;
                 List<AutomationLine> lines = [];
-                for (var i = offset; i <= count; i++)
+                var legacyAppend = !_paths.IsModern && (op == "subs_append" ||
+                    op == "subs_insert" && Integer(table.GetProperty("1")) == subs!.Count+1);
+                try
                 {
-                    var key = i.ToString(CultureInfo.InvariantCulture);
-                    lines.Add(Line(table.GetProperty(key), provenance.TryGetProperty(key, out var token) ? token : default, writing: true));
+                    for (var i = offset; i <= count; i++)
+                    {
+                        var key = i.ToString(CultureInfo.InvariantCulture);
+                        lines.Add(Line(table.GetProperty(key), provenance.TryGetProperty(key, out var token) ? token : default, writing: true));
+                    }
                 }
-                if (op == "subs_insert") subs!.Insert(Integer(table.GetProperty("1")), lines.ToArray());
+                catch when (legacyAppend)
+                {
+                    subs!.AppendLegacy(lines.ToArray());
+                    throw;
+                }
+                if (legacyAppend) subs!.AppendLegacy(lines.ToArray());
+                else if (op == "subs_insert") subs!.Insert(Integer(table.GetProperty("1")), lines.ToArray());
                 else subs!.Append(lines.ToArray());
                 return [];
             case "undo_point": subs!.SetUndoPoint(Text(1)); return [];
@@ -383,7 +394,7 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
                 return services?.VideoSize is { } size ? [size.Width, size.Height, size.AspectRatio, size.AspectRatioMode] : [null];
             case "text_extents":
                 var measuredStyle = Line(Arg(1), default); AutomationSubtitleDocument.ValidateStyle(measuredStyle);
-                var metrics = services?.MeasureText(measuredStyle, Text(2)) ?? WindowsAutomationTextMeasurer.Measure(measuredStyle, Text(2));
+                var metrics = services?.MeasureText(measuredStyle, Text(2), !_paths.IsModern) ?? WindowsAutomationTextMeasurer.Measure(measuredStyle, Text(2), legacy: !_paths.IsModern);
                 return [metrics.Width, metrics.Height, metrics.Descent, metrics.ExternalLeading];
             case "clipboard_get": return [(services ?? _platformServices)?.ClipboardGet()];
             case "clipboard_set": return [(services ?? _platformServices)?.ClipboardSet(Text(1)) ?? false];

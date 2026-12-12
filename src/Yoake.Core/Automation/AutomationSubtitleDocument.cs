@@ -159,8 +159,22 @@ public sealed class AutomationSubtitleDocument : IDisposable
     {
         using var measurement = Diagnostics?.Measure("subtitles.append");
         RequireWritable();
-        // Validate all arguments before modifying the working collection.
-        var converted = lines.Select(l => ConvertLine(l, null)).ToArray();
+        AppendConverted(lines.Select(l => ConvertLine(l,null)).ToArray());
+    }
+
+    public void AppendLegacy(params AutomationLine[] lines)
+    {
+        using var measurement = Diagnostics?.Measure("subtitles.append");
+        RequireWritable();
+        // Aegisub appends the valid prefix before a later conversion error.
+        // Keep the grouped fast path for normal multi-line KFX generation.
+        var converted = new List<Entry>(lines.Length);
+        try { foreach (var line in lines) converted.Add(ConvertLine(line,null)); }
+        finally { AppendConverted(converted.ToArray()); }
+    }
+
+    private void AppendConverted(Entry[] converted)
+    {
         for (var start = 0; start < converted.Length;)
         {
             var group = converted[start].Group;

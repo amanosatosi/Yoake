@@ -54,6 +54,7 @@ public interface IAutomationHostServices
     AutomationVideoSize? VideoSize { get; }
     IReadOnlyList<int> Keyframes { get; }
     AutomationTextMetrics MeasureText(AutomationLine style, string text);
+    AutomationTextMetrics MeasureText(AutomationLine style, string text, bool legacy) => MeasureText(style,text);
     string Translate(string text);
     string DecodePath(string path) => path;
     string? ClipboardGet();

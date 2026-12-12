@@ -238,6 +238,24 @@ end, function() return true,"Dynamic help" end, function() return true end)
     }
 
     [Fact]
+    public async Task LegacyAppendRetainsValidPrefixWhenLaterArgumentFails()
+    {
+        using var script=await Load("""
+aegisub.register_macro("Append","",function(subs)
+  local line=subs[2]
+  local n=#subs
+  assert(not pcall(subs.append,line,{class='invalid'}))
+  assert(#subs==n+1)
+  assert(not pcall(subs.insert,#subs+1,line,false))
+  assert(#subs==n+2)
+end)
+""");
+        using var subs=new AutomationSubtitleDocument(Document());
+        await script.RunAsync(1,Context(subs),default);
+        Assert.Equal(4,subs.Count);
+    }
+
+    [Fact]
     public async Task LegacyExtraDataSupportsArbitraryLuaBytesAndNoReturnSelection()
     {
         using var script = await Load("""
@@ -973,6 +991,19 @@ end)
     }
 
     [Fact]
+    public void LegacyGdiSpacingEqualsSumOfIndividualUtf16Measurements()
+    {
+        using var subs=new AutomationSubtitleDocument(AssDocument.CreateEmpty());
+        var style=Enumerable.Range(1,subs.Count).Select(subs.Read).Single(l=>Equals(l["class"],"style"));
+        style["scale_x"]=100;style["scale_y"]=100;style["spacing"]=0;
+        const string text="AVá日本語";
+        var individual=text.Sum(ch=>WindowsAutomationTextMeasurer.Measure(style,ch.ToString(),legacy:true).Width);
+        style["spacing"]=3;
+        var legacy=WindowsAutomationTextMeasurer.Measure(style,text,legacy:true);
+        Assert.Equal(individual+3*text.Length,legacy.Width,8);
+    }
+
+    [Fact]
     public void GdiMetricsApplyScalingAndSpacingWithoutSplittingGraphemes()
     {
         using var subs = new AutomationSubtitleDocument(AssDocument.CreateEmpty());
@@ -1095,6 +1126,7 @@ end)
         public AutomationVideoSize? VideoSize => null;
         public IReadOnlyList<int> Keyframes => [];
         public AutomationTextMetrics MeasureText(AutomationLine style, string text) => WindowsAutomationTextMeasurer.Measure(style, text);
+        public AutomationTextMetrics MeasureText(AutomationLine style, string text, bool legacy) => WindowsAutomationTextMeasurer.Measure(style,text,legacy);
         public string Translate(string text) => text;
         public string DecodePath(string path) => paths?.DecodePath(path) ?? path;
         public string? ClipboardGet() => _clipboard;
