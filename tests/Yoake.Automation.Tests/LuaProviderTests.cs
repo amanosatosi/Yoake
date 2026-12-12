@@ -1091,7 +1091,7 @@ end)
 aegisub.register_macro('Transport','',function(subs)
   local n=#subs
   local line=subs[n]
-  line.text='日本語 မြန်မာ "quote" \\0'
+  line.text='日本語 မြန်မာ "quote" \0'
   line.extra['binary']=string.char(0,128,255)
   subs[n]=line
   assert(subs[n].text==line.text)
