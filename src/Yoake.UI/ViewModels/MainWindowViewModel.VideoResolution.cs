@@ -57,7 +57,7 @@ public sealed partial class MainWindowViewModel
                     : ["Leave resolution as it is", "Set to video resolution (headers only)", "Resample script"];
                 var choice = await scriptDialog.ChooseVideoResolutionAsync("Resolution mismatch",
                     $"Video resolution: {Format(storage)}\nScript resolution: {Format(script)}",
-                    Math.Clamp(_lastPlayResChoice, 0, choices.Length - 1), token);
+                    choices, Math.Clamp(_lastPlayResChoice, 0, choices.Length - 1), token);
                 if (choice >= 0 && choice < choices.Length)
                 {
                     _lastPlayResChoice = choice;

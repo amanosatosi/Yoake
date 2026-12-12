@@ -14,11 +14,15 @@ public sealed class LayeredPathIcon : Control
         AvaloniaProperty.Register<LayeredPathIcon, string>(nameof(IconName), "");
     public string IconName { get => GetValue(IconNameProperty); set => SetValue(IconNameProperty, value); }
 
-    public LayeredPathIcon() { IsHitTestVisible = false; }
+    public LayeredPathIcon()
+    {
+        IsHitTestVisible = false;
+        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+    }
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == IconNameProperty || change.Property == ActualThemeVariantProperty ||
+        if (change.Property == IconNameProperty ||
             change.Property == IsEffectivelyEnabledProperty)
             InvalidateVisual();
     }

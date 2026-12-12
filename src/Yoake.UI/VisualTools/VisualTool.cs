@@ -128,7 +128,7 @@ public sealed class VisualCanvas(DrawingContext drawing,VisualToolContext contex
     }
     public void PositionConnector(AssPoint a,AssPoint b,bool arrow)
     {
-        var start=Screen(a);var end=Screen(b);var d=end-start;
+        var start=Screen(a);var end=Screen(b);var d=new Vector(end.X-start.X,end.Y-start.Y);
         var gap=Context.Model.VisualHandleSize*.75+4;
         var head=arrow?10d:0d;
         if(d.Length<=2*gap+head)return;
