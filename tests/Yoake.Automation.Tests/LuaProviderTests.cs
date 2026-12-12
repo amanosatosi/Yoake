@@ -238,6 +238,32 @@ end, function() return true,"Dynamic help" end, function() return true end)
     }
 
     [Fact]
+    public async Task LegacyExtraDataSupportsArbitraryLuaBytesAndNoReturnSelection()
+    {
+        using var script = await Load("""
+aegisub.register_macro("Extra","",function(subs,sel)
+  local line=subs[sel[1]]
+  line.extra["key"]=string.char(0,255,128,42)
+  line.extra["日本語"]="မြန်မာ"
+  subs[sel[1]]=line
+  assert(subs[sel[1]].extra.key==string.char(0,255,128,42))
+  local inserted=subs[sel[1]]; inserted.text="inserted"; subs.insert(sel[1],inserted)
+  return nil,3
+end)
+""");
+        var doc=Document(); var editor=new SubtitleEditor(doc); var before=doc.Serialize();
+        using var subs=new AutomationSubtitleDocument(doc);
+        var result=await script.RunAsync(1,Context(subs),default);
+        Assert.Equal(new[]{2},result.Selection); Assert.Equal(2,result.ActiveLine);
+        subs.Commit(editor,"Extra");
+        using var reopened=new AutomationSubtitleDocument(AssDocument.Parse(doc.Serialize()));
+        var extra=Assert.IsType<Dictionary<string,string>>(reopened.Read(2)["extra"]);
+        Assert.Equal(new byte[]{0,255,128,42},AutomationExtraCodec.ToBytes(extra["key"]));
+        Assert.Equal("မြန်မာ",extra["日本語"]);
+        editor.Undo.Undo(); Assert.Equal(before,doc.Serialize());
+    }
+
+    [Fact]
     public async Task NativeErrorsRetainTracebackAndDiscardWorkingChanges()
     {
         using var script = await Load("""

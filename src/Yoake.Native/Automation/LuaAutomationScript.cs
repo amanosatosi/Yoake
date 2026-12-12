@@ -95,7 +95,7 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
         if (json.RootElement.TryGetProperty("first", out var first) && first.ValueKind == JsonValueKind.Object)
             selection = first.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.Number).Select(p => Integer(p.Value)).ToArray();
         if (json.RootElement.TryGetProperty("second", out var second) && second.ValueKind == JsonValueKind.Number) active = Integer(second);
-        if (active is < 0 || active > invocation.Subtitles.Count)
+        if (active is < 1 || active > invocation.Subtitles.Count)
         {
             invocation.Services.Log($"Active row {active} is out of bounds; retaining the original active row.\n", 1);
             active = invocation.ActiveLine;
@@ -121,6 +121,8 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
                 active = valid.Contains(preferred) ? preferred : valid[0];
             }
         }
+        if (!_paths.IsModern)
+            return invocation.Subtitles.ResolveLegacySelection(invocation.SelectedLines, invocation.ActiveLine, selection, active);
         return new(selection, active);
     }
 
@@ -343,7 +345,10 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
                     }
                     else _templates.Add(key, line);
                 }
-                return [line.Fields, id];
+                var fields = new Dictionary<string,object?>(line.Fields,StringComparer.Ordinal);
+                if (line["extra"] is IReadOnlyDictionary<string,string> extra)
+                    fields["extra"] = extra.ToDictionary(p => AutomationExtraCodec.ToHex(p.Key),p => AutomationExtraCodec.ToHex(p.Value),StringComparer.Ordinal);
+                return [fields, id];
             case "subs_write":
                 subs!.Write(Index(1), Arg(2).ValueKind is JsonValueKind.Null or JsonValueKind.Undefined ? null : Line(Arg(2), Arg(3), writing: true)); return [];
             case "subs_delete":
@@ -431,7 +436,7 @@ internal sealed partial class LuaAutomationScript : IAutomationScript
             {
                 JsonValueKind.String => pair.Value.GetString(), JsonValueKind.Number => pair.Value.GetDouble(),
                 JsonValueKind.True => true, JsonValueKind.False => false, JsonValueKind.Null => null,
-                JsonValueKind.Object when pair.Name == "extra" => pair.Value.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.ToString()),
+                JsonValueKind.Object when pair.Name == "extra" => pair.Value.EnumerateObject().ToDictionary(p => AutomationExtraCodec.FromHex(p.Name), p => AutomationExtraCodec.FromHex(p.Value.GetString()!), StringComparer.Ordinal),
                 JsonValueKind.Object => Data(pair.Value),
                 _ => throw new ArgumentException($"Unsupported field '{pair.Name}'.")
             };

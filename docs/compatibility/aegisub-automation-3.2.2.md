@@ -35,7 +35,7 @@ Paths below refer to that exact local source tree, not current Aegisub.
 | File indexes, input selection/active, returned selection | Supported | Core and native index/selection tests pass; identity-restoring undo and returned-index redo are asserted by the actual-window probe. `src/auto4_lua.cpp:selected_rows/operator()`, `automation/tests/automation/selection-set-test.lua` |
 | Subtitle projection: info, styles, dialogue | Supported | Core and real native mutation tests pass. Only these three classes exposed. `src/auto4_lua_assfile.cpp:LuaAssFile/AssEntryToLua/LuaToAssEntry` |
 | Headers, Format, comments outside dialogue, attachments, unknown sections | Intentionally unsupported as Lua line classes | 3.2.2 exposes **only info/style/dialogue**. Yoake must preserve other source lines outside the projection. `src/auto4_lua_assfile.cpp:LuaAssFile/LuaToAssEntry` |
-| Style and dialogue fields, raw/section, extra | Partially supported | Field mapping and no-op lexical preservation implemented; nonempty extradata writes explicitly rejected pending support. `src/auto4_lua_assfile.cpp:AssEntryToLua/LuaToAssEntry`; `margin_b` is read but `margin_t` is written; `relative_to` is read-only compatibility data |
+| Style and dialogue fields, raw/section, extra | Partially supported | Field mapping and no-op lexical preservation implemented; extradata projected and written through the native ASS metadata store. `src/auto4_lua_assfile.cpp:AssEntryToLua/LuaToAssEntry`; `margin_b` is read but `margin_t` is written; `relative_to` is read-only compatibility data |
 | `#subs`, `subs.n`, detached table reads, read-only/expired objects | Supported | Native real-macro length/read tests, validation write rejection and expired userdata after cancellation tests pass. `src/auto4_lua_assfile.cpp:ObjectIndexRead/ObjectGetLen/GetObjPointer` |
 | Positive replace/nil delete; zero append; negative insert | Supported | Core and actual native mutation tests pass, including structured lossless source writeback. `src/auto4_lua_assfile.cpp:ObjectIndexWrite`, `automation/tests/automation/basic-tests.lua` |
 | append grouped by class; insert at n+1 invokes grouped append | Supported | Core class grouping and boundary mutation tests pass; native macro insertion participates in transactional commit. `src/auto4_lua_assfile.cpp:ObjectAppend/ObjectInsert`, `automation/tests/automation/appended-lines.lua` |
@@ -112,8 +112,7 @@ The frozen manual is checked alongside source, with these known discrepancies:
   See [pinned recorder](https://raw.githubusercontent.com/LuaJIT/LuaJIT/c6ffc141a8762b41703f9287d63d93622a13dd8f/src/lj_record.c).
 * Modified relative `package.path` templates resolve against the master directory,
   protecting other document sessions from process CWD changes.
-* Nonempty Aegisub extradata writes are rejected explicitly; unknown source and text
-  remain preserved. Full typed extradata projection is pending.
+* Extradata now reads escaped and ASS-uuencoded definitions, transports arbitrary Lua bytes as hex, deduplicates key/value pairs, writes escaped definitions and restores references through undo. Unknown or missing references are preserved rather than destroyed. New definitions are emitted only when referenced by a committed checkpoint.
 * Negative deleterange endpoints are rejected instead of reproducing unsigned
   conversion/wraparound. Header/raw class writes are rejected, as in 3.2.2.
 * Multi-argument append validates every argument before changing Yoake's working
@@ -122,8 +121,7 @@ The frozen manual is checked alongside source, with these known discrepancies:
   Yoake's existing atomic validation policy is retained by the grouped fast path.
 * Returned selection values use Lua numeric-string coercion and ignore nonnumeric
   helpers; invalid/non-dialogue indexes log an error and stop readback as in the
-  release. An explicit empty selection clears Yoake's active row as well; the
-  release can retain a focused active row outside its empty selected set.
+  release. The legacy provider now restores dialogue ordinals for absent selection returns, ignores an active-only return in that case, and retains a surviving active row for an explicit empty selection. Modern provider behavior is unchanged.
 * Lua table-copy helpers lose weak identity; the native bridge now recovers schema
   provenance from exact class/raw fields. Copy/unknown-column and cyclic authoring-helper regressions pass native CI. When identical raw lines have distinct Format schemas, a copied-table mutation is rejected explicitly; original detached tables retain exact schema identity. This rare integrity guard has a native regression.
 * Nonzero GDI spacing uses whole-string shaping plus one space increment per

@@ -242,11 +242,28 @@ end
 for name in ('class raw section key value comment layer start_time end_time style actor margin_l margin_r margin_t margin_b effect text extra name fontname fontsize color1 color2 color3 color4 bold italic underline strikeout scale_x scale_y spacing angle borderstyle outline shadow align encoding relative_to'):gmatch('%S+') do
   line_fields[name] = true
 end
+-- Extradata may contain arbitrary bytes (e.g. luabins). Hex only this field
+-- across the UTF-8 JSON bridge; scripts still see ordinary Lua strings.
+local function extra_hex(s)
+  return (s:gsub('.',function(c) return string.format('%02X',string.byte(c)) end))
+end
+local function extra_unhex(s)
+  return (s:gsub('..',function(c) return string.char(tonumber(c,16)) end))
+end
 local function line_argument(line)
   if type(line) ~= 'table' then return line end
   local fields = {}
   for key in pairs(line_fields) do
     fields[key] = numeric_fields[key] and number_argument(line[key]) or line[key]
+  end
+  if type(fields.extra)=='table' then
+    local encoded={}
+    for k,v in pairs(fields.extra) do
+      if type(k)=='string' then
+        encoded[extra_hex(k)]=extra_hex((type(v)=='string' or type(v)=='number') and tostring(v) or '')
+      end
+    end
+    fields.extra=encoded
   end
   return fields
 end
@@ -267,6 +284,11 @@ local function subtitles()
     valid()
     if type(key)=='number' then
       local line, id = host('subs_read',key)
+      if type(line.extra)=='table' then
+        local decoded={}
+        for k,v in pairs(line.extra) do decoded[extra_unhex(k)]=extra_unhex(v) end
+        line.extra=decoded
+      end
       provenance[line] = id
       return line
     end
