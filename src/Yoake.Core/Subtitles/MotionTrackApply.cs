@@ -7,6 +7,13 @@ namespace Yoake.Core.Subtitles;
 public static class MotionTrackApply
 {
     private readonly record struct Sample(long Time, double X, double Y, double Scale, double Rotation);
+    public static string RemoveOwned(string source)
+    {
+        foreach(var block in AssTextOperations.Blocks(source).Where(b=>b.Closed).Reverse())
+            if(source[block.Start..block.End].StartsWith("{[yoake motion position]",StringComparison.Ordinal))
+                source=source.Remove(block.Start,block.End-block.Start);
+        return source;
+    }
     public static string Plan(string source, IReadOnlyList<TrackingPoint> points, IReadOnlyList<double> frameTimes,
         int referenceFrame, long start, long end, double scaleX, double scaleY, CancellationToken token = default,
         bool applyScale = false, bool applyRotation = false, bool applyClip = false,

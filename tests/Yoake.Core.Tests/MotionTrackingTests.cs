@@ -6,6 +6,25 @@ namespace Yoake.Core.Tests;
 public sealed class MotionTrackingTests
 {
     [Fact]
+    public void HandoffPreservesPositionScaleAndRotationAcrossMarkerChange()
+    {
+        var accumulated=new TrackingPoint(5,50,60,1,1.2,15);
+        var anchor=new TrackingPoint(5,130,200,1,1,0);
+        Assert.Equal(accumulated,MotionHandoff.Stitch(anchor,anchor,accumulated));
+        var next=MotionHandoff.Stitch(new(6,133,198,1,1.1,5),anchor,accumulated);
+        Assert.Equal(53,next.X,8);Assert.Equal(58,next.Y,8);
+        Assert.Equal(1.32,next.Scale,8);Assert.Equal(20,next.Rotation,8);
+        Assert.Equal(5,MotionHandoff.Target(0,10,new[]{5,8}));
+        Assert.Equal(8,MotionHandoff.Target(10,0,new[]{5,8}));
+        Assert.Equal(8,MotionHandoff.Target(5,10,new[]{5,8}));
+        Assert.Equal(0,MotionHandoff.Target(5,0,new[]{5,8}));
+        TrackingPoint[] raw=[new(0,0,0),new(1,9,9),new(2,2,2),new(3,3,3),new(4,4,4)];
+        var cleaned=MotionHandoff.Clean(raw,new[]{2},MotionCleanup.Linear,.5);
+        Assert.Equal(1,cleaned[1].X,8);Assert.Equal(raw[2],cleaned[2]);
+        Assert.Contains("Adobe After Effects 6.0 Keyframe Data",MotionHandoff.Export(cleaned,0,640,360,24));
+        Assert.Equal(@"{\future(x)}text",MotionTrackApply.RemoveOwned(@"{\future(x)}{[yoake motion position]\pos(~+1,~-2)}text"));
+    }
+    [Fact]
     public void ScaleAndRotationAreEncodedAndConflictingAuthoredStateIsRejected()
     {
         TrackingPoint[] points = [new(0, 40, 40, 1, 1, 0), new(1, 42, 41, 1, 1.1, 5), new(2, 44, 42, 1, 1.2, 10)];

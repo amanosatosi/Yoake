@@ -4,6 +4,8 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using System.Text;
 using Yoake.Core.Commands;
 using Yoake.Core.Media;
 using Yoake.UI.ViewModels;
@@ -17,7 +19,10 @@ public sealed class MotionTrackingWindow : Window
     private readonly TrackingPreview _preview;
     private readonly Slider _frames;
     private readonly TextBlock _status = new(), _frameLabel = new();
-    private readonly NumericUpDown _patternWidth, _patternHeight, _searchWidth, _searchHeight;
+    private readonly NumericUpDown _patternWidth, _searchWidth, _noiseThreshold;
+    private readonly ComboBox _cleanup;
+    private readonly TextBlock _channelStatus=new();
+    private readonly Control _marks;
     private readonly ComboBox _viewable = new() { ItemsSource=new[]{"Fast","Viewable"}, SelectedIndex=0, Width=100 };
     private readonly CheckBox _normalize=new(){Content="Normalize",IsChecked=true}, _trail=new(){Content="Show track trail",IsChecked=true};
     private readonly NumericUpDown _threshold;
@@ -31,15 +36,15 @@ public sealed class MotionTrackingWindow : Window
     public MotionTrackingWindow(MainWindowViewModel model)
     {
         _session = model.MotionTracking ?? throw new InvalidOperationException("No tracking session.");
-        Name = "MotionTrackingWindow"; Title = "Motion Track"; Width = 780; Height = 760; MinWidth = 620; MinHeight = 620;
+        Name = "MotionTrackingWindow"; Title = "Motion Track"; Width = 610; Height = 750; MinWidth = 600; MinHeight = 650; FontSize=12;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var names = new NameScope();
         NameScope.SetNameScope(this, names);
-        var root = new Grid { RowDefinitions = new("Auto,Auto,Auto,Auto,Auto,*,92,Auto"), Margin = new(8), RowSpacing = 5 };
+        var root = new Grid { RowDefinitions = new("Auto,Auto,Auto,Auto,Auto,Auto,*,92,Auto"), Margin = new(6), RowSpacing = 5 };
         void Place(Control c,int row){Grid.SetRow(c,row);root.Children.Add(c);}
         Button Action(string label,string id,string? glyph=null)
         {
-            var button=new Button{Name="MotionTrack_"+id,Content=glyph is null?label:new MotionGlyph(glyph),Command=model.Actions["motion-track/"+id],Padding=new(6,3),MinWidth=30,MinHeight=26};
+            var button=new Button{Name="MotionTrack_"+id,Content=label,Command=model.Actions["motion-track/"+id],Padding=new(7,3),MinWidth=72,MinHeight=24};
             ToolTip.SetTip(button,label);Avalonia.Automation.AutomationProperties.SetName(button,label);names.Register(button.Name!,button);return button;
         }
         Place(_frameLabel,0);
@@ -53,74 +58,100 @@ public sealed class MotionTrackingWindow : Window
         _preview = new TrackingPreview(_session, region => model.Actions["motion-track/pattern"].Execute(region));
         _preview.Name = "MotionTrackPreview";
         names.Register(_preview.Name!, _preview);
-        Place(_preview,5);
+        Place(_preview,6);
         _trail.IsCheckedChanged+=(_,_)=>{_preview.ShowTrail=_trail.IsChecked==true;_preview.InvalidateVisual();};
         _frames = new Slider { Name="MotionTrackTimeline", Minimum = _session.FirstFrame, Maximum = _session.LastFrame, TickFrequency = 1, IsSnapToTickEnabled = true };
         names.Register(_frames.Name!,_frames);
         _frames.PropertyChanged += (_, e) => { if (!_updating && e.Property == Slider.ValueProperty) model.Actions["motion-track/frame"].Execute((int)Math.Round(_frames.Value)); };
-        Place(_frames,2);
+        _marks=new HandoffBar(_session){IsHitTestVisible=false};
+        var timeline=new Grid{Height=28};timeline.Children.Add(_frames);timeline.Children.Add(_marks);Place(timeline,2);
         var transport=new StackPanel{Name="MotionTrackTransport",Orientation=Orientation.Horizontal,Spacing=4};
         names.Register(transport.Name!,transport);
-        _play=new Button{Name="MotionTrackPlay",Content=new MotionGlyph("play"),Padding=new(6,3),MinWidth=30,MinHeight=26};
+        _play=new Button{Name="MotionTrackPlay",Content="Play",Padding=new(7,3),MinWidth=72,MinHeight=24};
         names.Register(_play.Name!,_play);
         _play.Click+=(_,_)=>model.Actions[_session.Busy?"motion-track/stop":"motion-track/play"].Execute(null);
         transport.Children.Add(_play);
-        foreach(var (label,id,glyph) in new[]{("Track to Start","backward","backward"),("Track Previous","backward-frame","backward-frame"),("Track Next","forward-frame","forward-frame"),("Track to End","forward","forward")})
-            transport.Children.Add(Action(label,id,glyph));
-        foreach(var (label,step,glyph) in new[]{("Inspect previous frame without tracking",-1,"previous"),("Inspect next frame without tracking",1,"next")})
-        {
-            var button=new Button{Content=new MotionGlyph(glyph),Padding=new(6,3),MinWidth=30,MinHeight=26};
-            ToolTip.SetTip(button,label);Avalonia.Automation.AutomationProperties.SetName(button,label);
-            button.Click+=(_,_)=>model.Actions["motion-track/frame"].Execute(_session.CurrentFrame+step);transport.Children.Add(button);
-        }
-        transport.Children.Add(Action("Set reference","reference","reference"));Place(transport,3);
-        var settings = new WrapPanel { Orientation = Orientation.Horizontal };
-        _mode = new ComboBox { Width = 165, ItemsSource = new[] { "Movement only", "Movement + rotation", "Movement + size", "Movement + size + rotation" }, SelectedIndex = 0 };
-        _mode.SelectionChanged += (_, _) => { if (!_updating && _mode.SelectedIndex >= 0) model.Actions["motion-track/model"].Execute((MotionModel)_mode.SelectedIndex); };
-        _patternWidth = Number("Pattern W", _session.Region.Width, 8, 256, settings);
-        _patternHeight = Number("H", _session.Region.Height, 8, 256, settings);
-        _searchWidth = Number("Search W", _session.Region.SearchWidth, 12, 512, settings);
-        _searchHeight = Number("H", _session.Region.SearchHeight, 12, 512, settings);
-        settings.Children.Add(new TextBlock{Text="Threshold:",VerticalAlignment=VerticalAlignment.Center,Margin=new(4,0)});
-        _threshold=new NumericUpDown{Value=.75m,Minimum=0,Maximum=1,Increment=.05m,FormatString="0.00",Width=76,Padding=new(3,0)};
-        settings.Children.Add(_threshold);settings.Children.Add(_normalize);
+        foreach(var (label,id) in new[]{("Track to Start","backward"),("Track Previous","backward-frame"),("Track Next","forward-frame"),("Track to End","forward")})
+            transport.Children.Add(Action(label,id));
+        Place(transport,3);
+        var handoff=new StackPanel{Orientation=Orientation.Horizontal,Spacing=4};
+        handoff.Children.Add(Action("Mark Handoff Frame","mark"));handoff.Children.Add(Action("Clear Mark","clear-mark"));Place(handoff,4);
+        var settings=new StackPanel{Spacing=4};
+        StackPanel Row(){var row=new StackPanel{Orientation=Orientation.Horizontal,Spacing=4};settings.Children.Add(row);return row;}
+        void Label(Panel row,string text)=>row.Children.Add(new TextBlock{Text=text,VerticalAlignment=VerticalAlignment.Center});
+        var sizes=Row();
+        _patternWidth=Number("Square:",_session.Region.Width,8,Math.Min(256,Math.Min(_session.Width,_session.Height)),sizes);
+        _searchWidth=Number("Search:",_session.Region.SearchWidth,12,512,sizes);
+        Label(sizes,"Threshold:");
+        _threshold=new NumericUpDown{Value=.75m,Minimum=0,Maximum=1,Increment=.05m,FormatString="0.00",Width=72,Padding=new(3,0)};
+        sizes.Children.Add(_threshold);sizes.Children.Add(_normalize);
         _threshold.ValueChanged+=(_,_)=>{if(!_updating&&!_session.Busy&&_threshold.Value is {} value)_session.Threshold=(double)value;};
         _normalize.IsCheckedChanged+=(_,_)=>{if(!_updating&&!_session.Busy)_session.Normalize=_normalize.IsChecked==true;};
-        settings.Children.Add(new TextBlock{Text="Output:",VerticalAlignment=VerticalAlignment.Center,Margin=new(4,0)});
-        settings.Children.Add(_mode);
-        settings.Children.Add(new TextBlock{Text="View:",VerticalAlignment=VerticalAlignment.Center,Margin=new(4,0)});
-        settings.Children.Add(_viewable);settings.Children.Add(_trail);
-        foreach (var number in new[] { _patternWidth, _patternHeight, _searchWidth, _searchHeight })
-            number.ValueChanged += (_, _) =>
-            {
-                if (_updating || _session.Busy) return;
-                var point = _session.CurrentPoint;
-                var region = _session.Region with { X = point?.X ?? _session.Region.X, Y = point?.Y ?? _session.Region.Y,
-                    Width = (int)(_patternWidth.Value ?? 32), Height = (int)(_patternHeight.Value ?? 32), SearchWidth = (int)(_searchWidth.Value ?? 96), SearchHeight = (int)(_searchHeight.Value ?? 96) };
-                model.Actions["motion-track/pattern"].Execute(region);
-            };
-        _viewable.SelectionChanged += (_, _) => { if (!_updating) model.Actions["motion-track/viewable"].Execute(_viewable.SelectedIndex == 1); };
-        Place(settings,4);
-        _graph=new TrackingGraph(_session){Name="MotionTrackGraph"};names.Register(_graph.Name!,_graph);Place(_graph,6);
-        var footer = new StackPanel { Spacing = 6 };
-        _status.TextWrapping = TextWrapping.Wrap; footer.Children.Add(_status);
-        _applyOptions = new[] { new CheckBox { Content = "X", IsChecked = true }, new CheckBox { Content = "Y", IsChecked = true },
-            new CheckBox { Content = "Size", IsChecked = true }, new CheckBox { Content = "Rotation", IsChecked = true },
-            new CheckBox { Content = "Optimize position", IsChecked = false } };
-        var advanced = new WrapPanel();
-        foreach (var option in _applyOptions)
-        {
-            option.Margin = new(0, 0, 12, 0); advanced.Children.Add(option);
-            option.IsCheckedChanged += (_, _) => { if (!_updating) model.Actions["motion-track/options"].Execute(new MotionApplyOptions(
-                _applyOptions[0].IsChecked == true, _applyOptions[1].IsChecked == true, _applyOptions[2].IsChecked == true,
-                _applyOptions[3].IsChecked == true, _applyOptions[4].IsChecked == true)); };
-        }
-        footer.Children.Add(new Expander { Header = "Advanced apply", Content = advanced });
-        var actions = new WrapPanel();
-        actions.Children.Add(Action("Apply","apply"));
-        actions.Children.Add(Action("Reset tracking","reset","reset"));
-        var close = new Button { Content = "Close", IsCancel = true }; close.Click += (_, _) => Close(); actions.Children.Add(close);
-        footer.Children.Add(actions); Place(footer,7); Content = root;
+        var output=Row();Label(output,"Output:");
+        _mode=new ComboBox{Width=168,ItemsSource=new[]{"Movement only","Movement + rotation","Movement + size","Movement + size + rotation"},SelectedIndex=0};
+        _mode.SelectionChanged+=(_,_)=>{if(!_updating&&_mode.SelectedIndex>=0)model.Actions["motion-track/model"].Execute((MotionModel)_mode.SelectedIndex);};
+        output.Children.Add(_mode);Label(output,"View:");output.Children.Add(_viewable);
+        var noise=Row();Label(noise,"Noise Cleanup:");
+        _cleanup=new ComboBox{Width=140,ItemsSource=new[]{"None","Remove tiny jitter","Remove spikes","Linear cleanup"},SelectedIndex=0};
+        noise.Children.Add(_cleanup);Label(noise,"Noise threshold:");
+        _noiseThreshold=new NumericUpDown{Value=.5m,Minimum=0,Maximum=25,Increment=.25m,FormatString="0.00",Width=74,Padding=new(3,0)};
+        noise.Children.Add(_noiseThreshold);
+        _cleanup.SelectionChanged+=(_,_)=>{if(!_updating&&_cleanup.SelectedIndex>=0)_session.Cleanup=(MotionCleanup)_cleanup.SelectedIndex;};
+        _noiseThreshold.ValueChanged+=(_,_)=>{if(!_updating&&_noiseThreshold.Value is {} value)_session.NoiseThreshold=(double)value;};
+        settings.Children.Add(_trail);
+        foreach(var number in new[]{_patternWidth,_searchWidth})number.ValueChanged+=(_,_)=>{
+            if(_updating||_session.Busy)return;
+            var w=(int)(_patternWidth.Value??32);var search=Math.Max(w+4,(int)(_searchWidth.Value??96));
+            var point=_session.CurrentPoint;
+            var region=_session.Region with{X=Math.Clamp(point?.X??_session.Region.X,w/2d,_session.Width-w/2d),
+                Y=Math.Clamp(point?.Y??_session.Region.Y,w/2d,_session.Height-w/2d),Width=w,Height=w,SearchWidth=search,SearchHeight=search};
+            if(_session.HasMarker)model.Actions["motion-track/pattern"].Execute(region);
+            else _session.SetPendingRegion(region);
+        };
+        _viewable.SelectionChanged+=(_,_)=>{if(!_updating)model.Actions["motion-track/viewable"].Execute(_viewable.SelectedIndex==1);};
+        Place(settings,5);
+        _graph=new TrackingGraph(_session){Name="MotionTrackGraph"};names.Register(_graph.Name!,_graph);Place(_graph,7);
+        var footer=new StackPanel{Spacing=5};
+        footer.Children.Add(new Border{Height=1,Background=Brushes.Gray});
+        footer.Children.Add(_channelStatus);_status.TextWrapping=TextWrapping.Wrap;footer.Children.Add(_status);
+        _applyOptions=new[]{new CheckBox{Content="X",IsChecked=true},new CheckBox{Content="Y",IsChecked=true},
+            new CheckBox{Content="Size",IsChecked=true},new CheckBox{Content="Rotation",IsChecked=true},
+            new CheckBox{Content="Optimize position",IsChecked=false}};
+        var applyRow=new Grid{ColumnDefinitions=new("Auto,*,Auto")};
+        var applyButtons=new StackPanel{Orientation=Orientation.Horizontal,Spacing=4};
+        var apply=Action("Apply","apply");apply.IsDefault=true;applyButtons.Children.Add(apply);
+        var advanced=new Button{Content="Advanced Apply...",MinHeight=24,Padding=new(7,3)};
+        advanced.Click+=async (_,_)=>{
+            var panel=new StackPanel{Margin=new(12),Spacing=6};
+            var choices=_applyOptions.Select(o=>new CheckBox{Content=o.Content,IsChecked=o.IsChecked}).ToArray();
+            foreach(var option in choices)panel.Children.Add(option);
+            var popup=new Window{Title="Advanced Apply",Width=300,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,Content=panel};
+            var confirm=new Button{Content="Apply",IsDefault=true};panel.Children.Add(confirm);confirm.Click+=(_,_)=>popup.Close(true);
+            var cancel=new Button{Content="Cancel",IsCancel=true};panel.Children.Add(cancel);cancel.Click+=(_,_)=>popup.Close(false);
+            if(await popup.ShowDialog<bool>(this)){
+                for(int i=0;i<choices.Length;i++)_applyOptions[i].IsChecked=choices[i].IsChecked;
+                model.Actions["motion-track/options"].Execute(new MotionApplyOptions(choices[0].IsChecked==true,choices[1].IsChecked==true,choices[2].IsChecked==true,choices[3].IsChecked==true,choices[4].IsChecked==true));
+                model.Actions["motion-track/apply"].Execute(null);
+            }
+        };
+        applyButtons.Children.Add(advanced);applyButtons.Children.Add(Action("Revert","revert"));applyRow.Children.Add(applyButtons);
+        var minimize=new Button{Content="Minimize",MinHeight=24};minimize.Click+=(_,_)=>{_session.Stop();WindowState=WindowState.Minimized;};
+        Grid.SetColumn(minimize,2);applyRow.Children.Add(minimize);footer.Children.Add(applyRow);
+        var bottom=new Grid{ColumnDefinitions=new("Auto,*,Auto")};
+        var data=new StackPanel{Orientation=Orientation.Horizontal,Spacing=4};
+        var copy=new Button{Content="Copy Motion Data",MinHeight=24};
+        copy.Click+=async (_,_)=>{try{if(Clipboard is {} clipboard)await clipboard.SetTextAsync(_session.ExportData());}catch(Exception e){_status.Text=e.Message;}};
+        var save=new Button{Content="Save Data",MinHeight=24};
+        save.Click+=async (_,_)=>{try{
+            var text=_session.ExportData();
+            var file=await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions{Title="Save Motion Data",SuggestedFileName="motion.txt",DefaultExtension="txt"});
+            if(file is not null){await using var stream=await file.OpenWriteAsync();if(stream.CanSeek)stream.SetLength(0);await using var writer=new StreamWriter(stream,new UTF8Encoding(false));await writer.WriteAsync(text);}
+        }catch(Exception e){_status.Text=e.Message;}};
+        data.Children.Add(copy);data.Children.Add(save);data.Children.Add(Action("Clear","clear"));data.Children.Add(Action("New Session","new-session"));bottom.Children.Add(data);
+        var close=new Button{Content="Close",IsCancel=true,MinWidth=72,MinHeight=24};close.Click+=(_,_)=>Close();Grid.SetColumn(close,2);bottom.Children.Add(close);
+        footer.Children.Add(bottom);Place(footer,8);Content=root;
+        _session.PropertyChanged+=(_,_)=>{advanced.IsEnabled=_session.CanApply;copy.IsEnabled=save.IsEnabled=!_session.Busy&&_session.Points.Count>0;};
+        advanced.IsEnabled=_session.CanApply;copy.IsEnabled=save.IsEnabled=false;
         names.Complete();
         _session.PropertyChanged += SessionChanged; model.MotionApplied += Applied; model.Registry.CommandFailed += CommandFailed;
         Closed += (_, _) => { _session.Stop(); _session.PropertyChanged -= SessionChanged; model.MotionApplied -= Applied; model.Registry.CommandFailed -= CommandFailed; };
@@ -144,22 +175,29 @@ public sealed class MotionTrackingWindow : Window
         try
         {
             _frames.Value = _session.CurrentFrame; _frames.IsEnabled = !_session.Busy;
-            _frameLabel.Text = $"Selected line frames: {_session.FirstFrame} – {_session.LastFrame}   ·   Current: {_session.CurrentFrame}   ·   Tracked: {_session.Points.Count}/{_session.LastFrame-_session.FirstFrame+1}";
-            _reference.Text=$"Reference: {_session.ReferenceFrame}";
+            _frameLabel.Text = $"Selected line frames: {_session.FirstFrame} - {_session.LastFrame}   Current: {_session.CurrentFrame}   Marks: {(_session.HandoffMarks.Count==0?"none":string.Join(", ",_session.HandoffMarks))}";
+            _reference.Text=$"Main video reference: {_session.MainVideoReference}";_channelStatus.Text=_session.ChannelStatus;
             _status.Text = _session.Status;
-            _patternWidth.Value = _session.Region.Width; _patternHeight.Value = _session.Region.Height;
-            _searchWidth.Value = _session.Region.SearchWidth; _searchHeight.Value = _session.Region.SearchHeight;
+            _patternWidth.Value = _session.Region.Width; _searchWidth.Value = _session.Region.SearchWidth;
             _subtitle.IsChecked=!_session.TrackClip;_clip.IsChecked=_session.TrackClip;
             _viewable.SelectedIndex=_session.Viewable?1:0;_mode.SelectedIndex=(int)_session.Model;
-            var kind=_session.Busy?"stop":"play";if(_play.Content is not MotionGlyph glyph||glyph.Kind!=kind)_play.Content=new MotionGlyph(kind);
+            _play.Content=_session.Busy?"Stop":"Play";
             var tip=_session.Busy?"Stop current operation":"Play selected frame range";ToolTip.SetTip(_play,tip);Avalonia.Automation.AutomationProperties.SetName(_play,tip);
-            foreach (var control in new Control[] { _patternWidth, _patternHeight, _searchWidth, _searchHeight, _viewable, _mode, _subtitle,_clip,_threshold,_normalize }) control.IsEnabled = !_session.Busy;
+            foreach (var control in new Control[] { _patternWidth, _searchWidth, _viewable, _mode, _subtitle,_clip,_threshold,_normalize,_cleanup,_noiseThreshold }) control.IsEnabled = !_session.Busy;
             foreach (var option in _applyOptions) option.IsEnabled = !_session.Busy;
-            _preview.InvalidateVisual();_graph.InvalidateVisual();
+            _clip.IsEnabled=!_session.Busy&&_session.ClipAvailable;
+            _preview.InvalidateVisual();_graph.InvalidateVisual();_marks.InvalidateVisual();
         }
         finally { _updating = false; }
     }
 
+    private sealed class HandoffBar(MotionTrackingSession session):Control
+    {
+        public override void Render(DrawingContext context)
+        {
+            foreach(var mark in session.HandoffMarks){var x=12+(Bounds.Width-24)*(mark-session.FirstFrame)/Math.Max(1,session.LastFrame-session.FirstFrame);context.DrawLine(new Pen(Brushes.Orange,2),new Point(x,2),new Point(x,10));}
+        }
+    }
     private sealed class MotionGlyph(string kind):Control
     {
         public string Kind=>kind;
@@ -196,6 +234,7 @@ public sealed class MotionTrackingWindow : Window
             var orange=this.TryFindResource("VisualToolPrimaryBrush",ActualThemeVariant,out var o)&&o is IBrush primary?primary:Brushes.Orange;
             var blue=this.TryFindResource("VisualToolDetailBrush",ActualThemeVariant,out var d)&&d is IBrush detail?detail:Brushes.DeepSkyBlue;
             context.DrawRectangle(bg,new Pen(Brushes.Gray,.6),new Rect(Bounds.Size));
+            if(points.Count==0){var hint=new FormattedText("Place and track a marker to plot data",System.Globalization.CultureInfo.CurrentCulture,FlowDirection.LeftToRight,Typeface.Default,11,fg);context.DrawText(hint,new Point(48,20));}
             var rows=new (string Name,Func<TrackingPoint,double> Read,IBrush Color)[]{
                 ("X",p=>p.X,orange),("Y",p=>p.Y,blue),("Scale",p=>p.Scale,orange),("Rot",p=>p.Rotation,blue),("Conf",p=>p.Confidence,blue)};
             var lane=h/rows.Length;
@@ -240,13 +279,14 @@ public sealed class MotionTrackingWindow : Window
             base.Render(context); context.FillRectangle(Brushes.Black, new Rect(Bounds.Size));
             var rect = ImageRect;
             if (session.Preview is {} image) context.DrawImage(image, new Rect(image.Size), rect);
+            if(!session.HasMarker && _drag is null)return;
             var current = session.CurrentPoint;
             var region = _drag ?? session.Region with { X = current?.X ?? session.Region.X, Y = current?.Y ?? session.Region.Y };
             Point Screen(double x, double y) => new(rect.X + x * rect.Width / session.Width, rect.Y + y * rect.Height / session.Height);
             using (context.PushClip(rect))
             {
                 Point? last = null;
-                foreach (var p in ShowTrail?session.Points:Array.Empty<TrackingPoint>())
+                foreach (var p in ShowTrail?session.MarkerPoints:Array.Empty<TrackingPoint>())
                 {
                     var next = Screen(p.X, p.Y);
                     if (last is {} a) context.DrawLine(new Pen(Brushes.Orange, 1), a, next);
@@ -270,7 +310,7 @@ public sealed class MotionTrackingWindow : Window
         {
             base.OnPointerMoved(e); if (_start is not {} start) return;
             var end = ImagePoint(e.GetPosition(this));
-            var width = Math.Clamp((int)Math.Abs(end.X - start.X), 8, 256); var height = Math.Clamp((int)Math.Abs(end.Y - start.Y), 8, 256);
+            var width = Math.Clamp((int)Math.Max(Math.Abs(end.X - start.X),Math.Abs(end.Y-start.Y)), 8, Math.Min(256,Math.Min(session.Width,session.Height))); var height = width;
             _drag = session.Region with { X = Math.Clamp((start.X + end.X) / 2, width / 2d, session.Width - width / 2d), Y = Math.Clamp((start.Y + end.Y) / 2, height / 2d, session.Height - height / 2d),
                 Width = width, Height = height, SearchWidth = Math.Max(width + 4, session.Region.SearchWidth), SearchHeight = Math.Max(height + 4, session.Region.SearchHeight) };
             InvalidateVisual();

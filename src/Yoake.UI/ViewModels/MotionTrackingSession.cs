@@ -16,7 +16,59 @@ public sealed class MotionTrackingSession : INotifyPropertyChanged
     private readonly CancellationTokenSource _lifetime;
     private CancellationTokenSource? _work;
     private Task _pending = Task.CompletedTask;
-    private readonly SortedDictionary<int, TrackingPoint> _points = [];
+    private sealed class Channel
+    {
+        public readonly SortedDictionary<int, TrackingPoint> Raw = [], Points = [];
+        public readonly SortedSet<int> Marks = [], Anchors = [];
+        public TrackingRegion Region;
+        public MotionModel Model;
+        public Channel(TrackingRegion region) => Region=region;
+    }
+    private readonly Channel _subtitle, _clip;
+    private Channel Active => TrackClip ? _clip : _subtitle;
+    private SortedDictionary<int, TrackingPoint> _points => Active.Points;
+    private SortedDictionary<int, TrackingPoint> _raw => Active.Raw;
+    public IReadOnlyList<int> HandoffMarks => Active.Marks.ToArray();
+    public bool HasMarker => _raw.ContainsKey(CurrentFrame);
+    public IReadOnlyList<TrackingPoint> MarkerPoints => _raw.Values.ToArray();
+    public MotionCleanup Cleanup { get; set; }
+    public double NoiseThreshold { get; set; }=.5;
+    public int MainVideoReference { get; }
+    public bool ClipAvailable { get; set; }
+    public bool CanRevert { get; set; }
+    public string ChannelStatus => $"Main track: {Describe(_subtitle)}; clip track: {Describe(_clip)}";
+    private string Describe(Channel channel) => channel.Points.Count==0?"not available":Complete(channel)?"ready":$"{channel.Points.Count} frames";
+    private bool Complete(Channel channel) => channel.Points.Count>=2 && channel.Points.ContainsKey(MainVideoReference) &&
+        Enumerable.Range(FirstFrame,LastFrame-FirstFrame+1).All(f=>channel.Points.TryGetValue(f,out var p)&&p.Confidence>=.65);
+    public bool ChannelComplete(bool clip)=>Complete(clip?_clip:_subtitle);
+    public bool ChannelHasData(bool clip)=>(clip?_clip:_subtitle).Points.Count>0;
+    public MotionModel ChannelModel(bool clip)=>(clip?_clip:_subtitle).Model;
+    public TrackingPoint[] Output(bool clip)
+    {
+        var channel=clip?_clip:_subtitle;
+        return MotionHandoff.Clean(channel.Points.Values.ToArray(),channel.Marks.Concat(channel.Anchors).Append(MainVideoReference),Cleanup,NoiseThreshold);
+    }
+    public string ExportData()=>MotionHandoff.Export(Output(TrackClip),FirstFrame,Width,Height,
+        (FrameTimes.Count-1)/Math.Max(.001,FrameTimes[^1]-FrameTimes[0]));
+    public void MarkHandoff(bool add)
+    {
+        if(Busy)return;
+        if(add)Active.Marks.Add(CurrentFrame);else Active.Marks.Remove(CurrentFrame);
+        Notify();
+    }
+    public void SwitchChannel(bool clip)
+    {
+        if(Busy||clip&&!ClipAvailable)return;
+        TrackClip=clip;Notify();
+    }
+    public void Clear(bool both=false)
+    {
+        if(Busy)return;
+        void ClearChannel(Channel channel){channel.Points.Clear();channel.Raw.Clear();channel.Marks.Clear();channel.Anchors.Clear();}
+        ClearChannel(Active);
+        if(both){ClearChannel(_subtitle);ClearChannel(_clip);TrackClip=false;_subtitle.Model=_clip.Model=MotionModel.Position;}
+        Status="Select Subtitle or clip, place a tracker square, then press Track Motion.";Notify();
+    }
     private bool _closed;
     public IReadOnlyList<double> FrameTimes { get; }
     public int FirstFrame { get; }
@@ -26,23 +78,23 @@ public sealed class MotionTrackingSession : INotifyPropertyChanged
     public int Width => _provider.SourceInfo.Width;
     public int Height => _provider.SourceInfo.Height;
     public double AspectRatio => _provider.DisplayAspectRatio > 0 ? _provider.DisplayAspectRatio : Width / (double)Height;
-    public TrackingRegion Region { get; private set; }
+    public TrackingRegion Region { get => Active.Region; private set => Active.Region=value; }
     public bool Viewable { get; set; }
     public double Threshold{get;set;}=.75;
     public bool Normalize{get;set;}=true;
-    public MotionModel Model { get; set; } = MotionModel.Position;
-    public bool TrackClip { get; set; }
+    public MotionModel Model { get => Active.Model; set => Active.Model=value; }
+    public bool TrackClip { get; private set; }
     public bool ApplyX { get; set; } = true;
     public bool ApplyY { get; set; } = true;
     public bool ApplyScale { get; set; } = true;
     public bool ApplyRotation { get; set; } = true;
     public bool Optimize { get; set; }
     public bool Busy { get; private set; }
-    public string Status { get; private set; } = "Draw the pattern around a textured object. Orange is the search area.";
+    public string Status { get; private set; } = @"Select Subtitle or \clip, place a tracker square, then press Track Motion.";
     public WriteableBitmap? Preview { get; private set; }
     public IReadOnlyList<TrackingPoint> Points => _points.Values.ToArray();
-    public TrackingPoint? CurrentPoint => _points.TryGetValue(CurrentFrame, out var point) ? point : null;
-    public bool CanApply => !Busy && _points.Count >= 2 && Enumerable.Range(FirstFrame, LastFrame - FirstFrame + 1).All(f => _points.TryGetValue(f, out var p) && p.Confidence >= .65);
+    public TrackingPoint? CurrentPoint => _raw.TryGetValue(CurrentFrame, out var point) ? point : null;
+    public bool CanApply => !Busy && (Complete(_subtitle)||ClipAvailable&&Complete(_clip)) && (!ChannelHasData(false)||Complete(_subtitle)) && (!ChannelHasData(true)||ClipAvailable&&Complete(_clip));
     public event PropertyChangedEventHandler? PropertyChanged;
     public MotionTrackingSession(DocumentMedia media, IReadOnlyList<double> times, int current, long start, long end, CancellationToken parent)
     {
@@ -50,10 +102,11 @@ public sealed class MotionTrackingSession : INotifyPropertyChanged
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(parent); FrameTimes = times.ToArray();
         FirstFrame = Math.Clamp(FrameNavigation.AtTime(FrameTimes, start / 1000d), 0, FrameTimes.Count - 1);
         LastFrame = Math.Clamp(FrameNavigation.AtTime(FrameTimes, end / 1000d) + 1, FirstFrame, FrameTimes.Count - 1);
+        MainVideoReference=current;
         CurrentFrame = ReferenceFrame = Math.Clamp(current, FirstFrame, LastFrame);
-        var w = Math.Min(32, Width); var h = Math.Min(32, Height);
-        Region = new(Width / 2d, Height / 2d, w, h, Math.Min(96, Math.Max(w + 4, Width)), Math.Min(96, Math.Max(h + 4, Height)));
-        _points[ReferenceFrame] = new(ReferenceFrame, Region.X, Region.Y);
+        var w = Math.Min(80, Math.Min(Width,Height));
+        var initial = new TrackingRegion(Width / 2d, Height / 2d, w, w, 200, 200);
+        _subtitle=new(initial);_clip=new(initial);
     }
     public Task NavigateAsync(int frame) => RunAsync(async token =>
     {
@@ -61,11 +114,20 @@ public sealed class MotionTrackingSession : INotifyPropertyChanged
         var image = await Task.Run(() => { token.ThrowIfCancellationRequested(); return _provider.GetFrame(CurrentFrame); }, token);
         token.ThrowIfCancellationRequested(); Publish(image); Notify();
     });
+    public void SetPendingRegion(TrackingRegion region)
+    {
+        if(Busy)return;region.Validate(Width,Height);Region=region;Notify();
+    }
     public void SetRegion(TrackingRegion region)
     {
         if (Busy) return; region.Validate(Width, Height); Region = region;
-        _points[CurrentFrame] = new(CurrentFrame, region.X, region.Y);
-        Status = "Pattern corrected at this frame. Track either direction to replace that section."; Notify();
+        var marker=new TrackingPoint(CurrentFrame,region.X,region.Y);
+        _raw[CurrentFrame]=marker;
+        if(!_points.TryGetValue(CurrentFrame,out var existing))
+            _points[CurrentFrame]=marker;
+        else if(existing.Confidence<.65)_points[CurrentFrame]=existing with {Confidence=1};
+        Active.Anchors.Add(CurrentFrame);
+        Status = "Pattern set. Track either direction; an existing handoff keeps its accumulated motion."; Notify();
     }
     public void Reset()
     {
@@ -73,7 +135,8 @@ public sealed class MotionTrackingSession : INotifyPropertyChanged
         ReferenceFrame = CurrentFrame;
         var point = CurrentPoint;
         if (point is {} p) Region = Region with { X = p.X, Y = p.Y };
-        _points.Clear(); _points[CurrentFrame] = new(CurrentFrame, Region.X, Region.Y);
+        Clear();
+        if(point is not null){_raw[CurrentFrame]=new(CurrentFrame,Region.X,Region.Y);_points[CurrentFrame]=_raw[CurrentFrame];Active.Anchors.Add(CurrentFrame);}
         Status = "Reference set. Draw or adjust the pattern, then track forward and backward."; Notify();
     }
     public Task PlayAsync()=>RunAsync(async token=>
@@ -99,13 +162,19 @@ public sealed class MotionTrackingSession : INotifyPropertyChanged
     {
         direction = Math.Sign(direction); if (direction == 0) return;
         var first = CurrentFrame;
-        var region = CurrentPoint is {} point ? Region with { X = point.X, Y = point.Y } : Region;
+        if(CurrentPoint is not {} point){Status="Place a tracker square before tracking.";Notify();return;}
+        var target=MotionHandoff.Target(first,direction>0?LastFrame:FirstFrame,Active.Marks);
+        if(singleFrame)target=direction>0?Math.Min(target,first+1):Math.Max(target,first-1);
+        if(target==first)return;
+        var region = Region with { X = point.X, Y = point.Y };
         region.Validate(Width, Height);
         var viewable = Viewable;var threshold=Threshold;var normalize=Normalize;
         // Retain the opposite section; replace stale samples in this direction.
-        foreach (var frame in _points.Keys.Where(f => direction > 0 ? f > first : f < first).ToArray()) _points.Remove(frame);
-        var initial = CurrentPoint ?? new TrackingPoint(first, region.X, region.Y);
-        _points[first] = initial;
+        foreach (var frame in _points.Keys.Where(f => direction > 0 ? f > first && f <= target : f < first && f >= target).ToArray())
+        { _points.Remove(frame);_raw.Remove(frame); }
+        var initial = point;
+        var accumulated=_points.TryGetValue(first,out var stitched)?stitched:initial;
+        _points[first] = accumulated;_raw[first]=initial;Active.Anchors.Add(first);Active.Anchors.RemoveWhere(f=>direction>0?f>first&&f<target:f<first&&f>target);
         await Task.Run(async () =>
         {
             token.ThrowIfCancellationRequested();
@@ -113,17 +182,18 @@ public sealed class MotionTrackingSession : INotifyPropertyChanged
             var previous = initial;
             var model = Model;
             var elapsed = Stopwatch.StartNew();
-            for (var frame = first + direction; frame >= FirstFrame && frame <= LastFrame; frame += direction)
+            for (var frame = first + direction; direction>0?frame<=target:frame>=target; frame += direction)
             {
                 token.ThrowIfCancellationRequested(); var nextImage = _provider.GetFrame(frame); token.ThrowIfCancellationRequested();
                 var tracked = OpenCvMotionTracker.Track(image, nextImage, region, previous, frame, model, threshold, token,normalize);
                 image = nextImage;
-                var show = singleFrame || viewable || elapsed.ElapsedMilliseconds >= 120 || tracked.Confidence < .65 || frame == FirstFrame || frame == LastFrame;
+                var show = singleFrame || viewable || elapsed.ElapsedMilliseconds >= 120 || tracked.Confidence < .65 || frame == target;
                 var captured = image;
                 await Dispatcher.UIThread.InvokeAsync(() =>
                 {
                     if (token.IsCancellationRequested || _closed) return;
-                    _points[tracked.Frame] = tracked;
+                    _raw[tracked.Frame]=tracked;
+                    _points[tracked.Frame] = MotionHandoff.Stitch(tracked,initial,accumulated);
                     if (show)
                     {
                         CurrentFrame = tracked.Frame; Publish(captured);
@@ -138,6 +208,7 @@ public sealed class MotionTrackingSession : INotifyPropertyChanged
                 if (viewable) await Task.Delay(40, token);
             }
         }, token);
+        if(CurrentFrame==target&&Active.Marks.Contains(target))Status="Handoff reached. Place a new tracker square here to continue.";
         Notify();
     }
     private Task RunAsync(Func<CancellationToken, Task> operation)
