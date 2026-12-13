@@ -56,7 +56,7 @@ public partial class MainWindow : Window, IEditorDialogs
         StartupDiagnostics.Checkpoint("MainWindow XAML initialized");
         if(OperatingSystem.IsWindows()){WindowDecorations=Avalonia.Controls.WindowDecorations.Full;ExtendClientAreaToDecorationsHint=true;ExtendClientAreaTitleBarHeightHint=36;}
         StartupDiagnostics.Checkpoint("MainWindow native decorations configured");
-        SubtitleRows.LayoutUpdated+=(_,_)=>ApplyRowWidths();
+        SubtitleRows.LayoutUpdated+=(_,_)=>{ApplyRowWidths();UpdateGridTrailingSpace();};
         SubtitleRows.PropertyChanged+=(_,e)=>{if(e.Property==ItemsControl.ItemsSourceProperty)Dispatcher.UIThread.Post(SyncSelection);};
         SubtitleRows.AddHandler(PointerPressedEvent,GridDoubleClick,RoutingStrategies.Bubble,handledEventsToo:true);
         SubtitleRows.AddHandler(PointerPressedEvent,GridDragPressed,RoutingStrategies.Tunnel,handledEventsToo:true);
@@ -553,6 +553,7 @@ public partial class MainWindow : Window, IEditorDialogs
                 line is null||!ReferenceEquals(line,model.SelectedEvent))return;
             SyncSelection();
             SubtitleRows.UpdateLayout();
+            if(UpdateGridTrailingSpace())SubtitleRows.UpdateLayout();
             var scroll=SubtitleGridScroll();var height=SubtitleGridRowHeight();var index=model.GridIndexOf(line);
             if(index<0||scroll is null||height<=0)return;
             if(!model.GridShowLineBreaks)
@@ -591,6 +592,7 @@ public partial class MainWindow : Window, IEditorDialogs
         {
             if(generation!=_gridScrollGeneration||!ReferenceEquals(_model,model)||model?.ActiveDocumentId!=owner)return;
             SyncSelection();SubtitleRows.UpdateLayout();
+            if(UpdateGridTrailingSpace())SubtitleRows.UpdateLayout();
             var height=SubtitleGridRowHeight();var scroll=SubtitleGridScroll();
             if(scroll is not null&&height>0)
                 scroll.Offset=new Vector(scroll.Offset.X,Math.Clamp(model!.GridPosition(row.Value+1)*height,0,Math.Max(0,scroll.Extent.Height-scroll.Viewport.Height)));
@@ -843,6 +845,7 @@ public partial class MainWindow : Window, IEditorDialogs
     private void UpdateFastActorPopup()
     {
         var enabled=_model?.FastActorEnabled==true;
+        FastActorToggle.Content=enabled?">>":">";
         LineActor.MinimumPrefixLength=enabled?int.MaxValue:1;
         if(enabled){LineActor.IsDropDownOpen=false;LineActor.FilterMode=AutoCompleteFilterMode.StartsWith;}
         FastActorPopup.IsOpen=enabled&&(LineActor.IsKeyboardFocusWithin||FastActorList.IsKeyboardFocusWithin||FastActorPlayback.IsKeyboardFocusWithin||FastActorPlayback.IsDropDownOpen||FastActorMode.IsKeyboardFocusWithin||FastActorMode.IsDropDownOpen);

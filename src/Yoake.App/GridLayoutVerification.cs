@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.VisualTree;
 using Yoake.Core.Subtitles;
 using Yoake.UI;
@@ -61,6 +63,28 @@ internal static class GridLayoutVerification
                 }
             }
         }
+    }
+
+    public static void VerifyTrailingScroll(MainWindow window)
+    {
+        var list=window.FindControl<ListBox>("SubtitleRows")!;
+        var scroll=list.GetVisualDescendants().OfType<ScrollViewer>().First();
+        var presenter=scroll.GetVisualDescendants().OfType<ScrollContentPresenter>().First();
+        var last=list.Items.OfType<AssEvent>().Last();
+        var original=scroll.Offset;var selected=list.SelectedItems!.Cast<object>().ToArray();var count=list.Items.Count;
+        try
+        {
+            for(int i=0;i<4;i++)
+            {
+                scroll.Offset=new Vector(original.X,Math.Max(0,scroll.Extent.Height-scroll.Viewport.Height));
+                window.UpdateLayout();
+            }
+            var row=list.GetVisualDescendants().OfType<ListBoxItem>().Single(item=>ReferenceEquals(item.DataContext,last));
+            var position=row.TranslatePoint(default,presenter)!.Value;
+            Require(Math.Abs(position.Y)<=2,$"Last real subtitle must reach the top of the viewport: {position.Y}, extent {scroll.Extent}, viewport {scroll.Viewport}.");
+            Require(list.Items.Count==count&&list.SelectedItems!.Cast<object>().SequenceEqual(selected),"Trailing scroll space must never add items or change selection.");
+        }
+        finally{scroll.Offset=original;window.UpdateLayout();}
     }
 
     private static void Require(bool condition,string message)

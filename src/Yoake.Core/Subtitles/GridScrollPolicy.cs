@@ -2,6 +2,11 @@ namespace Yoake.Core.Subtitles;
 
 public static class GridScrollPolicy
 {
+    // A real last row can occupy the first visible position; no phantom rows.
+    public static double TrailingSpace(double viewport,double lastRowHeight)
+        => double.IsFinite(viewport)&&double.IsFinite(lastRowHeight)&&lastRowHeight>0
+            ? Math.Max(0,viewport-lastRowHeight):0;
+
     // Aegisub's one-row upper margin and two-row lookahead. Calculate a
     // single destination from the current viewport; no intermediate scroll.
     public static double TargetOffset(double offset,double viewport,double extent,double rowHeight,int row)

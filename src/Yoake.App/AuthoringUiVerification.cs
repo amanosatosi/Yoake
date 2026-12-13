@@ -722,6 +722,9 @@ internal sealed class AuthoringUiVerification(MainWindow window, MainWindowViewM
             "Subtitles-only mode must give the grid more room than the compact editor, as in Aegisub.");
         var fields=window.FindControl<Grid>("MetadataOtherFields")!;
         Require(fields.ColumnSpacing>=2,"Actor input and fast-actor toggle remain separated.");
+        var fast=window.FindControl<Avalonia.Controls.Primitives.ToggleButton>("FastActorToggle")!;
+        Require(fast.Bounds.Width>=34&&fast.Bounds.Height>=22&&fast.FontSize>=16&&fast.Command is not null,"Fast actor naming must retain a large, centered, usable button.");
+        GridLayoutVerification.VerifyTrailingScroll(window);
     }
 
     private void FocusSelectedStyle(string name)
