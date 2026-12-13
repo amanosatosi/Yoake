@@ -140,7 +140,18 @@ public sealed class MotionTrackingWindow : Window
         var bottom=new Grid{ColumnDefinitions=new("Auto,*,Auto")};
         var data=new StackPanel{Orientation=Orientation.Horizontal,Spacing=4};
         var copy=new Button{Content="Copy Motion Data",MinHeight=24};
-        copy.Click+=async (_,_)=>{try{if(Clipboard is {} clipboard)await clipboard.SetTextAsync(_session.ExportData());}catch(Exception e){_status.Text=e.Message;}};
+        copy.Click+=async (_,_)=>
+        {
+            try
+            {
+                var clipboard=Clipboard??throw new InvalidOperationException("Clipboard is unavailable.");
+                var data=new DataTransfer();
+                data.Add(DataTransferItem.CreateText(_session.ExportData()));
+                await clipboard.SetDataAsync(data);
+                await clipboard.FlushAsync();
+            }
+            catch(Exception e){_status.Text=e.Message;}
+        };
         var save=new Button{Content="Save Data",MinHeight=24};
         save.Click+=async (_,_)=>{try{
             var text=_session.ExportData();
