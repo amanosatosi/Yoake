@@ -21,7 +21,7 @@ namespace Yoake.UI;
 
 public partial class MainWindow : Window, IEditorDialogs
 {
-    private bool _closingAllowed, _closingPending, _selectionSync;
+    private bool _closingAllowed, _closingPending, _selectionSync, _lineStyleCancelled;
     private long _textSelectionGeneration;
     private MainWindowViewModel? _model;
     private bool _videoRegionShown = true;
@@ -63,6 +63,10 @@ public partial class MainWindow : Window, IEditorDialogs
         SubtitleRows.AddHandler(PointerMovedEvent,GridDragMoved,RoutingStrategies.Tunnel,handledEventsToo:true);
         SubtitleRows.AddHandler(PointerReleasedEvent,GridDragReleased,RoutingStrategies.Tunnel,handledEventsToo:true);
         SubtitleRows.AddHandler(PointerCaptureLostEvent,GridDragCaptureLost,RoutingStrategies.Bubble,handledEventsToo:true);
+        SubtitleRows.AddHandler(PointerWheelChangedEvent,GridWheelChanged,RoutingStrategies.Tunnel,handledEventsToo:false);
+        LineStyle.DropDownOpened+=(_,_)=>_lineStyleCancelled=false;
+        LineStyle.AddHandler(KeyDownEvent,(_,args)=>{if(args.Key==Key.Escape&&LineStyle.IsDropDownOpen)_lineStyleCancelled=true;},RoutingStrategies.Tunnel);
+        LineStyle.DropDownClosed+=(_,_)=>{if(!_lineStyleCancelled&&LineStyle.SelectedItem is string)_model?.TouchDraftField("Style");_lineStyleCancelled=false;};
         ConfigureVideoReadouts();
         _mediaProgressTimer.Tick += (_, _) => _model?.RefreshMediaLoadingProgress();
         DataContextChanged+=(_,_)=>AttachModel();
@@ -712,6 +716,15 @@ public partial class MainWindow : Window, IEditorDialogs
     {
         if(_gridDragging&&ReferenceEquals(e.Pointer,_gridDragPointer)&&!ReferenceEquals(e.Pointer.Captured,SubtitleRows))ClearGridDrag();
     }
+    private void GridWheelChanged(object? sender,PointerWheelEventArgs e)
+    {
+        if(e.Delta.Y==0||e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Control)||SubtitleGridScroll() is not {} scroll)return;
+        var height=SubtitleGridRowHeight();
+        if(height<=0)return;
+        var target=GridScrollPolicy.WheelOffset(scroll.Offset.Y,scroll.Viewport.Height,scroll.Extent.Height,height,e.Delta.Y,e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift));
+        scroll.Offset=new Vector(scroll.Offset.X,target);
+        e.Handled=true;
+    }
     private void ClearGridDrag()
     {
         _gridDragScrollTimer?.Stop();
@@ -782,7 +795,7 @@ public partial class MainWindow : Window, IEditorDialogs
         if(e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift))modifiers|=Yoake.Core.Hotkeys.KeyModifiers.Shift;
         if(e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Alt))modifiers|=Yoake.Core.Hotkeys.KeyModifiers.Alt;
         if(e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Meta))modifiers|=Yoake.Core.Hotkeys.KeyModifiers.Meta;
-        // Enter in metadata commits, without advancing while a dropdown is open.
+        // Enter in Actor/Effect commits and advances like the text editor (when dropdown is closed).
         var gesture=new HotkeyGesture(Yoake.UI.Commands.EditorKeyNames.FromEvent(e),modifiers);
         var insideDrawing = _drawingWorkspace is { IsVisible: true } drawing && ancestors.Contains(drawing);
         if (insideDrawing)
@@ -812,7 +825,7 @@ public partial class MainWindow : Window, IEditorDialogs
                 e.KeyModifiers == Avalonia.Input.KeyModifiers.Shift && _model.ShiftEnterSoftBreak)
                 commandId = CommandIds.TextSoftNewline;
         }
-        if(commandId==CommandIds.EditCommitNext && context==HotkeyContext.SubtitleEdit && !ActiveTextEditor.IsKeyboardFocusWithin)commandId=CommandIds.EditCommit;
+        if(commandId==CommandIds.EditCommitNext && context==HotkeyContext.SubtitleEdit && !ActiveTextEditor.IsKeyboardFocusWithin && !LineActor.IsKeyboardFocusWithin && !LineEffect.IsKeyboardFocusWithin)commandId=CommandIds.EditCommit;
         _model.TextCursor=ActiveTextEditor.SourceIndex(ActiveTextEditor.CaretIndex);
         _model.TextSelectionStart=ActiveTextEditor.SourceIndex(ActiveTextEditor.SelectionStart);_model.TextSelectionEnd=ActiveTextEditor.SourceIndex(ActiveTextEditor.SelectionEnd);
         if(!alignmentArrow)CancelAlignmentPicker();

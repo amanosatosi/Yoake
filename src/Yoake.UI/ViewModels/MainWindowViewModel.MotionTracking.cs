@@ -68,6 +68,7 @@ public sealed partial class MainWindowViewModel
         Register("motion-track/reset", "Reset tracking", (_, _) => { MotionTracking!.Reset(); return ValueTask.CompletedTask; }, Idle);
         Register("motion-track/mark", "Mark Handoff Frame", (_, _) => { MotionTracking!.MarkHandoff(true); return ValueTask.CompletedTask; }, Idle);
         Register("motion-track/clear-mark", "Clear Mark", (_, _) => { MotionTracking!.MarkHandoff(false); return ValueTask.CompletedTask; }, () => Idle()&&MotionTracking!.HandoffMarks.Contains(MotionTracking.CurrentFrame));
+        Register("motion-track/delete-marker", "Delete marker", (_, _) => { MotionTracking!.DeleteMarker(); return ValueTask.CompletedTask; }, () => Idle() && MotionTracking!.HasMarker);
         Register("motion-track/clear", "Clear", (_, _) => { MotionTracking!.Clear(); return ValueTask.CompletedTask; }, Idle);
         Register("motion-track/new-session", "New Session", (_, _) => { MotionTracking!.Clear(true); return ValueTask.CompletedTask; }, Idle);
         Register("motion-track/revert", "Revert motion", (_, token) =>

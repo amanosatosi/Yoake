@@ -27,7 +27,7 @@ public static class MotionTrackApply
         for (var i = 0; i < ordered.Length; i++)
         {
             var p = ordered[i];
-            if (p.Frame < 0 || p.Frame >= frameTimes.Count || !double.IsFinite(p.X) || !double.IsFinite(p.Y) || !double.IsFinite(p.Confidence) || p.Confidence < .65 ||
+            if (p.Frame < 0 || p.Frame >= frameTimes.Count || !double.IsFinite(p.X) || !double.IsFinite(p.Y) || !double.IsFinite(p.Confidence) || !p.IsUsable ||
                 !double.IsFinite(p.Scale) || p.Scale <= 0 || !double.IsFinite(p.Rotation) ||
                 !double.IsFinite(frameTimes[p.Frame]) || i > 0 && (p.Frame != ordered[i - 1].Frame + 1 || frameTimes[p.Frame] <= frameTimes[ordered[i - 1].Frame]))
                 throw new ArgumentException("The track has a missing or failed frame. Correct it and restart that section.");

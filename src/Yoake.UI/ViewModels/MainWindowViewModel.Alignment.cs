@@ -57,7 +57,7 @@ public sealed partial class MainWindowViewModel
             token.ThrowIfCancellationRequested();
             if(Draft is null||ActiveEditor is null)return ValueTask.CompletedTask;
             var next=4+HorizontalTextAlignment%3;
-            FormatText("Cycle Mangetsu text alignment",(text,start,end,_)=>AssAlignmentEditing.SetLogicalLine(text,start,end,next));
+            FormatText("Cycle Mangetsu text alignment",(text,start,end,_)=>AssAlignmentEditing.SetLogicalLine(text,start,end,next),true);
             return ValueTask.CompletedTask;
         }, context=>CanAlign(context)&&SelectedEvent is {IsComment:false});
         Register("edit/mangetsu/alignment", "Mangetsu Text Alignment…", async (_, token) =>
@@ -69,7 +69,7 @@ public sealed partial class MainWindowViewModel
             var chosen = await Dialogs.ChooseLogicalAlignmentAsync(value, inherited, token);
             token.ThrowIfCancellationRequested();
             if (chosen is { } alignment && current())
-                FormatText("Set Mangetsu text alignment", (text, start, end, _) => AssAlignmentEditing.SetLogicalLine(text, start, end, alignment));
+                FormatText("Set Mangetsu text alignment", (text, start, end, _) => AssAlignmentEditing.SetLogicalLine(text, start, end, alignment), true);
         }, context => CanAlign(context) && SelectedEvent is { IsComment: false } && Dialogs is not null);
     }
 }

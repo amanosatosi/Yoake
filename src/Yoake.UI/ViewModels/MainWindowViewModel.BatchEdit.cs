@@ -11,11 +11,19 @@ public sealed partial class MainWindowViewModel
         return Selection().Append(active).Where(line=>MangetsuMetadata.Kind(line)==MangetsuMetadataKind.None&&
             !MangetsuMetadata.IsInherited(line)).Distinct().ToArray();
     }
+    public void TouchDraftField(string fieldName, string? propertyName = null)
+    {
+        if (Draft is not { } draft || SelectedEvent is null) return;
+        var targets = draft.BatchTargets ?? CaptureBatchTargets(draft.Line);
+        if (targets.Length <= 1) return;
+        draft.BatchTargets = targets;
+        draft.Touch(fieldName, propertyName ?? fieldName);
+    }
     private Dictionary<AssEvent,IReadOnlyDictionary<string,string>> BuildBatchValues(EventEditDraft draft)
     {
         var active=draft.Line;
         var targets=draft.BatchTargets??[active];
-        var changed=draft.Values.Where(pair=>active.Get(pair.Key)!=pair.Value).ToArray();
+        var changed=draft.Values.Where(pair=>active.Get(pair.Key)!=pair.Value||draft.IsTouched(pair.Key)).ToArray();
         var result=new Dictionary<AssEvent,IReadOnlyDictionary<string,string>>();
         foreach(var line in targets)
         {
@@ -73,9 +81,11 @@ public sealed partial class MainWindowViewModel
         var values=BuildBatchValues(draft);
         // Validate every row before mutating any. One undo restores the batch.
         foreach(var pair in values)SubtitleEditor.ValidateEventDraftValues(pair.Key,pair.Value);
+        var mutated=values.Where(pair=>pair.Value.Any(kv=>pair.Key.Get(kv.Key)!=kv.Value)).ToArray();
+        if(mutated.Length==0)return;
         using var update=editor.BeginUpdate();
         using var transaction=editor.Undo.BeginTransaction("Edit selected subtitles");
-        foreach(var pair in values)editor.EditEvent(pair.Key,pair.Value);
+        foreach(var pair in mutated)editor.EditEvent(pair.Key,pair.Value);
         transaction.Commit();
     }
 }

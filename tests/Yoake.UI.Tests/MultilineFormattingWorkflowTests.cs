@@ -73,4 +73,65 @@ public sealed partial class EditorWorkflowTests
         _model.SetSelectedEvents([_model.SelectedEvent!]);answer.SetResult(new("Other font","40"));
         Assert.True(await task);Assert.Equal(before,_model.ActiveEditor.Document.Serialize());Assert.Equal(undo,_model.ActiveEditor.Undo.NextUndoName);
     }
+    [Fact]
+    public async Task SameValueStyleAndRevertedLayerStillPropagateToSelectedRows()
+    {
+        var before = OpenMultilineFormatting();
+        var rows = _model.Events.ToArray();
+        _model.ActiveEditor!.SetField(rows[4], "Style", "Alt", "Prep");
+        _model.ActiveEditor.SetField(rows[5], "Layer", "9", "Prep");
+        _model.SelectedEvent = rows[3];
+        _model.SetSelectedEvents(rows.Skip(3));
+
+        // Choosing active line's existing Style ("Default") must still update rows[4].
+        _model.TouchDraftField("Style");
+        // Editing Layer 5 -> 6 -> 5 must still update rows[5] to 5.
+        _model.Draft!.Layer = "6";
+        _model.Draft.Layer = "5";
+        await Command(CommandIds.EditCommit);
+
+        Assert.All(rows.Skip(3), line => Assert.Equal("Default", line.Style));
+        Assert.All(rows.Skip(3), line => Assert.Equal("5", line.Layer));
+        await Command(CommandIds.EditUndo);
+        Assert.Equal("Alt", rows[4].Style);
+        Assert.Equal("9", rows[5].Layer);
+        Assert.NotEqual(before, _model.ActiveEditor.Document.Serialize());
+    }
+    [Fact]
+    public async Task TimingSetStartAndEndApplyToAllSelectedRowsInOneUndo()
+    {
+        var before = OpenMultilineFormatting();
+        var rows = _model.Events.ToArray();
+        _model.CurrentTimeSeconds = 2.0;
+        await Command(CommandIds.TimingSetStart);
+        Assert.All(rows.Skip(3), line => Assert.Equal("0:00:02.00", line.Start));
+        Assert.Equal("0:00:00.00", rows[0].Start);
+        await Command(CommandIds.EditUndo);
+        Assert.Equal(before, _model.ActiveEditor!.Document.Serialize());
+
+        _model.CurrentTimeSeconds = 9.0;
+        await Command(CommandIds.TimingSetEnd);
+        Assert.All(rows.Skip(3), line => Assert.Equal("0:00:09.00", line.End));
+        Assert.Equal("0:00:00.00", rows[0].End);
+        await Command(CommandIds.EditUndo);
+        Assert.Equal(before, _model.ActiveEditor.Document.Serialize());
+    }
+    [Fact]
+    public async Task InlineBracketsAndMangetsuAlignmentApplyToAllSelectedRows()
+    {
+        var before = OpenMultilineFormatting();
+        var rows = _model.Events.ToArray();
+        await Command("edit/mangetsu/alignment/cycle");
+        Assert.All(rows.Skip(3), line => Assert.Contains(@"\ta", line.Text));
+        Assert.DoesNotContain(@"\ta", rows[0].Text);
+        await Command(CommandIds.EditUndo);
+        Assert.Equal(before, _model.ActiveEditor!.Document.Serialize());
+
+        var bracket = AssInlineInsertion.Brackets[0];
+        await Command("text/insert/brackets/" + bracket.Id);
+        Assert.All(rows.Skip(3), line => Assert.Contains(bracket.Left, line.Text));
+        Assert.DoesNotContain(bracket.Left, rows[0].Text);
+        await Command(CommandIds.EditUndo);
+        Assert.Equal(before, _model.ActiveEditor.Document.Serialize());
+    }
 }

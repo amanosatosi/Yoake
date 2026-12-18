@@ -15,6 +15,7 @@ namespace Yoake.UI;
 
 public sealed class MotionTrackingWindow : Window
 {
+    private readonly MainWindowViewModel _model;
     private readonly MotionTrackingSession _session;
     private readonly TrackingPreview _preview;
     private readonly Slider _frames;
@@ -35,12 +36,13 @@ public sealed class MotionTrackingWindow : Window
     private bool _updating;
     public MotionTrackingWindow(MainWindowViewModel model)
     {
+        _model = model;
         _session = model.MotionTracking ?? throw new InvalidOperationException("No tracking session.");
-        Name = "MotionTrackingWindow"; Title = "Motion Track"; Width = 610; Height = 750; MinWidth = 600; MinHeight = 650; FontSize=12;
+        Name = "MotionTrackingWindow"; Title = "Motion Track"; Width = 780; Height = 760; MinWidth = 620; MinHeight = 650; FontSize=12;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var names = new NameScope();
         NameScope.SetNameScope(this, names);
-        var root = new Grid { RowDefinitions = new("Auto,Auto,Auto,Auto,Auto,Auto,*,92,Auto"), Margin = new(6), RowSpacing = 5 };
+        var root = new Grid { RowDefinitions = new("Auto,Auto,Auto,Auto,Auto,Auto,*,96,Auto"), Margin = new(6), RowSpacing = 5 };
         void Place(Control c,int row){Grid.SetRow(c,row);root.Children.Add(c);}
         Button Action(string label,string id,string? glyph=null)
         {
@@ -80,8 +82,9 @@ public sealed class MotionTrackingWindow : Window
         StackPanel Row(){var row=new StackPanel{Orientation=Orientation.Horizontal,Spacing=4};settings.Children.Add(row);return row;}
         void Label(Panel row,string text)=>row.Children.Add(new TextBlock{Text=text,VerticalAlignment=VerticalAlignment.Center});
         var sizes=Row();
-        _patternWidth=Number("Square:",_session.Region.Width,8,Math.Min(256,Math.Min(_session.Width,_session.Height)),sizes);
-        _searchWidth=Number("Search:",_session.Region.SearchWidth,12,512,sizes);
+        var maxPattern = Math.Min(TrackingRegion.MaxPatternSize, Math.Min(_session.Width, _session.Height));
+        _patternWidth=Number("Square:",_session.Region.Width,TrackingRegion.MinPatternSize,maxPattern,sizes);
+        _searchWidth=Number("Search:",_session.Region.SearchWidth,TrackingRegion.MinPatternSize,TrackingRegion.MaxSearchSize,sizes);
         Label(sizes,"Threshold:");
         _threshold=new NumericUpDown{Value=.75m,Minimum=0,Maximum=1,Increment=.05m,FormatString="0.00",Width=72,Padding=new(3,0)};
         sizes.Children.Add(_threshold);sizes.Children.Add(_normalize);
@@ -101,16 +104,17 @@ public sealed class MotionTrackingWindow : Window
         settings.Children.Add(_trail);
         foreach(var number in new[]{_patternWidth,_searchWidth})number.ValueChanged+=(_,_)=>{
             if(_updating||_session.Busy)return;
-            var w=(int)(_patternWidth.Value??32);var search=Math.Max(w+4,(int)(_searchWidth.Value??96));
+            var w=Math.Clamp((int)(_patternWidth.Value??32),TrackingRegion.MinPatternSize,maxPattern);
+            var search=Math.Clamp(Math.Max(w,(int)(_searchWidth.Value??96)),w,TrackingRegion.MaxSearchSize);
             var point=_session.CurrentPoint;
             var region=_session.Region with{X=Math.Clamp(point?.X??_session.Region.X,w/2d,_session.Width-w/2d),
-                Y=Math.Clamp(point?.Y??_session.Region.Y,w/2d,_session.Height-w/2d),Width=w,Height=w,SearchWidth=search,SearchHeight=search};
+                Y=Math.Clamp(point?.Y??_session.Region.Y,w/2d,_session.Height-w/2d),Width=w,Height=w,SearchWidth=search,SearchHeight=search,Rotation=point?.Rotation??_session.Region.Rotation};
             if(_session.HasMarker)model.Actions["motion-track/pattern"].Execute(region);
             else _session.SetPendingRegion(region);
         };
         _viewable.SelectionChanged+=(_,_)=>{if(!_updating)model.Actions["motion-track/viewable"].Execute(_viewable.SelectedIndex==1);};
         Place(settings,5);
-        _graph=new TrackingGraph(_session){Name="MotionTrackGraph"};names.Register(_graph.Name!,_graph);Place(_graph,7);
+        _graph=new TrackingGraph(_session, frame => model.Actions["motion-track/frame"].Execute(frame)){Name="MotionTrackGraph"};names.Register(_graph.Name!,_graph);Place(_graph,7);
         var footer=new StackPanel{Spacing=5};
         footer.Children.Add(new Border{Height=1,Background=Brushes.Gray});
         footer.Children.Add(_channelStatus);_status.TextWrapping=TextWrapping.Wrap;footer.Children.Add(_status);
@@ -168,10 +172,42 @@ public sealed class MotionTrackingWindow : Window
         Closed += (_, _) => { _session.Stop(); _session.PropertyChanged -= SessionChanged; model.MotionApplied -= Applied; model.Registry.CommandFailed -= CommandFailed; };
         Refresh();
     }
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.Source is TextBox or NumericUpDown) { base.OnKeyDown(e); return; }
+        if (e.KeyModifiers == Avalonia.Input.KeyModifiers.None)
+        {
+            switch (e.Key)
+            {
+                case Key.Left:
+                    if (!_session.Busy && _session.CurrentFrame > _session.FirstFrame)
+                        _model.Actions["motion-track/frame"].Execute(_session.CurrentFrame - 1);
+                    e.Handled = true; return;
+                case Key.Right:
+                    if (!_session.Busy && _session.CurrentFrame < _session.LastFrame)
+                        _model.Actions["motion-track/frame"].Execute(_session.CurrentFrame + 1);
+                    e.Handled = true; return;
+                case Key.Space:
+                    _model.Actions[_session.Busy ? "motion-track/stop" : "motion-track/play"].Execute(null);
+                    e.Handled = true; return;
+                case Key.Delete or Key.Back:
+                    if (!_session.Busy && _session.HasMarker)
+                        _model.Actions["motion-track/delete-marker"].Execute(null);
+                    e.Handled = true; return;
+                case Key.OemPlus or Key.Add:
+                    _preview.AdjustZoom(1.25); e.Handled = true; return;
+                case Key.OemMinus or Key.Subtract:
+                    _preview.AdjustZoom(0.8); e.Handled = true; return;
+                case Key.D1 or Key.NumPad1:
+                    _preview.ResetView(); e.Handled = true; return;
+            }
+        }
+        base.OnKeyDown(e);
+    }
     private static NumericUpDown Number(string label, int value, int minimum, int maximum, Panel panel)
     {
         panel.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, Margin = new(4, 0) });
-        var number = new NumericUpDown { Value = value, Minimum = minimum, Maximum = maximum, Increment = 2, Width = 70, FormatString = "0", Padding = new(3, 0) };
+        var number = new NumericUpDown { Value = value, Minimum = minimum, Maximum = maximum, Increment = 2, Width = 74, FormatString = "0", Padding = new(3, 0) };
         panel.Children.Add(number); return number;
     }
     private void SessionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => Refresh();
@@ -209,34 +245,37 @@ public sealed class MotionTrackingWindow : Window
             foreach(var mark in session.HandoffMarks){var x=12+(Bounds.Width-24)*(mark-session.FirstFrame)/Math.Max(1,session.LastFrame-session.FirstFrame);context.DrawLine(new Pen(Brushes.Orange,2),new Point(x,2),new Point(x,10));}
         }
     }
-    private sealed class MotionGlyph(string kind):Control
+    private sealed class TrackingGraph(MotionTrackingSession session, Action<int> seekFrame):Control
     {
-        public string Kind=>kind;
-        protected override Size MeasureOverride(Size availableSize)=>new(20,20);
-        public override void Render(DrawingContext context)
+        private bool _scrubbing;
+        private int FrameAtX(double x)
         {
-            IBrush Brush(string key,IBrush fallback)=>this.TryFindResource(key,ActualThemeVariant,out var value)&&value is IBrush brush?brush:fallback;
-            var orange=Brush("VisualToolPrimaryBrush",Brushes.Orange);var neutral=Brush("IconForegroundBrush",Brushes.White);var red=Brush("VisualToolWarningBrush",Brushes.IndianRed);
-            using var shift=context.PushTransform(Matrix.CreateTranslation((Bounds.Width-20)/2,(Bounds.Height-20)/2));
-            void Fill(string path,IBrush brush)=>context.DrawGeometry(brush,null,Geometry.Parse(path));
-            void Stroke(string path,IBrush brush)=>context.DrawGeometry(null,new Pen(brush,1.6),Geometry.Parse(path));
-            switch(kind)
-            {
-                case "play":Fill("M6 3 L16 10 L6 17 Z",neutral);break;
-                case "stop":Fill("M5 5 H15 V15 H5 Z",red);break;
-                case "previous":Fill("M14 4 L5 10 L14 16 Z",neutral);break;
-                case "next":Fill("M6 4 L15 10 L6 16 Z",neutral);break;
-                case "backward":Fill("M9 5 L3 10 L9 15 Z M16 5 L10 10 L16 15 Z",orange);Stroke("M1 3 V17",orange);break;
-                case "forward":Fill("M4 5 L10 10 L4 15 Z M11 5 L17 10 L11 15 Z",orange);Stroke("M19 3 V17",orange);break;
-                case "backward-frame":Fill("M15 4 L6 10 L15 16 Z",orange);Stroke("M3 3 V17",orange);break;
-                case "forward-frame":Fill("M5 4 L14 10 L5 16 Z",orange);Stroke("M17 3 V17",orange);break;
-                case "reference":Stroke("M5 5 H15 V15 H5 Z M10 1 V5 M10 15 V19 M1 10 H5 M15 10 H19",orange);context.DrawEllipse(orange,null,new Point(10,10),1.5,1.5);break;
-                case "reset":Stroke("M5 6 A7 7 0 1 1 4 14 M5 2 V7 H10",red);break;
-            }
+            var span = Math.Max(1, Bounds.Width - 52);
+            var t = Math.Clamp((x - 48) / span, 0, 1);
+            return Math.Clamp(session.FirstFrame + (int)Math.Round(t * (session.LastFrame - session.FirstFrame)), session.FirstFrame, session.LastFrame);
         }
-    }
-    private sealed class TrackingGraph(MotionTrackingSession session):Control
-    {
+        protected override void OnPointerPressed(PointerPressedEventArgs e)
+        {
+            base.OnPointerPressed(e);
+            if (session.Busy || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+            _scrubbing = true; e.Pointer.Capture(this);
+            seekFrame(FrameAtX(e.GetPosition(this).X));
+            e.Handled = true;
+        }
+        protected override void OnPointerMoved(PointerEventArgs e)
+        {
+            base.OnPointerMoved(e);
+            if (!_scrubbing || session.Busy) return;
+            seekFrame(FrameAtX(e.GetPosition(this).X));
+            e.Handled = true;
+        }
+        protected override void OnPointerReleased(PointerReleasedEventArgs e)
+        {
+            base.OnPointerReleased(e);
+            if (!_scrubbing) return;
+            _scrubbing = false; e.Pointer.Capture(null); e.Handled = true;
+        }
+        protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e) { base.OnPointerCaptureLost(e); _scrubbing = false; }
         public override void Render(DrawingContext context)
         {
             var points=session.Points;var w=Bounds.Width;var h=Bounds.Height;if(w<60||h<20)return;
@@ -267,16 +306,37 @@ public sealed class MotionTrackingWindow : Window
 
     private sealed class TrackingPreview(MotionTrackingSession session, Action<TrackingRegion> commit) : Control
     {
-        public bool ShowTrail{get;set;}=true;
-        private Point? _start;
+        private enum DragMode { None, DrawNew, Move, Handle, Pan }
+        public bool ShowTrail { get; set; } = true;
+        private DragMode _mode = DragMode.None;
+        private Point _dragStartImage;
+        private Point _dragStartScreen;
+        private Point _moveOffset;
+        private Vector _panStart;
         private TrackingRegion? _drag;
+        private double _zoom = 1.0;
+        private Vector _pan;
+
+        public void AdjustZoom(double factor)
+        {
+            _zoom = Math.Clamp(_zoom * factor, 0.25, 8.0);
+            if (Math.Abs(_zoom - 1.0) < 0.01) { _zoom = 1.0; _pan = default; }
+            InvalidateVisual();
+        }
+        public void ResetView()
+        {
+            _zoom = 1.0; _pan = default; InvalidateVisual();
+        }
+
         private Rect ImageRect
         {
             get
             {
-                var height = Math.Min(Bounds.Height, Bounds.Width / session.AspectRatio);
-                var width = height * session.AspectRatio;
-                return new((Bounds.Width - width) / 2, (Bounds.Height - height) / 2, width, height);
+                var fitHeight = Math.Min(Bounds.Height, Bounds.Width / Math.Max(0.01, session.AspectRatio));
+                var fitWidth = fitHeight * session.AspectRatio;
+                var w = fitWidth * _zoom;
+                var h = fitHeight * _zoom;
+                return new((Bounds.Width - w) / 2 + _pan.X, (Bounds.Height - h) / 2 + _pan.Y, w, h);
             }
         }
         private Point ImagePoint(Point point)
@@ -285,57 +345,239 @@ public sealed class MotionTrackingWindow : Window
             return new(Math.Clamp((point.X - rect.X) * session.Width / Math.Max(1, rect.Width), 0, session.Width),
                 Math.Clamp((point.Y - rect.Y) * session.Height / Math.Max(1, rect.Height), 0, session.Height));
         }
+        private Point ScreenPoint(double x, double y, Rect rect)
+            => new(rect.X + x * rect.Width / Math.Max(1, session.Width), rect.Y + y * rect.Height / Math.Max(1, session.Height));
+
+        private static Point RotateOffset(double dx, double dy, double degrees)
+        {
+            var rad = degrees * Math.PI / 180.0;
+            var c = Math.Cos(rad); var s = Math.Sin(rad);
+            return new(dx * c - dy * s, dx * s + dy * c);
+        }
+
+        private Point HandleScreenPoint(TrackingRegion region, double scale, Rect rect)
+        {
+            var half = region.Height * scale / 2d;
+            var offset = RotateOffset(0, -half - Math.Max(10, half * 0.22), region.Rotation);
+            return ScreenPoint(region.X + offset.X, region.Y + offset.Y, rect);
+        }
+
+        private TrackingRegion ActiveRegion(out double scale)
+        {
+            var current = session.CurrentPoint;
+            if (_drag is { } dragged) { scale = 1.0; return dragged; }
+            scale = current?.Scale ?? 1.0;
+            return session.Region with
+            {
+                X = current?.X ?? session.Region.X,
+                Y = current?.Y ?? session.Region.Y,
+                Rotation = current?.Rotation ?? session.Region.Rotation
+            };
+        }
+
+        private static IBrush StateBrush(TrackingPoint? current) => current?.State switch
+        {
+            MotionTrackState.Lost or MotionTrackState.Untracked => Brushes.Red,
+            MotionTrackState.WeakTracked => Brushes.Gold,
+            MotionTrackState.Predicted => Brushes.MediumPurple,
+            _ => Brushes.DeepSkyBlue
+        };
+
         public override void Render(DrawingContext context)
         {
             base.Render(context); context.FillRectangle(Brushes.Black, new Rect(Bounds.Size));
             var rect = ImageRect;
             if (session.Preview is {} image) context.DrawImage(image, new Rect(image.Size), rect);
-            if(!session.HasMarker && _drag is null)return;
+            if (!session.HasMarker && _drag is null) return;
             var current = session.CurrentPoint;
-            var region = _drag ?? session.Region with { X = current?.X ?? session.Region.X, Y = current?.Y ?? session.Region.Y };
-            Point Screen(double x, double y) => new(rect.X + x * rect.Width / session.Width, rect.Y + y * rect.Height / session.Height);
-            using (context.PushClip(rect))
+            var region = ActiveRegion(out var scale);
+            using (context.PushClip(new Rect(Bounds.Size)))
             {
                 Point? last = null;
-                foreach (var p in ShowTrail?session.MarkerPoints:Array.Empty<TrackingPoint>())
+                foreach (var p in ShowTrail ? session.MarkerPoints : Array.Empty<TrackingPoint>())
                 {
-                    var next = Screen(p.X, p.Y);
+                    var next = ScreenPoint(p.X, p.Y, rect);
                     if (last is {} a) context.DrawLine(new Pen(Brushes.Orange, 1), a, next);
                     last = next;
                 }
-                var center = Screen(region.X, region.Y);
-                var search = new Rect(Screen(region.X - region.SearchWidth / 2d, region.Y - region.SearchHeight / 2d), Screen(region.X + region.SearchWidth / 2d, region.Y + region.SearchHeight / 2d));
-                var pattern = new Rect(Screen(region.X - region.Width / 2d, region.Y - region.Height / 2d), Screen(region.X + region.Width / 2d, region.Y + region.Height / 2d));
-                context.DrawRectangle(null, new Pen(Brushes.Orange, 2, DashStyle.Dash), search);
-                context.DrawRectangle(null, new Pen(current is { Confidence: < .65 } ? Brushes.Red : Brushes.DeepSkyBlue, 2), pattern);
-                context.DrawEllipse(Brushes.White, null, center, 3, 3);
+                var center = ScreenPoint(region.X, region.Y, rect);
+                var search = new Rect(
+                    ScreenPoint(region.X - region.SearchWidth / 2d, region.Y - region.SearchHeight / 2d, rect),
+                    ScreenPoint(region.X + region.SearchWidth / 2d, region.Y + region.SearchHeight / 2d, rect));
+                context.DrawRectangle(null, new Pen(Brushes.Orange, 1.5, DashStyle.Dash), search);
+
+                // Draw rotated pattern square matching Aegisub Toshi-ban.
+                var halfW = region.Width * scale / 2d;
+                var halfH = region.Height * scale / 2d;
+                var c0 = RotateOffset(-halfW, -halfH, region.Rotation);
+                var c1 = RotateOffset(halfW, -halfH, region.Rotation);
+                var c2 = RotateOffset(halfW, halfH, region.Rotation);
+                var c3 = RotateOffset(-halfW, halfH, region.Rotation);
+                var p0 = ScreenPoint(region.X + c0.X, region.Y + c0.Y, rect);
+                var p1 = ScreenPoint(region.X + c1.X, region.Y + c1.Y, rect);
+                var p2 = ScreenPoint(region.X + c2.X, region.Y + c2.Y, rect);
+                var p3 = ScreenPoint(region.X + c3.X, region.Y + c3.Y, rect);
+                var pen = new Pen(StateBrush(current), 2);
+                context.DrawLine(pen, p0, p1);
+                context.DrawLine(pen, p1, p2);
+                context.DrawLine(pen, p2, p3);
+                context.DrawLine(pen, p3, p0);
+
+                // Top-edge rotation/resize orange handle.
+                var topMid = new Point((p0.X + p1.X) / 2, (p0.Y + p1.Y) / 2);
+                var handle = HandleScreenPoint(region, scale, rect);
+                context.DrawLine(new Pen(Brushes.Orange, 1.5), topMid, handle);
+                context.DrawEllipse(Brushes.Orange, new Pen(Brushes.Black, 1), handle, 4.5, 4.5);
+
+                // Center crosshair.
+                context.DrawLine(new Pen(Brushes.White, 1), new Point(center.X - 5, center.Y), new Point(center.X + 5, center.Y));
+                context.DrawLine(new Pen(Brushes.White, 1), new Point(center.X, center.Y - 5), new Point(center.X, center.Y + 5));
             }
         }
+
+        protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+        {
+            base.OnPointerWheelChanged(e);
+            if (e.Delta.Y == 0) return;
+            var pointer = e.GetPosition(this);
+            var oldRect = ImageRect;
+            var factor = e.Delta.Y > 0 ? 1.15 : 1.0 / 1.15;
+            var nextZoom = Math.Clamp(_zoom * factor, 0.25, 8.0);
+            if (Math.Abs(nextZoom - _zoom) < 1e-4) return;
+            var ratio = nextZoom / _zoom;
+            var cx = Bounds.Width / 2 + _pan.X;
+            var cy = Bounds.Height / 2 + _pan.Y;
+            _pan = new Vector(_pan.X + (pointer.X - cx) * (1 - ratio), _pan.Y + (pointer.Y - cy) * (1 - ratio));
+            _zoom = nextZoom;
+            if (Math.Abs(_zoom - 1.0) < 0.01) { _zoom = 1.0; _pan = default; }
+            InvalidateVisual();
+            e.Handled = true;
+        }
+
         protected override void OnPointerPressed(PointerPressedEventArgs e)
         {
             base.OnPointerPressed(e);
-            if (session.Busy || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || !ImageRect.Contains(e.GetPosition(this))) return;
-            _start = ImagePoint(e.GetPosition(this)); e.Pointer.Capture(this); e.Handled = true;
+            var pos = e.GetPosition(this);
+            var props = e.GetCurrentPoint(this).Properties;
+            if (props.IsMiddleButtonPressed)
+            {
+                _mode = DragMode.Pan; _dragStartScreen = pos; _panStart = _pan;
+                e.Pointer.Capture(this); e.Handled = true; return;
+            }
+            if (e.ClickCount == 2 && props.IsLeftButtonPressed)
+            {
+                ResetView(); e.Handled = true; return;
+            }
+            if (session.Busy || !props.IsLeftButtonPressed || !ImageRect.Contains(pos)) return;
+            var imgPos = ImagePoint(pos);
+            _dragStartImage = imgPos;
+            _dragStartScreen = pos;
+
+            if (session.HasMarker)
+            {
+                var rect = ImageRect;
+                var active = ActiveRegion(out var scale);
+                var handle = HandleScreenPoint(active, scale, rect);
+                if (double.Hypot(pos.X - handle.X, pos.Y - handle.Y) <= 10)
+                {
+                    _mode = DragMode.Handle;
+                    _drag = active with { Width = Math.Clamp((int)Math.Round(active.Width * scale), TrackingRegion.MinPatternSize, Math.Min(TrackingRegion.MaxPatternSize, Math.Min(session.Width, session.Height))), Height = Math.Clamp((int)Math.Round(active.Height * scale), TrackingRegion.MinPatternSize, Math.Min(TrackingRegion.MaxPatternSize, Math.Min(session.Width, session.Height))) };
+                    e.Pointer.Capture(this); e.Handled = true; return;
+                }
+                // Hit test inside rotated marker square -> drag to move marker.
+                var local = RotateOffset(imgPos.X - active.X, imgPos.Y - active.Y, -active.Rotation);
+                var halfW = active.Width * scale / 2d;
+                var halfH = active.Height * scale / 2d;
+                if (Math.Abs(local.X) <= halfW && Math.Abs(local.Y) <= halfH)
+                {
+                    _mode = DragMode.Move;
+                    _moveOffset = new Point(imgPos.X - active.X, imgPos.Y - active.Y);
+                    _drag = active;
+                    e.Pointer.Capture(this); e.Handled = true; return;
+                }
+            }
+
+            _mode = DragMode.DrawNew;
+            e.Pointer.Capture(this); e.Handled = true;
         }
+
         protected override void OnPointerMoved(PointerEventArgs e)
         {
-            base.OnPointerMoved(e); if (_start is not {} start) return;
-            var end = ImagePoint(e.GetPosition(this));
-            var width = Math.Clamp((int)Math.Max(Math.Abs(end.X - start.X),Math.Abs(end.Y-start.Y)), 8, Math.Min(256,Math.Min(session.Width,session.Height))); var height = width;
-            _drag = session.Region with { X = Math.Clamp((start.X + end.X) / 2, width / 2d, session.Width - width / 2d), Y = Math.Clamp((start.Y + end.Y) / 2, height / 2d, session.Height - height / 2d),
-                Width = width, Height = height, SearchWidth = Math.Max(width + 4, session.Region.SearchWidth), SearchHeight = Math.Max(height + 4, session.Region.SearchHeight) };
-            InvalidateVisual();
+            base.OnPointerMoved(e);
+            if (_mode == DragMode.None) return;
+            var pos = e.GetPosition(this);
+            if (_mode == DragMode.Pan)
+            {
+                _pan = _panStart + (pos - _dragStartScreen);
+                InvalidateVisual(); return;
+            }
+            var end = ImagePoint(pos);
+            var maxPattern = Math.Min(TrackingRegion.MaxPatternSize, Math.Min(session.Width, session.Height));
+            if (_mode == DragMode.Move && _drag is { } moving)
+            {
+                var w = moving.Width; var h = moving.Height;
+                _drag = moving with
+                {
+                    X = Math.Clamp(end.X - _moveOffset.X, w / 2d, session.Width - w / 2d),
+                    Y = Math.Clamp(end.Y - _moveOffset.Y, h / 2d, session.Height - h / 2d)
+                };
+                InvalidateVisual(); return;
+            }
+            if (_mode == DragMode.Handle && _drag is { } rotating)
+            {
+                var dx = end.X - rotating.X; var dy = end.Y - rotating.Y;
+                var dist = double.Hypot(dx, dy);
+                var newSize = Math.Clamp((int)Math.Round(dist * 1.6), TrackingRegion.MinPatternSize, maxPattern);
+                var allowRotation = session.Model is MotionModel.PositionRotation or MotionModel.PositionScaleRotation;
+                var angle = allowRotation ? Math.Atan2(dx, -dy) * 180.0 / Math.PI : rotating.Rotation;
+                _drag = rotating with
+                {
+                    X = Math.Clamp(rotating.X, newSize / 2d, session.Width - newSize / 2d),
+                    Y = Math.Clamp(rotating.Y, newSize / 2d, session.Height - newSize / 2d),
+                    Width = newSize, Height = newSize,
+                    SearchWidth = Math.Max(newSize, rotating.SearchWidth),
+                    SearchHeight = Math.Max(newSize, rotating.SearchHeight),
+                    Rotation = angle
+                };
+                InvalidateVisual(); return;
+            }
+            if (_mode == DragMode.DrawNew)
+            {
+                var width = Math.Clamp((int)Math.Max(Math.Abs(end.X - _dragStartImage.X), Math.Abs(end.Y - _dragStartImage.Y)), TrackingRegion.MinPatternSize, maxPattern);
+                var height = width;
+                _drag = session.Region with
+                {
+                    X = Math.Clamp((_dragStartImage.X + end.X) / 2, width / 2d, session.Width - width / 2d),
+                    Y = Math.Clamp((_dragStartImage.Y + end.Y) / 2, height / 2d, session.Height - height / 2d),
+                    Width = width, Height = height,
+                    SearchWidth = Math.Max(width, session.Region.SearchWidth),
+                    SearchHeight = Math.Max(height, session.Region.SearchHeight),
+                    Rotation = 0
+                };
+                InvalidateVisual();
+            }
         }
+
         protected override void OnPointerReleased(PointerReleasedEventArgs e)
         {
-            base.OnPointerReleased(e); if (_start is not {} start) return;
-            var region = _drag ?? session.Region with { X = Math.Clamp(start.X, session.Region.Width / 2d, session.Width - session.Region.Width / 2d), Y = Math.Clamp(start.Y, session.Region.Height / 2d, session.Height - session.Region.Height / 2d) };
-            _start = null; _drag = null; e.Pointer.Capture(null); commit(region); InvalidateVisual(); e.Handled = true;
+            base.OnPointerReleased(e);
+            if (_mode == DragMode.None) return;
+            var mode = _mode;
+            _mode = DragMode.None;
+            e.Pointer.Capture(null);
+            if (mode == DragMode.Pan) { e.Handled = true; return; }
+            var region = _drag ?? session.Region with
+            {
+                X = Math.Clamp(_dragStartImage.X, session.Region.Width / 2d, session.Width - session.Region.Width / 2d),
+                Y = Math.Clamp(_dragStartImage.Y, session.Region.Height / 2d, session.Height - session.Region.Height / 2d),
+                Rotation = 0
+            };
+            _drag = null; commit(region); InvalidateVisual(); e.Handled = true;
         }
-        protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e) { base.OnPointerCaptureLost(e); _start = null; _drag = null; InvalidateVisual(); }
+        protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e) { base.OnPointerCaptureLost(e); _mode = DragMode.None; _drag = null; InvalidateVisual(); }
         protected override void OnKeyDown(KeyEventArgs e)
         {
-            if (e.Key == Key.Escape && _start is not null) { _start = null; _drag = null; InvalidateVisual(); e.Handled = true; return; }
+            if (e.Key == Key.Escape && _mode != DragMode.None) { _mode = DragMode.None; _drag = null; InvalidateVisual(); e.Handled = true; return; }
             base.OnKeyDown(e);
         }
     }

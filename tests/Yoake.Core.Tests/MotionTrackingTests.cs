@@ -150,6 +150,42 @@ public sealed class MotionTrackingTests
         Assert.Equal(changed, document.Serialize()); Assert.Equal("Author edit", editor.Undo.NextUndoName);
     }
 
+    [Fact]
+    public void MotionTrackStateUsabilityAllowsWeakAndPredictedAndRejectsLost()
+    {
+        TrackingPoint[] weak = [
+            new(0, 40, 40, 1.0, 1, 0, MotionTrackState.Tracked),
+            new(1, 42, 41, 0.50, 1, 0, MotionTrackState.WeakTracked),
+            new(2, 44, 42, 0.45, 1, 0, MotionTrackState.Predicted)
+        ];
+        var planned = MotionTrackApply.Plan("text", weak, [0, .04, .08], 0, 0, 80, 1, 1);
+        Assert.Contains("[yoake motion position]", planned);
+
+        TrackingPoint[] lost = [
+            new(0, 40, 40, 1.0, 1, 0, MotionTrackState.Tracked),
+            new(1, 42, 41, 0.90, 1, 0, MotionTrackState.Lost)
+        ];
+        Assert.Throws<ArgumentException>(() => MotionTrackApply.Plan("text", lost, [0, .04], 0, 0, 40, 1, 1));
+    }
+
+    [Fact]
+    public void TrackingRegionSupportsAegisubLargeSizesAndRotation()
+    {
+        var region = new TrackingRegion(960, 540, 512, 512, 1024, 1024, 22.5);
+        region.Validate(1920, 1080);
+        Assert.Equal(22.5, region.Rotation);
+    }
+
+    [Fact]
+    public void GridWheelScrollAdvancesThreeLinesPerNotch()
+    {
+        Assert.Equal(3, GridScrollPolicy.LinesPerWheelNotch);
+        Assert.Equal(72, GridScrollPolicy.WheelOffset(0, 240, 2400, 24, -1));
+        Assert.Equal(24, GridScrollPolicy.WheelOffset(96, 240, 2400, 24, 1));
+        Assert.Equal(0, GridScrollPolicy.WheelOffset(24, 240, 2400, 24, 1));
+        Assert.Equal(192, GridScrollPolicy.WheelOffset(0, 240, 2400, 24, -1, shiftHeld: true));
+    }
+
     private static byte[] Frame(int dx, int dy)
     {
         var pixels = new byte[128 * 96 * 4];
