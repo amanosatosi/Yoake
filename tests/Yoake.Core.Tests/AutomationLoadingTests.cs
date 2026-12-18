@@ -71,6 +71,36 @@ public sealed class AutomationLoadingTests : IDisposable
     }
 
     [Fact]
+    public async Task AutoloadKeepsOnePackageAndSkipsIdenticalDownloadCopies()
+    {
+        var user = Write("Script.moon", "-- user version");
+        var copy = Write("Script (4).moon", "-- user version");
+        var older = Write("Other filename.moon", "-- package installed elsewhere");
+        var unrelated = Write("Script (5).moon", "-- unrelated script");
+        var module = Write("library.moon", "return {}");
+        var log = new List<string>();
+        var loaded = new List<AutomationLoadResult>();
+        var provider = new Provider((source, _, _) => ValueTask.FromResult<IAutomationScript>(
+            new Script(source.Path, source.Path == user || source.Path == older ? "fixture.package" : null,
+                source.Path != module)));
+        await new AutomationLoading(provider, 2, false, message => log.Add(message), autoload: true).RunAsync(
+            (_, _) => [user, copy, older, unrelated, module], path => new(path, []), (_, _) => null, false,
+            results => { foreach (var result in results) { result.Published = true; loaded.Add(result); } },
+            _ => { }, CancellationToken.None);
+        try
+        {
+            Assert.Equal(new[] { user, unrelated }, loaded.Select(result => result.Path));
+            Assert.Contains(log, message => message.Contains("identical copy") && message.Contains(copy));
+            Assert.Contains(log, message => message.Contains("fixture.package") && message.Contains(older));
+            Assert.Contains(log, message => message.Contains("no macros or export filters") && message.Contains(module));
+        }
+        finally
+        {
+            foreach (var result in loaded) result.Script?.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task CancelledReplacementDisposesReadyInterpretersWithoutPublishing()
     {
         var initialized = Gate();
@@ -145,12 +175,12 @@ public sealed class AutomationLoadingTests : IDisposable
         }
     }
 
-    private sealed class Script(string path) : IAutomationScript
+    private sealed class Script(string path, string? package = null, bool registersMacro = true) : IAutomationScript
     {
         public bool Disposed { get; private set; }
         public string Path => path;
-        public AutomationScriptMetadata Metadata { get; } = new("fixture", "", "", "");
-        public IReadOnlyList<AutomationMacro> Macros { get; } = [new(1, "macro", "", false, false)];
+        public AutomationScriptMetadata Metadata { get; } = new("fixture", "", "", "") { PackageId = package };
+        public IReadOnlyList<AutomationMacro> Macros { get; } = registersMacro ? [new(1, "macro", "", false, false)] : [];
         public IReadOnlyList<AutomationExportFilter> Filters => [];
         public ValueTask<AutomationMacroResult> RunAsync(int macroIndex, AutomationInvocation invocation, CancellationToken cancellationToken) =>
             throw new NotSupportedException();

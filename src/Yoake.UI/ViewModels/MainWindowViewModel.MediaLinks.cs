@@ -79,9 +79,9 @@ public sealed partial class MainWindowViewModel
                 links.Audio is {} combinedAudio && SameMediaPath(video,combinedAudio));
             if (combined)
             {
-                var opened = await OpenMediaAsync(video,links.AudioStream);
+                var opened = await OpenMediaAsync(video,links.AudioStream,token);
                 token.ThrowIfCancellationRequested();
-                if (!opened && links.AudioStream is not null && Current() && await OpenMediaAsync(video))
+                if (!opened && links.AudioStream is not null && Current() && await OpenMediaAsync(video,parent:token))
                     SubtitleStatus = "The saved audio stream could not be opened; using the first available stream.";
             }
             else
@@ -94,7 +94,7 @@ public sealed partial class MainWindowViewModel
         else if (links.Audio is {} audio && (SyntheticAudio.TryParse(audio,out _)||File.Exists(audio))) await OpenAudio(audio);
         else if (inferred is not null)
         {
-            if (UserPreferences.AutoOpenVideoAudio) await OpenMediaAsync(inferred);
+            if (UserPreferences.AutoOpenVideoAudio) await OpenMediaAsync(inferred,parent:token);
             else await OpenMediaTrackAsync(inferred, true, token, openEmbeddedAudio: false);
         }
     }

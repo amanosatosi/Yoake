@@ -4,7 +4,7 @@ namespace Yoake.Core.Subtitles;
 
 public enum SubtitleSearchField { Text, Style, Actor, Effect }
 public sealed record SubtitleSearchOptions(string Query,bool MatchCase=false,bool RegularExpression=false,
-    bool SkipTags=false,bool IgnoreComments=false,bool WholeField=false,SubtitleSearchField Field=SubtitleSearchField.Text);
+    bool SkipTags=false,bool IgnoreComments=false,bool WholeField=false,SubtitleSearchField Field=SubtitleSearchField.Text,bool LiteralEscapes=false);
 public sealed record SubtitleSearchMatch(AssEvent Line,int Index,int Length)
 {
     public string? OriginalSource {get;init;}
@@ -57,7 +57,7 @@ public sealed class SubtitleSearch
     private IEnumerable<Candidate> Matches(SubtitleSearchInput input,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();if(_options.IgnoreComments&&input.Comment)yield break;
-        var projection=new SubtitleSearchProjection(input.Source,_options.Field==SubtitleSearchField.Text&&_options.SkipTags);
+        var projection=new SubtitleSearchProjection(input.Source,_options.Field==SubtitleSearchField.Text&&_options.SkipTags,_options.LiteralEscapes);
         for(var match=_regex.Match(projection.Text);match.Success;match=match.NextMatch())
         {
             token.ThrowIfCancellationRequested();

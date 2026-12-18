@@ -108,7 +108,9 @@ internal sealed class RecoveryUiAcceptanceVerification(IClassicDesktopStyleAppli
             case 4:
                 if(window.OwnedWindows.OfType<RecoveryWindow>().Any()){_stage--;return;}
                 var entry=_entries[_recoverIndex];Require(model.ActiveDocumentId!=_originalId&&model.ActiveSubtitlePath is null&&model.Tabs.Single(t=>t.Id==model.ActiveDocumentId).IsDirty,"Recovery uses a separate unsaved dirty tab.");
-                Require(model.ActiveEditor!.Document.GetScriptInfo("PlayResX")=="1920","Script metadata restored.");
+                var playResolution = model.ActiveEditor!.Document.GetScriptInfo("PlayResX");
+                Require(entry.Metadata!.OriginalPath is null ? string.IsNullOrEmpty(playResolution) : playResolution == "1920",
+                    "Recovery must preserve both authored PlayRes and the never-saved document's unset automatic resolution.");
                 if(entry.Metadata!.OriginalPath==PathA)
                 {
                     Require(model.Events[0].Text=="committed translation 日本語","Committed translation recovered.");

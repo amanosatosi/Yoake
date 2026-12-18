@@ -91,22 +91,55 @@ public sealed partial class MainWindowViewModel
     private void RunEdit(Action<SubtitleEditor> edit)
     {
         if(!CommitDraft() || ActiveEditor is null)return; CancelGesture();
+        var history=ActiveEditor.Undo;var revision=history.HistoryRevision;
         IsSynchronizingSelection=true;
         try{edit(ActiveEditor);}finally{IsSynchronizingSelection=false;}
         if(SelectedEvent is not null && !Events.Contains(SelectedEvent))Select(GridEvents.FirstOrDefault());
         SetSelectedEvents(SelectedEvents.Where(Events.Contains).ToArray());
         ReloadDraft(); OnPropertyChanged(nameof(SelectedEvent)); OnPropertyChanged(nameof(ActorNames));
+        history.RefreshLatestContext(revision);
     }
+    private sealed record HistoryLocation(AssEvent? Active, AssEvent[] Selection, int Row, int Caret, int Start, int End);
+    private HistoryLocation CaptureHistoryLocation() => new(SelectedEvent, SelectedEvents.ToArray(),
+        SelectedEvent is {} active ? GridPosition(active.Number) : 0, TextCursor, TextSelectionStart, TextSelectionEnd);
+
     private void ApplyHistory(bool redo)
     {
-        var previous=SelectedEvent is null?0:GridPosition(SelectedEvent.Number);
+        var history=_undo;
+        var previous=CaptureHistoryLocation();
+        var suppress=_suppressSelectionSeek;
+        var syncing=IsSynchronizingSelection;
         IsSynchronizingSelection=true;
-        try{if(redo)_undo.Redo();else _undo.Undo();}
-        finally{IsSynchronizingSelection=false;}
-        if(SelectedEvent is { } active && FoldHeaderFor(active) is { } header)Select(header);
-        else if(SelectedEvent is null||GridIndexOf(SelectedEvent)<0)Select(GridEvents.ElementAtOrDefault(Math.Max(0,Math.Min(previous,GridEvents.Count-1))));
-        SetSelectedEvents(SelectedEvents.Where(Events.Contains).ToArray());
-        ReloadDraft();OnPropertyChanged(nameof(SelectedEvent));OnPropertyChanged(nameof(StyleNames));OnPropertyChanged(nameof(ActorNames));
+        _suppressSelectionSeek=true;
+        try
+        {
+            if(!(redo?history.Redo():history.Undo()))return;
+            var location=history.RestoredContext as HistoryLocation ?? previous;
+            AssEvent? Visible(AssEvent? row)
+            {
+                if(row is null||!Events.Contains(row))return null;
+                var visible=FoldHeaderFor(row)??row;
+                return GridIndexOf(visible)>=0?visible:null;
+            }
+            var active=Visible(location.Active)??GridEvents.ElementAtOrDefault(Math.Clamp(location.Row,0,Math.Max(0,GridEvents.Count-1)));
+            // Semantic selections can include hidden metadata and folded rows.
+            // Only the active row must be visible; the grid adapter filters its
+            // own visual selection without discarding these document identities.
+            var selection=location.Selection.Where(Events.Contains).Distinct().ToArray();
+            SelectedEvent=active;
+            SetSelectedEvents(selection.Length>0||active is null||location.Selection.Length==0?selection:[active]);
+            ReloadDraft();
+            if(active is not null&&ReferenceEquals(active,location.Active))
+            {
+                var length=Draft?.Text.Length??0;
+                TextCursor=Math.Clamp(location.Caret,0,length);
+                TextSelectionStart=Math.Clamp(location.Start,0,length);
+                TextSelectionEnd=Math.Clamp(location.End,0,length);
+                SearchSelectionApplied?.Invoke(this,EventArgs.Empty);
+            }
+            OnPropertyChanged(nameof(SelectedEvent));OnPropertyChanged(nameof(StyleNames));OnPropertyChanged(nameof(ActorNames));
+        }
+        finally{IsSynchronizingSelection=syncing;_suppressSelectionSeek=suppress;}
     }
     private void RegisterEditorCommands()
     {
@@ -141,7 +174,7 @@ public sealed partial class MainWindowViewModel
         S(CommandIds.FormatStrikeout,"Strikeout",()=>ToggleFormat("s"),HasLine);
         RegisterFormattingDialogCommands();
         S(CommandIds.FormatReset,"Reset to line style",()=>FormatText("Reset formatting",(text,start,end,style)=>AssFormatting.Reset(text,start,end,style,ResolveFormatStyle),true),HasLine);
-        R(CommandIds.EditComment,"Comment / Uncomment Lines",invocation=>{if(invocation.Parameter is bool desired)RunEdit(e=>{if(SelectedEvent!.IsComment!=desired)e.ToggleComment([SelectedEvent]);});return ValueTask.CompletedTask;},HasLine);
+        R(CommandIds.EditComment,"Comment / Uncomment Lines",invocation=>{if(invocation.Parameter is bool desired)RunEdit(e=>{var rows=CaptureBatchTargets(SelectedEvent!).Where(line=>line.IsComment!=desired).ToArray();if(rows.Length>0)e.ToggleComment(rows);});return ValueTask.CompletedTask;},HasLine);
 
         void GestureStep(Action action){try{action();}catch{CancelGestureCore();throw;}}
         R(CommandIds.GestureBegin,"Begin editor gesture",i=>{BeginGestureCore(i.Parameter as string??"Edit subtitle");return ValueTask.CompletedTask;});
@@ -206,8 +239,8 @@ public sealed partial class MainWindowViewModel
         R(CommandIds.MediaOpen,"Open video/audio…",async _=>{var path=Dialogs is null?null:await Dialogs.OpenMediaAsync();if(path is not null)await OpenMediaAsync(path);});
         // Playback is a continuing activity; registry invocation completes once started.
         RegisterVideoNavigationCommands();
-        S(CommandIds.TimingSetStart,"Set start to current time",()=>RunEdit(e=>{var line=SelectedEvent!;using var t=e.Undo.BeginTransaction("Set line start");e.SetTiming(line,(long)(CurrentTimeSeconds*1000),Math.Max((long)(CurrentTimeSeconds*1000),line.EndMilliseconds??0));t.Commit();}),HasLine);
-        S(CommandIds.TimingSetEnd,"Set end to current time",()=>RunEdit(e=>{var line=SelectedEvent!;using var t=e.Undo.BeginTransaction("Set line end");e.SetTiming(line,Math.Min((long)(CurrentTimeSeconds*1000),line.StartMilliseconds??0),(long)(CurrentTimeSeconds*1000));t.Commit();}),HasLine);
+        S(CommandIds.TimingSetStart,"Set start to current time",()=>RunEdit(e=>{var time=(long)(CurrentTimeSeconds*1000);using var update=e.BeginUpdate();using var t=e.Undo.BeginTransaction("Set line start");foreach(var line in CaptureBatchTargets(SelectedEvent!))e.SetTiming(line,time,Math.Max(time,line.EndMilliseconds??0));t.Commit();}),HasLine);
+        S(CommandIds.TimingSetEnd,"Set end to current time",()=>RunEdit(e=>{var time=(long)(CurrentTimeSeconds*1000);using var update=e.BeginUpdate();using var t=e.Undo.BeginTransaction("Set line end");foreach(var line in CaptureBatchTargets(SelectedEvent!))e.SetTiming(line,Math.Min(time,line.StartMilliseconds??0),time);t.Commit();}),HasLine);
         R(CommandIds.StylesManage,"Styles Manager…",async _=>{if(CommitDraft()&&Dialogs is not null&&ActiveEditor is {} editor){await Dialogs.ShowStylesAsync(editor);OnPropertyChanged(nameof(StyleNames));ReloadDraft();}});
         R(CommandIds.ScriptInfoEdit,"Script Info…",async _=>{if(CommitDraft()&&Dialogs is not null&&ActiveEditor is {} editor)await Dialogs.ShowScriptInfoAsync(editor);});
         R(CommandIds.EditFind,"Find / Replace…",async _=>{if(CommitDraft()&&Dialogs is not null)await Dialogs.ShowFindAsync(this);});
@@ -227,7 +260,12 @@ public sealed partial class MainWindowViewModel
     }
     private Task StepFrameAsync(int delta)
     {
-        StopPlayback();return SeekFrameAsync((int)Math.Clamp((long)CurrentFrame+delta,0,Math.Max(0,FrameTimes.Count-1)));
+        var times=FrameTimes;
+        if(times.Count==0)return Task.CompletedTask;
+        var current=CurrentFrame;
+        var target=(int)Math.Clamp((long)current+delta,0,times.Count-1);
+        if(target==current){if(IsVideoPlaying)StopPlayback();return Task.CompletedTask;}
+        return SeekPlaybackAsync(times[target],resumePlayback:false);
     }
     public event EventHandler? SearchSelectionApplied;
     public void SelectSearchResult(SubtitleSearchMatch match,IEnumerable<AssEvent>? scope=null)

@@ -82,7 +82,7 @@ Native state and C ABI calls belong in `Yoake.Native`. Core contracts and UI nev
 receive Lua state pointers, registry references or native handles. A native shim
 must catch Lua errors/longjmp on the native side; a Lua error must never unwind
 through a managed callback. `third_party/automation/yoake_lua.c` protects runtime
-initialization/execution with `lua_cpcall` and calls managed code only with a UTF-8
+initialization/execution with `lua_cpcall` and calls managed code only with a length-delimited
 data request. Reverse callbacks catch managed exceptions and return length-delimited
 luabins tuples (success flag followed by values or an error string); they never
 call the Lua C API. The existing bundled native luabins decoder runs only after
@@ -93,8 +93,11 @@ releasing an outer decoder's input. Unwound buffers are freed at execution clean
 The callback ABI uses `ya_create_v2`, so an obsolete DLL fails symbol resolution rather than calling
 the new managed callback with the old signature. Windows x64 uses luabins' existing
 little-endian int32/binary64 wire format. Host replies no longer generate or compile
-Lua source. Requests remain JSON; line provenance and read-after-write behavior
-are unchanged. NativeAOT uses static interop, no generated
+Lua source. Count/read use fixed-size scalar requests; subtitle mutation, karaoke, text
+metrics and progress/log calls use native luabins requests. Cold requests and
+invocation results remain JSON. The diagnostic environment switch
+`YOAKE_AUTOMATION_JSON_REQUESTS=1` selects the previous request path. Both
+paths share host operations, line provenance and read-after-write behavior. NativeAOT uses static interop, no generated
 managed assemblies, reflection-based marshalling, managed plugin loading or
 reflection-heavy serializers. Use the existing safe native search layout.
 

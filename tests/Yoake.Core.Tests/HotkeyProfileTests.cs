@@ -138,6 +138,32 @@ public sealed class HotkeyProfileTests
         Assert.False(await registry.InvokeAsync(binding.CommandId,new()));Assert.False(fallbackCalled);
     }
 
+    [Fact]
+    public void SubtitleEditorRetainsDeleteSelectedRowsWithoutHijackingOrdinaryTextFields()
+    {
+        var gesture=HotkeyGesture.Parse("Ctrl-Delete");var binding=new HotkeyBinding("grid/delete",HotkeyContext.Default,gesture);
+        Assert.True(HotkeyInputPolicy.MayRoute(binding,gesture,true,subtitleEditor:true));
+        Assert.False(HotkeyInputPolicy.MayRoute(binding,gesture,true));
+    }
+
+    [Theory]
+    [InlineData("Ctrl-Left")]
+    [InlineData("Ctrl-Right")]
+    [InlineData("Ctrl-Shift-Left")]
+    [InlineData("Ctrl-Shift-Right")]
+    [InlineData("Ctrl-Backspace")]
+    public void SubtitleEditorOwnsWordNavigationAndBackspaceEvenWithConflictingBindings(string shortcut)
+    {
+        var gesture=HotkeyGesture.Parse(shortcut);
+        foreach(var context in new[]{HotkeyContext.Default,HotkeyContext.SubtitleEdit,HotkeyContext.Always})
+        {
+            var binding=new HotkeyBinding("video/frame/next/boundary",context,gesture);
+            Assert.False(HotkeyInputPolicy.MayRoute(binding,gesture,true,subtitleEditor:true));
+            Assert.False(HotkeyInputPolicy.MayRoute(binding,gesture,false,subtitleEditor:true));
+            Assert.True(HotkeyInputPolicy.MayRoute(binding,gesture,false));
+        }
+    }
+
     [Theory]
     [InlineData("Ctrl-C",HotkeyContext.Default,false)]
     [InlineData("Ctrl-Delete",HotkeyContext.Default,false)]

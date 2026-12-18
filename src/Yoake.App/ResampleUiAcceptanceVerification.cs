@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Presenters;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Yoake.Core.Commands;
@@ -22,6 +23,7 @@ internal sealed class ResampleUiAcceptanceVerification(IClassicDesktopStyleAppli
     private SubtitleEditor? _editor;private AssEvent? _line;private Guid? _document;private string _source="",_path="",_audio="";
     private object? _waveform,_times,_keys;private VideoFrameCapture? _before;private int _frame;
     private Yoake.Core.Audio.AudioClipInterval? _pending;
+    private bool _keptScriptResolution, _keptLayoutResolution;
     private T In<T>(string name)where T:Control=>_dialog!.FindControl<T>(name)??throw new InvalidOperationException("Missing resampling control: "+name);
     public void Start(){window.LayoutUpdated+=(_,_)=>_ready=window.IsVisible&&window.Bounds.Width>0;_timer.Tick+=Tick;_timer.Start();}
     private async void Tick(object? sender,EventArgs args)
@@ -39,7 +41,26 @@ internal sealed class ResampleUiAcceptanceVerification(IClassicDesktopStyleAppli
                     File.WriteAllText(_path,doc.Serialize()+"[Fonts]\nfontname: fixture.ttf\n!!!!\n[X-Opaque]\nkeep: exactly\n");Require(model.OpenSubtitle(_path),"Open lossless resample fixture.");
                     _editor=model.ActiveEditor;_line=model.SelectedEvent;_document=model.ActiveDocumentId;_source=_editor!.Document.Serialize();_opening=model.OpenMediaAsync(Path.Combine(options.VerificationMedia!,"av.avi"));return;
                 case 1:
-                    if(!_opening!.IsCompleted){_stage--;return;}Require(_opening.Result,"Native AV source is available.");
+                    if (!_opening!.IsCompleted)
+                    {
+                        if (!_keptScriptResolution && ResolutionPrompt("Resolution mismatch") is { } scriptPrompt)
+                        {
+                            scriptPrompt.GetVisualDescendants().OfType<RadioButton>()
+                                .Single(button => button.Content is "Leave resolution as it is").IsChecked = true;
+                            ClickResolutionChoice(scriptPrompt, "OK");
+                            _keptScriptResolution = true;
+                        }
+                        else if (!_keptLayoutResolution && ResolutionPrompt("Layout resolution mismatch") is { } layoutPrompt)
+                        {
+                            ClickResolutionChoice(layoutPrompt, "Keep current resolution");
+                            _keptLayoutResolution = true;
+                        }
+                        _stage--;
+                        return;
+                    }
+                    Require(_opening.Result && _keptScriptResolution && _keptLayoutResolution &&
+                        _editor!.Document.Serialize() == _source,
+                        "Both real resolution prompts must allow retaining the authored 640×480 layout and script resolution when opening the native A/V fixture.");
                     await Invoke("video/open/dummy",new DummyVideoOptions{Width=320,Height=240,FrameCount=100,FramesPerSecond=24});await Invoke("video/jump",new VideoJumpRequest(Frame:8));
                     _audio=model.AudioSourcePath!;_waveform=model.WaveformSamples;_times=model.FrameTimes;_keys=model.Keyframes;_frame=model.CurrentFrame;
                     model.Draft!.Text+="\\Nvalid uncommitted draft";_before=await model.ExtractCurrentVideoFrameAsync(FrameImageKind.Subtitles);
@@ -102,6 +123,16 @@ internal sealed class ResampleUiAcceptanceVerification(IClassicDesktopStyleAppli
         }
         catch(Exception exception){_timer.Stop();Program.Fatal("Packaged resample acceptance at stage "+(_stage-1),exception);desktop.Shutdown(1);}
         finally{_ticking=false;}
+    }
+
+    private Window? ResolutionPrompt(string title) =>
+        window.OwnedWindows.SingleOrDefault(dialog => dialog.IsVisible && dialog.Title == title);
+
+    private static void ClickResolutionChoice(Window dialog, string label)
+    {
+        var button = dialog.GetVisualDescendants().OfType<Button>().Single(control => control.Content as string == label);
+        Require(button.IsEffectivelyVisible && button.IsEffectivelyEnabled, $"Resolution choice {label} must be available.");
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
     private void Unchanged()=>Require(_editor!.Document.Serialize()==_source&&ReferenceEquals(_line,model.SelectedEvent),"Preview/cancel/Undo retains original source and active row.");
     private void MediaUnchanged()=>Require(ReferenceEquals(_editor,model.ActiveEditor)&&model.AudioSourcePath==_audio&&ReferenceEquals(_waveform,model.WaveformSamples)&&ReferenceEquals(_times,model.FrameTimes)&&ReferenceEquals(_keys,model.Keyframes)&&model.CurrentFrame==_frame&&model.HasPendingAudioTiming&&model.PrimaryAudioRange==_pending,"Resampling must preserve document and independent media/timeline and pending timing state.");

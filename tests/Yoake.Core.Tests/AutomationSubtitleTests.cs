@@ -27,6 +27,48 @@ public sealed class AutomationSubtitleTests
     }
 
     [Fact]
+    public void ExtradataRoundTripsBinaryUnicodeAndUndoWithoutExposingReferencePrefix()
+    {
+        var source = Source.Replace(",,{\\distort",",,{=7}{\\distort") +
+            "\n[Aegisub Extradata]\nData: 7,old,ehello#2Cworld\nData: 9,unknown,euntouched\n";
+        var document = AssDocument.Parse(source); var editor = new SubtitleEditor(document);
+        using var subs = new AutomationSubtitleDocument(document);
+        var line = subs.Read(3);
+        var extra = Assert.IsType<Dictionary<string,string>>(line["extra"]);
+        Assert.Equal("hello,world",extra["old"]);
+        Assert.DoesNotContain("{=7}",line.String("text"));
+        extra.Remove("old"); extra["日本語"] = "မြန်မာ,#\n";
+        extra["binary"] = AutomationExtraCodec.FromBytes([0,255,128,42]);
+        subs.Write(3,line); subs.Append(line);
+        subs.Commit(editor,"Metadata");
+        var serialized = document.Serialize();
+        Assert.Contains("Data: 9,unknown,euntouched",serialized);
+        using (var reopened = new AutomationSubtitleDocument(AssDocument.Parse(serialized)))
+        {
+            foreach (var index in new[] {3,5})
+            {
+                var values = Assert.IsType<Dictionary<string,string>>(reopened.Read(index)["extra"]);
+                Assert.Equal("မြန်မာ,#\n",values["日本語"]);
+                Assert.Equal(new byte[]{0,255,128,42},AutomationExtraCodec.ToBytes(values["binary"]));
+                Assert.False(values.ContainsKey("old"));
+            }
+        }
+        editor.Undo.Undo(); Assert.Equal(source,document.Serialize());
+        editor.Undo.Redo(); Assert.Equal(serialized,document.Serialize());
+    }
+
+    [Fact]
+    public void LegacySelectionUsesOriginalDialogueOrdinalsAndKeepsActiveWhenExplicitlyEmpty()
+    {
+        using var subs = new AutomationSubtitleDocument(AssDocument.Parse(Source));
+        var line = subs.Read(3); line["text"]="inserted"; subs.Insert(3,line);
+        var result = subs.ResolveLegacySelection([3],3,null,5);
+        Assert.Equal(new[]{3},result.Selection); Assert.Equal(3,result.ActiveLine);
+        var empty = subs.ResolveLegacySelection([3],3,[],null);
+        Assert.Empty(empty.Selection!); Assert.Equal(4,empty.ActiveLine); Assert.True(empty.KeepActiveWithEmptySelection);
+    }
+
+    [Fact]
     public void ProjectionUsesFileIndexesAndDetachedReads()
     {
         var document = AssDocument.Parse(Source);

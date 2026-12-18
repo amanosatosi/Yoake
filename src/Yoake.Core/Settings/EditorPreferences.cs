@@ -1,8 +1,9 @@
 namespace Yoake.Core.Settings;
 
 public enum LinkedFilePolicy { Always, Never, Ask }
-public enum StartupDocumentMode { NewDocument, ReopenLastSubtitle }
-public enum ScriptResolutionMismatchMode { Never, Ask, Resample }
+public enum StartupDocumentMode { NewDocument, ReopenLastSubtitle, RestoreWorkspace }
+// Append Set to preserve the serialized values of existing profiles.
+public enum ScriptResolutionMismatchMode { Never, Ask, Resample, Set }
 public enum MissingLayoutResolutionMode { Never, Ask, SetFromVideo, SetFromScript }
 public enum LayoutResolutionMismatchMode { Never, AspectRatioChanges, Always }
 
@@ -12,6 +13,7 @@ public sealed record EditorPreferences
     public StartupDocumentMode StartupDocument { get; init; }
     public bool SaveProjectView { get; init; } = true;
     public bool AutoOpenVideoAudio { get; init; } = true;
+    public int VideoFrameCacheMiB { get; init; } = 64;
     public int RecentFilesLimit { get; init; } = 12;
     public int FindReplaceHistoryLimit { get; init; } = 12;
     public int UndoLimit { get; init; }
@@ -54,6 +56,7 @@ public sealed record EditorPreferences
         LayoutResolutionMismatch = Enum.IsDefined(LayoutResolutionMismatch) ? LayoutResolutionMismatch : LayoutResolutionMismatchMode.AspectRatioChanges,
         RecentFilesLimit = Math.Clamp(RecentFilesLimit, 0, 100), FindReplaceHistoryLimit = Math.Clamp(FindReplaceHistoryLimit, 0, 100),
         UndoLimit = Math.Clamp(UndoLimit, 0, 10000),
+        VideoFrameCacheMiB = Math.Clamp(VideoFrameCacheMiB, 0, 1024),
         DefaultSubtitleStyle = string.IsNullOrWhiteSpace(DefaultSubtitleStyle) || DefaultSubtitleStyle.IndexOfAny([',','\r','\n']) >= 0
             ? "Main" : DefaultSubtitleStyle.Trim(),
         HiddenTagPlaceholder = HiddenTagPlaceholder is { Length: <= 16 } placeholder && !placeholder.Any(char.IsControl) ? placeholder : "",

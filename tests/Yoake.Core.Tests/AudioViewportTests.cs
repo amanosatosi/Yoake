@@ -11,6 +11,14 @@ public sealed class AudioViewportTests
         Assert.Equal(1.01,AudioViewportMath.SnapTime(1.01,0,[1.01]));
         Assert.Equal(1,AudioViewportMath.SnapTime(1.125,.25,[1.25,1]));
     }
+    [Fact] public void EntireRangeSnapsByClosestEndpointWithoutChangingDuration()
+    {
+        Assert.Equal(.02,AudioViewportMath.SnapRangeShift(1,2,.08,[1.05,2.02]),8);
+        Assert.Equal(-.03,AudioViewportMath.SnapRangeShift(1,2,.08,[.97,2.07]),8);
+        Assert.Equal(0,AudioViewportMath.SnapRangeShift(1,2,.01,[1.05,2.05]));
+        Assert.Equal(0,AudioViewportMath.SnapRangeShift(1,2,.08,[1,2.05]));
+        Assert.Equal(0,AudioViewportMath.SnapRangeShift(.02,1,.08,[.95])); // cannot shift start below zero
+    }
     [Fact] public void ScrollingUsesReleasePixelDistanceAndCurrentZoomWithoutChangingTheRange()
     {
         Assert.Equal(12,AudioViewportMath.ScrollPixels(10,10,640,128,100));

@@ -1,7 +1,7 @@
 # ID	Title	Description	Instructions	Tip	Commands
 help.intro		Hold F1 and left-click any part of Yoake to learn how to use it.
 help.unavailable	Contextual help	There is no help entry for this part of Yoake.	Try the nearest toolbar button, panel, or menu item.
-grid	Subtitle grid	The active row supplies the editor and timing controls. Batch operations use the selected rows.	Click a row to edit it. Use Ctrl or Shift to select several rows, then right-click for batch operations. Drag the header dividers to resize columns.		grid/line/next,grid/line/previous
+grid	Subtitle grid	The active row supplies the editor and timing controls. Batch operations use the selected rows.	Click a row to edit it. Use Ctrl or Shift to select several rows, then right-click for batch operations. Column widths automatically fit the document metadata; unused columns are hidden.		grid/line/next,grid/line/previous
 grid.column.number	Line number	The event’s position in the script.	Click the number to select the row. The arrow beside a number expands or collapses its fold.		grid/fold/toggle
 grid.column.layer	Layer	Controls drawing order when events overlap.	Set Layer in the edit area. For example, give a sign a higher layer to display it over dialogue at the same time.
 grid.column.start	Start	When the event becomes visible.	Edit Start above the grid or drag the orange marker on the audio timeline. Use video snap to align it precisely.		time/snap/start_video
@@ -51,7 +51,7 @@ video.preview	Video preview	Composites the active document’s subtitles over th
 video.seek	Video seek bar	Chooses a position in the video without editing subtitle timing.	Click or drag to inspect a frame, then use a timing command to place the active event’s boundary.		video/frame/next,video/frame/previous
 video/play	Video playback	Plays or pauses at the current position.	Seek before the event and play to review when the subtitles enter and leave. Play Line limits playback to one event.
 video/play/line	Play line in video	Plays just the active event’s interval.	Select an event and invoke Play Line to review it in context.
-video/tool/crosshair	Crosshair	Shows the pointer’s script coordinates.	Move over the picture to locate a point. For edits, select a geometry tool.
+video/tool/crosshair	Crosshair	Shows the pointer’s script coordinates and allows quick positioning.	Double-click to place the selected subtitle anchor. Drag to shift selected visible subtitles; hold Shift to constrain to one axis. Escape cancels a drag. No persistent handles are shown.
 video/tool/position	Position and movement	Edits the event’s anchor in the picture.	Select a visible line and drag its position handle. Change the tool mode to work with move endpoints.
 video/tool/rotatez	Rotate around Z	Changes the angle of the subtitle in the picture plane.	Drag the rotation handle to align a sign with a slanted edge.
 video/tool/rotatexy	Rotate around X and Y	Tilts the subtitle on horizontal and vertical axes.	Drag the rotation handles and compare the resulting tilt with the picture.

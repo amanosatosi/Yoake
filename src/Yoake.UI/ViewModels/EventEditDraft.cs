@@ -9,6 +9,7 @@ namespace Yoake.UI.ViewModels;
 public sealed class EventEditDraft : INotifyPropertyChanged
 {
     private readonly Dictionary<string,string> _values = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _touched = new(StringComparer.OrdinalIgnoreCase);
     private readonly AssEvent _line;
     public EventEditDraft(AssEvent line)
     {
@@ -16,26 +17,42 @@ public sealed class EventEditDraft : INotifyPropertyChanged
         foreach (var name in line.FieldNames) _values[name] = line.Get(name);
     }
     internal AssEvent Line => _line;
+    internal AssEvent[]? BatchTargets {get;set;}
+    internal long? DurationMilliseconds {get;private set;}
+    internal int? DurationFrames {get;private set;}
+    private bool _settingDuration;
     internal EventEditDraft(AssEvent line, IReadOnlyDictionary<string,string> recovered) : this(line)
     {
         foreach(var pair in recovered) if(_values.ContainsKey(pair.Key)) _values[pair.Key]=pair.Value;
     }
     public event PropertyChangedEventHandler? PropertyChanged;
     public IReadOnlyDictionary<string,string> Values => _values;
-    public bool IsChanged => _values.Any(p => _line.Get(p.Key) != p.Value);
+    public bool IsChanged => _values.Any(p => _line.Get(p.Key) != p.Value)
+        || (BatchTargets?.Length > 1 && _touched.Count > 0);
+    internal bool IsTouched(string name) => _touched.Contains(name);
+    internal bool Touch(string name, string? property = null)
+    {
+        if (!_values.ContainsKey(name)) return false;
+        _touched.Add(name);
+        if (property is not null) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsChanged)));
+        return true;
+    }
     // The audio controller owns endpoints once its markers are committed.
     // Keep the same draft and all text/metadata edits, rebasing only timing.
     public void SynchronizeTiming()
     {
+        DurationMilliseconds=null;DurationFrames=null;
+        _touched.Remove("Start");_touched.Remove("End");
         _values["Start"]=_line.Start;_values["End"]=_line.End;
         PropertyChanged?.Invoke(this,new(nameof(Start)));PropertyChanged?.Invoke(this,new(nameof(End)));
         PropertyChanged?.Invoke(this,new(nameof(Duration)));PropertyChanged?.Invoke(this,new(nameof(IsChanged)));NotifyTimingDisplay();
     }
     private string Read(string name) => _values.GetValueOrDefault(name, "");
-    private void Write(string? value, string name, [CallerMemberName] string? property = null) { value=string.IsNullOrWhiteSpace(value)&&(name is "MarginL" or "MarginR" or "MarginV" or "Layer" or "Marked")?"0":value??""; if (!_values.ContainsKey(name) || Read(name) == value) return; _values[name] = value; PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(property)); PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(IsChanged))); if(name is "Start" or "End"){PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(Duration)));NotifyTimingDisplay();} }
+    private void Write(string? value, string name, [CallerMemberName] string? property = null) { value=string.IsNullOrWhiteSpace(value)&&(name is "MarginL" or "MarginR" or "MarginV" or "Layer" or "Marked")?"0":value??""; if (!_values.ContainsKey(name) || Read(name) == value) return; _touched.Add(name); _values[name] = value; PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(property)); PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(IsChanged))); if(name is "Start" or "End"){PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(Duration)));NotifyTimingDisplay();} }
     public string Layer { get => Read(_line.FieldNames.Any(n=>n.Equals("Layer",StringComparison.OrdinalIgnoreCase)) ? "Layer" : "Marked"); set => Write(value,_line.FieldNames.Any(n=>n.Equals("Layer",StringComparison.OrdinalIgnoreCase)) ? "Layer" : "Marked"); }
     public string Start { get => Read("Start"); set => Write(value,"Start"); }
-    public string End { get => Read("End"); set => Write(value,"End"); }
+    public string End { get => Read("End"); set { if(!_settingDuration){DurationMilliseconds=null;DurationFrames=null;} Write(value,"End"); } }
     public string Style { get => Read("Style"); set { if (value is not null) Write(value,"Style"); } }
     public string Actor { get => Read(_line.FieldNames.Any(n=>n.Equals("Name",StringComparison.OrdinalIgnoreCase)) ? "Name" : "Actor"); set => Write(value,_line.FieldNames.Any(n=>n.Equals("Name",StringComparison.OrdinalIgnoreCase)) ? "Name" : "Actor"); }
     public string Effect { get => Read("Effect"); set => Write(value,"Effect"); }
@@ -88,10 +105,10 @@ public sealed class EventEditDraft : INotifyPropertyChanged
                 {
                     var last=(long)map.FrameAtMilliseconds(start,FrameTimeKind.Start)+duration-1;
                     if(last is >=0 and <=int.MaxValue)
-                    {try{End=AssTime.Format(map.SubtitleBoundary((int)last,FrameTimeKind.End));}catch(OverflowException){return;}}
+                    {try{var end=AssTime.Format(map.SubtitleBoundary((int)last,FrameTimeKind.End));DurationFrames=duration;DurationMilliseconds=null;_settingDuration=true;try{End=end;}finally{_settingDuration=false;}}catch(OverflowException){return;}}
                 }
             }
-            else if(AssTime.TryParse(value,out var timeDuration))End=AssTime.Format(start+timeDuration);
+            else if(AssTime.TryParse(value,out var timeDuration)){DurationMilliseconds=timeDuration;DurationFrames=null;_settingDuration=true;try{End=AssTime.Format(checked(start+timeDuration));}finally{_settingDuration=false;}}
         }
     }
     private static decimal? Number(string text)=>decimal.TryParse(text,System.Globalization.NumberStyles.Integer,System.Globalization.CultureInfo.InvariantCulture,out var n)?n:null;

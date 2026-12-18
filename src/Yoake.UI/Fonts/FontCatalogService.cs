@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using Avalonia.Media;
 using Avalonia.Media.Fonts;
 using Yoake.Core.Fonts;
+using Yoake.Core.Settings;
 using Yoake.Core.Subtitles;
 using Yoake.Native;
 
@@ -30,12 +31,16 @@ public sealed class FontCatalogService
     private DateTimeOffset _scannedAt;
     private FontOrganization? _organization;
 
-    public static FontCatalogService Default { get; } = new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Yoake"));
-
-    public FontCatalogService(string directory)
+    private static readonly Lazy<FontCatalogService> DefaultCatalog = new(() =>
     {
-        _cachePath = Path.Combine(directory, "font-catalog-cache.json");
+        var paths = ApplicationPaths.ForCurrentProcess();
+        return new(paths.User, paths.Local);
+    });
+    public static FontCatalogService Default => DefaultCatalog.Value;
+
+    public FontCatalogService(string directory, string? cacheDirectory = null)
+    {
+        _cachePath = Path.Combine(cacheDirectory ?? directory, "font-catalog-cache.json");
         _organizationPath = Path.Combine(directory, "font-organization.json");
         _loadOrganization = new(() => Task.Run(() => FontCatalogStorage.ReadOrganization(_organizationPath)));
         _names = new(() =>

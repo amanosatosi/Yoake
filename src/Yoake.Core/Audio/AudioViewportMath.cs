@@ -42,6 +42,27 @@ public static class AudioViewportMath
     // Playback provider supports attenuation, not amplification. Link the
     // normalized display-control position to that provider's 0..1 range.
     public static double LinkedVolume(double intensity)=>AmplitudePosition(intensity)/100;
+    // Translate both endpoints by the smallest valid correction. Never
+    // change the duration while snapping a whole-range drag.
+    public static double SnapRangeShift(double start,double end,double tolerance,IEnumerable<double> candidates)
+    {
+        if(!double.IsFinite(start)||!double.IsFinite(end)||start<0||end<start||
+            !double.IsFinite(tolerance)||tolerance<0)throw new ArgumentException("Invalid range snap geometry.");
+        if(tolerance==0)return 0;
+        double? best=null;
+        foreach(var candidate in candidates)
+        {
+            if(!double.IsFinite(candidate)||candidate<0)continue;
+            foreach(var marker in new[]{start,end})
+            {
+                var correction=candidate-marker;
+                if(Math.Abs(correction)>tolerance||start+correction<0)continue;
+                if(best is null||Math.Abs(correction)<Math.Abs(best.Value))best=correction;
+            }
+            if(best==0)return 0;
+        }
+        return best??0;
+    }
     public static double SnapTime(double target,double tolerance,IEnumerable<double> candidates)
     {
         if(!double.IsFinite(target)||!double.IsFinite(tolerance)||tolerance<0)throw new ArgumentException("Invalid snap geometry.");

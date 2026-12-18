@@ -36,7 +36,7 @@ internal sealed class TimecodeUiAcceptanceVerification(IClassicDesktopStyleAppli
                     if(model.RecentTimecodeItems.Count>0)Require(model.RecentTimecodeItems.Count==2&&window.FindControl<MenuItem>("RecentTimecodesMenu")!.IsEnabled,"Independent timecode recents must restore in the next process.");
                     _path=Path.Combine(options.ProfileDirectory!,"日本語.tc.txt");_save=Path.Combine(options.ProfileDirectory!,"export.tc.txt");File.WriteAllText(_path,"Assume 25\n0,1,50\n");
                     var subtitle=Path.Combine(options.ProfileDirectory!,"timecodes.ass");
-                    File.WriteAllText(subtitle,"[Events]\nFormat: "+string.Join(',',AssDocument.EventFormat)+"\n"+
+                    File.WriteAllText(subtitle,AcceptanceUiContract.MediaFixtureScriptInfo+"[Events]\nFormat: "+string.Join(',',AssDocument.EventFormat)+"\n"+
                         "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\\future(x)\\distort(0,0,1,1)}日本語 é\n"+
                         "Dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,မြန်မာ 👩‍👩‍👧‍👦\n");
                     Require(model.OpenSubtitle(subtitle),"Open lossless timecode fixture.");_editor=model.ActiveEditor;_source=_editor!.Document.Serialize();_selection=model.Events.ToArray();model.SetSelectedEvents(_selection);

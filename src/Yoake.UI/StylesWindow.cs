@@ -56,7 +56,7 @@ public sealed class StylesWindow : Window
         _script=editor;_currentLine=currentLine;_fontCatalog=fontCatalog??FontCatalogService.Default;_recordFontUse=recordFontUse;
         var fontSections = editor.Document.CaptureFontSectionLines();
         Preview.FontSource = new(() => string.Join("\n", fontSections));
-        var libraryFile=libraryPath??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Yoake","style-library.json");
+        var libraryFile=libraryPath??Path.Combine(Yoake.Core.Settings.ApplicationPaths.ForCurrentProcess().User,"style-library.json");
         _library=new(libraryFile);_recentColorsPath=Path.Combine(Path.GetDirectoryName(libraryFile)!,"recent-colors.txt");
         if(_library.Collections.Count==0)_library.Create("Personal");
         Title="Style Manager";FontWeight=FontWeight.Normal;FontSize=12;ShowInTaskbar=false;Width=1320;Height=740;MinWidth=940;MinHeight=570;WindowStartupLocation=WindowStartupLocation.CenterOwner;
@@ -244,6 +244,7 @@ public sealed class StylesWindow : Window
             });
         }
         AddOperations(scriptBar,false);AddOperations(libraryBar,true);
+        ConfigureStyleContextStrip(_scriptList,false);ConfigureStyleContextStrip(_libraryList,true);
         _tabs.SelectionChanged+=(_,_)=>{if(!_buildingFields&&Commit())BuildFields();};
         _collections.SelectionChanged+=(_,_)=>
         {
@@ -263,6 +264,23 @@ public sealed class StylesWindow : Window
         Select(false);
     }
     private static void At(Grid grid,Control child,int row){Grid.SetRow(child,row);grid.Children.Add(child);}
+    private void ConfigureStyleContextStrip(ListBox list,bool library)
+    {
+        var menu=new ContextMenu();var strip=new MenuItem{StaysOpenOnClick=true};menu.Items.Add(strip);list.ContextMenu=menu;
+        menu.Opened+=(_,_)=> 
+        {
+            var prefix=library?"library/preset/":"script/style/";
+            ContextIconStrip.ActionItem Action(string label,Geometry geometry,string id,bool enabled,string? colorIcon=null)
+                =>new(label,geometry,enabled,()=>{Select(library);Invoke(id);},colorIcon);
+            var selection=SelectedStyles(library).Length>0;
+            strip.Header=ContextIconStrip.Build(menu,[
+                Action("Duplicate",Geometry.Parse("M3,3 L15,3 L15,6 L6,6 L6,18 L3,18 Z M8,8 L21,8 L21,21 L8,21 Z M10,10 L10,19 L19,19 L19,10 Z"),prefix+"duplicate",selection),
+                Action("Move up",IconGeometries.StyleUp,"styles/reorder/up",selection,"StyleUp"),
+                Action("Move down",IconGeometries.StyleDown,"styles/reorder/down",selection,"StyleDown"),
+                Action("Delete",IconGeometries.Delete,prefix+"delete",selection,"Delete")
+            ]);
+        };
+    }
     private void SelectOnFocus(ListBox list,bool library)
     {
         // Both lists retain a selection for copy commands. Returning to an
@@ -344,7 +362,7 @@ public sealed class StylesWindow : Window
                 if(shared){button.Width=28;button.Margin=new Thickness(0);}
                 Avalonia.Automation.AutomationProperties.SetName(button,label);
             }
-            else{var content=new StackPanel{Orientation=Orientation.Horizontal,Spacing=4};content.Children.Add(icon);content.Children.Add(new TextBlock{Text=label});button.Content=content;}
+            else{var content=new StackPanel{Orientation=Orientation.Horizontal,Spacing=4};content.Children.Add(operation is "undo" or "redo"?new LayeredPathIcon{Width=14,Height=14,IconName=operation=="undo"?"Undo":"Redo"}:icon);content.Children.Add(new TextBlock{Text=label});button.Content=content;}
         }
         if(id=="styles/apply")button.Classes.Add("accent");
         if(id is "library/create" or "library/delete")

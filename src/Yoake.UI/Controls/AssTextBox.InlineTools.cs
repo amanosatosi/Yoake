@@ -43,6 +43,7 @@ public sealed partial class AssTextBox
     private bool _inlineUpdateQueued;
     private Popup? _hover, _above, _below;
     private int? _hoveredBlock;
+    private (string Text, int Start, int End)? _fontWordDrag;
     private bool HasPreedit => !string.IsNullOrEmpty(_presenter?.PreeditText);
 
     private void PresenterChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
@@ -222,7 +223,7 @@ public sealed partial class AssTextBox
         _fontWheelLayout = null;
         if (_above is not null) _above.IsOpen = false;
         if (_below is not null) _below.IsOpen = false;
-        if (_hoveredBlock is null) ClearValue(ToolTip.ServiceEnabledProperty);
+        if (_hoveredBlock is null) SetCurrentValue(ToolTip.ServiceEnabledProperty,false);
     }
 
     private void DrawFontWheel()
@@ -279,7 +280,7 @@ public sealed partial class AssTextBox
             if (rows.Children.Count == 0) popup.IsOpen = false;
             else ShowEditorOverlay(popup, anchor, rows);
         }
-        if (_above?.IsOpen != true && _below?.IsOpen != true) ClearValue(ToolTip.ServiceEnabledProperty);
+        if (_above?.IsOpen != true && _below?.IsOpen != true) SetCurrentValue(ToolTip.ServiceEnabledProperty,false);
     }
 
     private void ShowEditorOverlay(Popup? popup, Rect anchor, Control child)
@@ -333,8 +334,14 @@ public sealed partial class AssTextBox
 
     private bool TryExpandFold(PointerPressedEventArgs e)
     {
-        if (e.ClickCount != 2 || IsReadOnly || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || HitFold(e) is not { } fold)
+        if (e.ClickCount < 2 || IsReadOnly || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || HitFold(e) is not { } fold)
             return false;
+        ExpandFold(fold);e.Handled=true;return true;
+    }
+
+    private void ExpandFold(AssEditorProjection.FoldedBlock fold)
+    {
+        if(IsReadOnly||!_projection.Folds.Contains(fold))return;
         var before = SourceText.Length;
         var wheelStart = _wheel?.Argument.Start;
         CloseTagHover();
@@ -347,27 +354,24 @@ public sealed partial class AssTextBox
         RestoreSourceSelection(caret, caret, caret);
         Focus();
         QueueInlineTools();
-        e.Handled = true;
-        return true;
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || _wheel is not null || HitFold(e) is not { } fold)
+        if (_fontWordDrag is { } drag)
         {
-            CloseTagHover();
-            return;
+            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || Text != drag.Text)
+                _fontWordDrag = null;
+            else
+            {
+                SelectionStart = Math.Clamp(SelectionStart, drag.Start, drag.End);
+                SelectionEnd = Math.Clamp(SelectionEnd, drag.Start, drag.End);
+            }
         }
-        if (_hoveredBlock == fold.SourceStart || _presenter is not { } presenter) return;
-        _hoveredBlock = fold.SourceStart;
-        var original = SourceText[fold.SourceStart..fold.SourceEnd];
-        var display = new TextBlock { FontFamily = FontFamily, FontSize = FontSize, Padding = new Thickness(6, 2),
-            MaxWidth = 600, TextWrapping = TextWrapping.Wrap };
-        var inlines = display.Inlines!;
-        foreach (var token in AssSyntax.Tokenize(original))
-            inlines.Add(new Run(original.Substring(token.Start, token.Length)) { Foreground = presenter.SyntaxBrush(token.Kind) });
-        ShowEditorOverlay(_hover, presenter.TextLayout.HitTestTextRange(fold.DisplayStart, 1).FirstOrDefault(), display);
+        // Hovering over text must not open passive popups. Click-to-expand
+        // and the caret-driven font completion wheel remain available.
+        CloseTagHover();
     }
 
     private void CloseTagHover()
@@ -375,7 +379,7 @@ public sealed partial class AssTextBox
         if (_hoveredBlock is null) return;
         _hoveredBlock = null;
         if (_hover is not null) _hover.IsOpen = false;
-        if (_wheel is null) ClearValue(ToolTip.ServiceEnabledProperty);
+        if (_wheel is null) SetCurrentValue(ToolTip.ServiceEnabledProperty,false);
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
@@ -392,6 +396,7 @@ public sealed partial class AssTextBox
 
     protected override void OnLostFocus(FocusChangedEventArgs e)
     {
+        _fontWordDrag = null;
         CloseFontWheel(accept: false, preserveSelection: true);
         CloseTagHover();
         base.OnLostFocus(e);

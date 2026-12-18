@@ -32,7 +32,7 @@ internal sealed class AudioClipUiAcceptanceVerification(IClassicDesktopStyleAppl
             {
                 case 0:
                     Require(window.TryGetPlatformHandle() is not null&&!model.Actions["audio/save/clip"].CanExecute(null),"Audio export requires the real window and loaded audio.");
-                    var path=Path.Combine(options.ProfileDirectory!,"audio-clip.ass");File.WriteAllText(path,"[Events]\nFormat: "+string.Join(',',AssDocument.EventFormat)+"\n"+
+                    var path=Path.Combine(options.ProfileDirectory!,"audio-clip.ass");File.WriteAllText(path,AcceptanceUiContract.MediaFixtureScriptInfo+"[Events]\nFormat: "+string.Join(',',AssDocument.EventFormat)+"\n"+
                         "Dialogue: 0,0:00:00.30,0:00:01.00,Default,,0,0,0,,{\\future(x)\\distort(1,2,3,4)}日本語 é\n"+
                         "Comment: 0,0:00:01.20,0:00:01.40,Default,,0,0,0,,မြန်မာ 👩‍👩‍👧‍👦\n");
                     Require(model.OpenSubtitle(path),"Open audio clip fixture.");

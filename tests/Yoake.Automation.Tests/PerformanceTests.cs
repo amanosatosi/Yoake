@@ -19,12 +19,17 @@ public sealed partial class LuaProviderTests
     [InlineData("replace", 5000)]
     [InlineData("generate", 5000)]
     [InlineData("generate", 20000)]
+    [InlineData("generate", 50000)]
+    [InlineData("generate", 100000)]
     [InlineData("templater", 100)]
     [InlineData("templater", 400)]
+    [InlineData("templater", 1000)]
     public async Task RealProviderPerformanceAndExactOutput(string workload, int size)
     {
         var reportDirectory = Environment.GetEnvironmentVariable("YOAKE_AUTOMATION_BENCHMARK_OUTPUT");
         var output = new StringBuilder();
+        if (reportDirectory is null && (size >= 50000 || workload == "templater" && size >= 1000)) return;
+        output.AppendLine("request_mode=" + (Environment.GetEnvironmentVariable("YOAKE_AUTOMATION_JSON_REQUESTS") == "1" ? "json" : "native"));
         var load = Stopwatch.StartNew();
         using var script = workload == "templater"
             ? await _provider.LoadAsync(Path.Combine(AppContext.BaseDirectory, "autoload", "kara-templater.lua"),

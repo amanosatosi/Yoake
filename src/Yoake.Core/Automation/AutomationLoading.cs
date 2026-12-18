@@ -22,7 +22,7 @@ public sealed record AutomationLoadResult(string Path, IAutomationScript? Script
 // Call on the publication dispatcher. Only source inspection and bounded
 // initialization workers use the thread pool. The caller serializes batches.
 public sealed class AutomationLoading(IAutomationRuntimeProvider provider, int workers,
-    bool profiling, Action<string> log, bool detailedProfiling = true)
+    bool profiling, Action<string> log, bool detailedProfiling = true, bool autoload = false)
 {
     private sealed record Candidate(string Path, AutomationLoadSource? Source, Exception? Error);
     public static int WorkerCount(string? value) => int.TryParse(value, out var count) && count is >= 1 and <= 4 ? count : 2;
@@ -35,9 +35,12 @@ public sealed class AutomationLoading(IAutomationRuntimeProvider provider, int w
         var started = Stopwatch.GetTimestamp();
         var failures = new List<string>(8);
         var failed = 0;
+        var attempted = 0;
         var firstMacro = false;
         var firstRegisteredMacro = false;
         var results = new List<AutomationLoadResult>();
+        var publishedPackages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var bundledEntries = new Dictionary<string, string>(StringComparer.Ordinal);
         // Keep the arrays reachable if cancellation unwinds before publication.
         var stages = new List<AutomationLoadResult?[]>();
         var completed = false;
@@ -50,7 +53,8 @@ public sealed class AutomationLoading(IAutomationRuntimeProvider provider, int w
                 var paths = discover(token, Fail);
                 Profile("enumeration", discovery, $"scripts={paths.Count}");
                 var inspection = Stopwatch.GetTimestamp();
-                var prepared = new Candidate[paths.Count];
+                var prepared = new List<Candidate>(paths.Count);
+                var exact = new Dictionary<(string Name, string Source), string>();
                 for (var i = 0; i < paths.Count; i++)
                 {
                     token.ThrowIfCancellationRequested();
@@ -59,10 +63,34 @@ public sealed class AutomationLoading(IAutomationRuntimeProvider provider, int w
                     {
                         var source = File.ReadAllText(path, new UTF8Encoding(false, true)).TrimStart('\uFEFF');
                         token.ThrowIfCancellationRequested();
-                        prepared[i] = new(path, resolve(path).InspectSource(path, source, token), null);
+                        if (autoload)
+                        {
+                            var resolver = resolve(path);
+                            var name = Path.GetFileNameWithoutExtension(path);
+                            var duplicateNumber = name.LastIndexOf(" (", StringComparison.Ordinal);
+                            if (duplicateNumber >= 0 && name.EndsWith(')') &&
+                                int.TryParse(name.AsSpan(duplicateNumber + 2, name.Length - duplicateNumber - 3), out _))
+                                name = name[..duplicateNumber];
+                            var identity = ((name + Path.GetExtension(path)).ToUpperInvariant(), source);
+                            if (exact.TryGetValue(identity, out var existing))
+                            {
+                                log($"Automation skipped identical copy '{path}'; using '{existing}'.");
+                                continue;
+                            }
+                            exact.Add(identity, path);
+                            if (resolver.BundledAutoloadIdentity(path) is { } bundled &&
+                                !bundledEntries.TryAdd(bundled, path))
+                            {
+                                log($"Automation skipped bundled alternative '{path}'; using '{bundledEntries[bundled]}'.");
+                                continue;
+                            }
+                            prepared.Add(new(path, resolver.InspectSource(path, source, token), null));
+                            continue;
+                        }
+                        prepared.Add(new(path, resolve(path).InspectSource(path, source, token), null));
                     }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
-                    { prepared[i] = new(path, null, error); }
+                    { prepared.Add(new(path, null, error)); }
                 }
                 Profile("inspection", inspection);
                 return prepared;
@@ -77,7 +105,7 @@ public sealed class AutomationLoading(IAutomationRuntimeProvider provider, int w
             if (!progressive) Publish(results);
             token.ThrowIfCancellationRequested();
             completed = true;
-            progress(new(AutomationLoadStage.Finished, results.Count, results.Count, [], failures.ToArray(), failed));
+            progress(new(AutomationLoadStage.Finished, attempted, attempted, [], failures.ToArray(), failed));
         }
         finally
         {
@@ -205,12 +233,26 @@ public sealed class AutomationLoading(IAutomationRuntimeProvider provider, int w
                 {
                     if (result.Deferred) { deferred++; continue; }
                     done++;
+                    attempted++;
                     if (result.Error is { } error) Fail(result.Path, error);
                 }
                 while (prefix < stageResults.Length && Volatile.Read(ref stageResults[prefix]) is { } nextResult)
                 {
                     prefix++;
                     if (nextResult.Deferred) continue;
+                    if (autoload && nextResult.Script is { } script)
+                    {
+                        if (script.Macros.Count == 0 && script.Filters.Count == 0)
+                        {
+                            log($"Automation skipped library or empty script '{nextResult.Path}'; it registered no macros or export filters.");
+                            continue;
+                        }
+                        if (script.Metadata.PackageId is { Length: > 0 } id && !publishedPackages.TryAdd(id, nextResult.Path))
+                        {
+                            log($"Automation skipped '{nextResult.Path}' for package '{id}'; using '{publishedPackages[id]}'.");
+                            continue;
+                        }
+                    }
                     ready.Add(nextResult);
                     results.Add(nextResult);
                 }

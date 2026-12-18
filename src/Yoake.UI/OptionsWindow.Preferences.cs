@@ -41,8 +41,8 @@ public sealed partial class OptionsWindow
         }
 
         const string general = "General";
-        ChoicePreference<StartupDocumentMode>(general, "On startup", "After the window opens, start blank or reopen the most recent available subtitle.",
-            "StartupDocument", [(StartupDocumentMode.NewDocument, "New subtitle"), (StartupDocumentMode.ReopenLastSubtitle, "Reopen last subtitle")],
+        ChoicePreference<StartupDocumentMode>(general, "On startup", "After the window opens, start blank, reopen the latest subtitle or restore the previous saved tabs.",
+            "StartupDocument", [(StartupDocumentMode.NewDocument, "New subtitle"), (StartupDocumentMode.ReopenLastSubtitle, "Reopen last subtitle"), (StartupDocumentMode.RestoreWorkspace, "Restore previous workspace")],
             p => p.StartupDocument, (p, value) => p with { StartupDocument = value });
         ChoiceSetting(general, "Automatically load linked files", "Subtitle project video, audio, timecodes and keyframes on open.", "LinkedFiles",
             Enum.GetValues<LinkedFilePolicy>(), s => Preferences(s).LinkedFiles, (s, value) => Edit(s, prefs => prefs with { LinkedFiles = value }), defaults);
@@ -118,19 +118,22 @@ public sealed partial class OptionsWindow
             "AudioDragNearestMarker", p => p.AudioDragNearestMarker, (p, value) => p with { AudioDragNearestMarker = value });
         TogglePreference("Video/Playback & Navigation", "Automatically open audio with video", "Load embedded audio when the active document has no audio provider.",
             "AutoOpenVideoAudio", p => p.AutoOpenVideoAudio, (p, value) => p with { AutoOpenVideoAudio = value });
+        NumberPreference("Video/Playback & Navigation", "Decoded frame cache (MiB)",
+            "RAM limit for recently decoded video frames. Zero disables the cache; subtitle rendering remains live.",
+            "VideoFrameCacheMiB", 0, 1024, p => p.VideoFrameCacheMiB, (p, value) => p with { VideoFrameCacheMiB = value });
         TextPreference("Video/Playback & Navigation", "Screenshot directory", "Directory for PNG snapshots. Leave blank to use the existing video or subtitle location.",
             "ScreenshotDirectory", p => p.ScreenshotDirectory, (p, value) => p with { ScreenshotDirectory = value });
         NumberPreference("Video/Visual Tools", "Shape handle size", "Visual handle diameter in logical pixels. The hit area grows with the handle.",
             "VisualHandleSize", 4, 24, p => p.VisualHandleSize, (p, value) => p with { VisualHandleSize = value });
         const string resolution = "Video/Resolution & Color Matrix";
-        TogglePreference(resolution, "Automatic script resolution", "Leave PlayRes unset in new scripts until video is opened.",
+        TogglePreference(resolution, "Use resolution of first video opened", "When enabled, new scripts have no PlayRes until a video is opened. Disable to keep a fixed script resolution for style templates and proxy video.",
             "UseFirstVideoResolution", p => p.UseFirstVideoResolution, (p, value) => p with { UseFirstVideoResolution = value });
         NumberPreference(resolution, "Default script width", "PlayResX for new subtitle documents.", "DefaultScriptWidth",
             1, 16384, p => p.DefaultScriptWidth, (p, value) => p with { DefaultScriptWidth = value });
         NumberPreference(resolution, "Default script height", "PlayResY for new subtitle documents.", "DefaultScriptHeight",
             1, 16384, p => p.DefaultScriptHeight, (p, value) => p with { DefaultScriptHeight = value });
-        ChoicePreference<ScriptResolutionMismatchMode>(resolution, "Script resolution mismatch", "Use the existing resampler to match PlayRes to the video dimensions.",
-            "ScriptResolutionMismatch", [(ScriptResolutionMismatchMode.Never, "Never"), (ScriptResolutionMismatchMode.Ask, "Ask"), (ScriptResolutionMismatchMode.Resample, "Always resample (ask if aspect ratio changes)")],
+        ChoicePreference<ScriptResolutionMismatchMode>(resolution, "Match video resolution on open", "Never preserves an existing PlayRes. Ask offers keeping, setting headers only, or resampling. Exact integer multiples are preserved.",
+            "ScriptResolutionMismatch", [(ScriptResolutionMismatchMode.Never, "Never"), (ScriptResolutionMismatchMode.Ask, "Ask"), (ScriptResolutionMismatchMode.Set, "Always set"), (ScriptResolutionMismatchMode.Resample, "Always resample (ask if aspect ratio changes)")],
             p => p.ScriptResolutionMismatch, (p, value) => p with { ScriptResolutionMismatch = value });
         ChoicePreference<MissingLayoutResolutionMode>(resolution, "Set missing layout resolution", "Supply LayoutRes when it is absent.",
             "MissingLayoutResolution", [(MissingLayoutResolutionMode.Never, "Never"), (MissingLayoutResolutionMode.Ask, "Ask"),

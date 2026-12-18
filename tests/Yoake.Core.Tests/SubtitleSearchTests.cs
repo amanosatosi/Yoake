@@ -28,6 +28,17 @@ public sealed class SubtitleSearchTests
         Assert.NotNull(new SubtitleSearch(new("m 0",SkipTags:false)).Find([line],line,0,false));
         var identity=new SubtitleSearch(new("漢\n字",RegularExpression:true,SkipTags:true));Assert.Equal(0,identity.ReplaceAll(editor,[line],"$&"));Assert.Equal(original,line.Text);
     }
+    [Fact] public void LiteralEscapesCanBeReplacedWithOrWithoutProtectedTags()
+    {
+        var editor=Fixture();var line=editor.Document.Events[0];
+        editor.SetField(line,"Text",@"a\N{\future(\N)}b\N","Fixture");var original=line.Text;
+        var skip=new SubtitleSearch(new(@"\N",MatchCase:true,SkipTags:true,LiteralEscapes:true));
+        Assert.Equal(1,skip.ReplaceAll(editor,[line],@"\h\h"));Assert.Equal(@"a\h\h{\future(\N)}b\h\h",line.Text);
+        editor.Undo.Undo();Assert.Equal(original,line.Text);
+        var raw=new SubtitleSearch(new(@"\N",MatchCase:true));Assert.Equal(1,raw.ReplaceAll(editor,[line],@"\h\h"));
+        Assert.Equal(@"a\h\h{\future(\h\h)}b\h\h",line.Text);
+        editor.Undo.Undo();Assert.Equal(original,line.Text);
+    }
     [Fact] public void FindWrapsInBothDirectionsAndRespectsCommentAndFieldScope()
     {
         var editor=Fixture();var rows=editor.Document.Events;var search=new SubtitleSearch(new("abc",IgnoreComments:true,SkipTags:true));

@@ -8,10 +8,23 @@ namespace Yoake.UI.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private AudioPlaybackPlan? _audioPlayback;
+    private AssEvent? _audioPlaybackLine;
+    private double? _audioPlaybackPositionSeconds;
+    public double? AudioPlaybackPositionSeconds
+    {
+        get=>_audioPlaybackPositionSeconds;
+        private set{if(_audioPlaybackPositionSeconds==value)return;_audioPlaybackPositionSeconds=value;OnPropertyChanged();}
+    }
+    private void SetAudioPlaybackPosition(double seconds)
+    {
+        // Keep an independent audition cursor; never seek video as a side effect.
+        AudioPlaybackPositionSeconds=seconds;
+        if(_media?.HasVideo!=true)SetPlaybackTime(seconds);
+    }
     public AudioPlaybackPlan? ActiveAudioPlayback
     {
         get=>_audioPlayback;
-        private set{if(_audioPlayback==value)return;_audioPlayback=value;OnPropertyChanged();}
+        private set{if(_audioPlayback==value)return;_audioPlayback=value;OnPropertyChanged();OnPropertyChanged(nameof(IsVideoPlaying));OnPropertyChanged(nameof(PlayPauseText));}
     }
     // Invalid input remains editable. Preview falls back to stored timing and
     // never commits or repairs the draft as a side effect of playing audio.
@@ -50,7 +63,7 @@ public sealed partial class MainWindowViewModel
     {
         if(_publishingAudioTiming)return;
         OnPropertyChanged(nameof(PrimaryAudioRange));
-        if(ActiveAudioPlayback is {FollowsSelectionEnd:true} playing&&PrimaryAudioRange is {} primary)
+        if(_audioPlaybackLine is not null&&ReferenceEquals(_audioPlaybackLine,SelectedEvent)&&ActiveAudioPlayback is {FollowsSelectionEnd:true} playing&&PrimaryAudioRange is {} primary)
         {var updated=playing.WithSelectionEnd(primary.EndMilliseconds);ActiveAudioPlayback=updated;_audioPlayer?.SetEndFrame(updated.EndFrame);}
     }
     private void RegisterAudioPlaybackCommands()

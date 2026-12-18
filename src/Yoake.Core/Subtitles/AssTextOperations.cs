@@ -36,6 +36,18 @@ public static class AssTextOperations
         }
         if(opening>=0)yield return new(opening,source.Length,false);
     }
+    public static string ClearSelectedOverrideBlocks(string source)
+    {
+        foreach(var block in Blocks(source).Where(b=>b.Closed).Reverse())
+        {
+            var value=source[block.Start..block.End];
+            if(!value.StartsWith(@"{\",StringComparison.Ordinal)||
+                value.Contains(@"\N",StringComparison.Ordinal)||
+                AssSyntax.Tags(value).Any(tag=>tag.Name is "p" or "r"))continue;
+            source=source.Remove(block.Start,block.End-block.Start);
+        }
+        return source;
+    }
     public static string ClearVisibleText(string source)
     {
         var result=new StringBuilder();var previous=0;var drawing=false;

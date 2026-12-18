@@ -40,6 +40,11 @@ public static class AutomationCompatibilityClassifier
             if ((i & 1023) == 0) cancellationToken.ThrowIfCancellationRequested();
             var name = At(i);
             if (name.Kind != TokenKind.Name) continue;
+            if (name.Text == "aegisub" &&
+                ((At(i + 1).Text is "." or ":" && At(i + 2).Text == "version") ||
+                 (At(i + 1).Text == "[" && At(i + 2).Kind == TokenKind.String &&
+                  At(i + 2).Text == "version" && At(i + 3).Text == "]")))
+                modern = true;
             if (At(i + 1).Text == "=" && At(i - 1).Text is not ("." or ":"))
             {
                 var valueIndex = i + 2;

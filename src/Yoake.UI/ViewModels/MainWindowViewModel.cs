@@ -58,6 +58,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         public int GridScrollRow;
         public bool HasProjectScroll;
         public SubtitleProjectView? PendingProjectView;
+        public DocumentViewState? PendingLocalView;
         public AssEvent? OriginalLine;
         public string OriginalText="";
         public RecoveryLease RecoveryLease = new();
@@ -97,6 +98,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     private UndoManager _undo => ActiveEditor?.Undo ?? _emptyUndo;
     private readonly IThemeService _theme;
     private readonly SettingsStore _settingsStore;
+    private readonly ApplicationPaths _paths;
     private readonly BackgroundJobService _jobs = new();
     private readonly Dictionary<Guid, DocumentState> _documents = [];
     private readonly SemaphoreSlim _videoRequestGate = new(1, 1);
@@ -119,14 +121,21 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     public string? PreviewSource()
     {
         var revision=PreviewRevision;if(_previewSourceRevision==revision)return _previewSource;
-        try{_previewSource=_activeSubtitleDocument?.SerializePreview(SelectedEvent,AudioPreviewValues(),_livePaint?.OtherText);}
+        try{_previewSource=_activeSubtitleDocument?.SerializePreview(SelectedEvent,AudioPreviewValues(),_livePaint?.OtherText,BatchPreviewValues());}
         catch(ArgumentException){_previewSource=_activeSubtitleDocument?.Serialize();}
         _previewSourceRevision=revision;return _previewSource;
     }
     private byte[]? _decodedPixels;
-    // Owned by the serialized video request gate; never handed to the
-    // compositor, which writes into the separate reusable working buffer.
-    private (IVideoProvider Provider,int Index,DecodedVideoFrame Frame)? _rawPreviewFrame;
+    // The cache is owned by the serialized video request gate. Only raw
+    // pixels enter it; the compositor writes into a separate working buffer.
+    private readonly RawVideoFrameCache _rawVideoCache = new();
+    private CancellationTokenSource? _queuedVideoRequest;
+    private bool _explicitSeekUpdatesTime;
+    private long _previewDecodeCount, _previewCacheHitCount;
+    public long PreviewDecodeCount => Interlocked.Read(ref _previewDecodeCount);
+    public long PreviewCacheHitCount => Interlocked.Read(ref _previewCacheHitCount);
+    public int? PresentedVideoFrameIndex => _successfulPreviewFrame is {} frame &&
+        frame.Document==_activeId && ReferenceEquals(frame.Provider,_media?.VideoProvider) ? frame.Index : null;
     public event EventHandler? FrameReady;
     private bool _disposed;
     private EventEditDraft? _draft;
@@ -152,7 +161,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     public IReadOnlyList<string> RecentFiles => _settings.RecentFiles;
     private readonly EventSelection _selection=[];
     public IList<AssEvent> SelectedEvents=>_selection;
-    public void SetSelectedEvents(IEnumerable<AssEvent> lines) { _selection.Replace(lines);_registry.NotifyStateChanged(); if (_automationCatalog is not null) ScheduleAutomationValidation(); }
+    public void SetSelectedEvents(IEnumerable<AssEvent> lines) { _selection.Replace(lines); if (_draft is { IsChanged: false }) _draft.BatchTargets = null; OnPropertyChanged(nameof(SelectedEvents));_registry.NotifyStateChanged(); if (_automationCatalog is not null) ScheduleAutomationValidation(); }
     public bool IsSynchronizingSelection { get; private set; }
     public int TextCursor {get=>_textCursor;set{if(_textCursor==value)return;_textCursor=value;_registry.NotifyStateChanged();}}
     public EventEditDraft? Draft
@@ -160,7 +169,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         get => _draft;
         private set
         {
-            if (_draft is not null) _draft.PropertyChanged -= DraftChanged;
+            if (_draft is not null) { _draft.PropertyChanged -= DraftChanged; ClearBatchPreview(_draft); }
             SetField(ref _draft,value);OnPropertyChanged(nameof(EditorDraft));OnPropertyChanged(nameof(EventEditorText)); UpdateCharacterCounter();
             ConfigureTimingDraft();
             if (_draft is not null) _draft.PropertyChanged += DraftChanged;
@@ -181,7 +190,11 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         InvalidateResamplePreview(_activeId);
         if((e.PropertyName is nameof(EventEditDraft.Start) or nameof(EventEditDraft.End))&&SelectedEvent is {} timed)AudioTiming?.Clear(timed);
         if(_activeId is {} editingId&&_documents.TryGetValue(editingId,out var editingState))editingState.Editing?.Cancel();
-        try{SelectedEvent?.ShowDraft(Draft?.Values);}catch(ArgumentException){/* Invalid metadata remains editable, never saved. */}
+        if(Draft is {} changedDraft)
+        {
+            changedDraft.BatchTargets ??= CaptureBatchTargets(changedDraft.Line);
+            try{SelectedEvent?.ShowDraft(Draft.Values);UpdateBatchPreview(changedDraft);}catch(ArgumentException){/* Invalid metadata remains editable, never saved. */}
+        }
         if(e.PropertyName is nameof(EventEditDraft.Layer) or nameof(EventEditDraft.Style) or nameof(EventEditDraft.Actor) or nameof(EventEditDraft.Effect) or nameof(EventEditDraft.MarginL) or nameof(EventEditDraft.MarginR) or nameof(EventEditDraft.MarginV) or nameof(EventEditDraft.Start) or nameof(EventEditDraft.End))GridColumnContentChanged?.Invoke();
         InvalidateSubtitlePreview(true);OnPropertyChanged(nameof(PreviewRevision));
         _editBurstDelay?.Cancel();_editBurstDelay?.Dispose();_editBurstDelay=null;
@@ -221,6 +234,13 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             if (ReferenceEquals(_selectedEvent,value)) return;
             CancelGesture();
             if (!CommitDraft()) { OnPropertyChanged(); return; }
+            // Audition playback owns its originally requested interval, not
+            // the editor selection. Ordinary synchronized video may still seek.
+            if(IsVideoPlaying&&!_suppressSelectionSeek&&VideoAutoSeek)
+                StopPlayback(refreshPreview:false);
+            _audioPlaybackLine=null; // freeze dynamic audio endpoint on navigation
+            if(_selectedEvent is {} previousLine&&Events.Contains(previousLine))AudioTiming?.Clear(previousLine);
+            OnPropertyChanged(nameof(HasPendingAudioTiming));
             var previousActor=_selectedEvent?.Actor;
             _selectedEvent?.ShowDraft(null);_selectedEvent=value; _activeSubtitleDocument?.UpdateCurrentEvent(value); ReloadDraft();EnsureKaraokeSafe();NotifyKaraoke();
             // A programmatic jump outside the bulk selection must select its
@@ -229,7 +249,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             else if(!SelectedEvents.Contains(value))SetSelectedEvents([value]);
             if(!IsSynchronizingSelection)FastActorLineChanged(previousActor);
             OnPropertyChanged(); OnPropertyChanged(nameof(HasSelectedEvent));OnPropertyChanged(nameof(SelectedIsComment));
-            if (!_suppressSelectionSeek&&value?.StartMilliseconds is { } start && !IsPlaying&&(_media?.HasVideo!=true||VideoAutoSeek))
+            if (!_suppressSelectionSeek&&value?.StartMilliseconds is { } start &&
+                (_media?.HasVideo==true ? VideoAutoSeek&&!IsVideoPlaying : !IsPlaying))
             {
                 // A subtitle can start between frames. The containing frame's
                 // timestamp precedes the line, so seek to its first visible frame.
@@ -283,14 +304,18 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             if (_activeId is { } frameOwner && _documents.TryGetValue(frameOwner, out var frameState) &&
                 FrameNavigation.AtTime(FrameTimes,time)!=FrameNavigation.AtTime(FrameTimes,_currentTimeSeconds)) frameState.FrameExtraction?.Cancel();
             _currentTimeSeconds=time; OnPropertyChanged(); OnPropertyChanged(nameof(TimeDisplay));OnPropertyChanged(nameof(FramePositionDisplay));OnPropertyChanged(nameof(RelativeTimingDisplay));
-            _activeSubtitleDocument?.UpdateActiveTime((long)(time*1000));
-            if (!_clockUpdateFromPlayback && _media?.HasVideo==true) _=RefreshVideoFrameAsync(time);
+            // Video highlighting follows the frame actually published below, not the audio clock.
+            if(_media?.HasVideo!=true)RefreshGridFrameHighlight();
+            if (!_clockUpdateFromPlayback && !_explicitSeekUpdatesTime && _media?.HasVideo==true) _=RefreshVideoFrameAsync(time);
         }
     }
-    public MainWindowViewModel(CommandRegistry registry, WorkspaceManager workspace, UndoManager undo, IThemeService theme, SettingsStore settingsStore, AppSettings settings)
+    public MainWindowViewModel(CommandRegistry registry, WorkspaceManager workspace, UndoManager undo, IThemeService theme,
+        SettingsStore settingsStore, AppSettings settings, ApplicationPaths? paths = null)
     {
         _registry=registry; _workspace=workspace; _theme=theme; _settingsStore=settingsStore; _settings=settings.Normalize();
-        FontCatalog = new(Path.GetDirectoryName(Path.GetFullPath(settingsStore.Path))!);
+        _paths = paths ?? ApplicationPaths.ForProfile(AppContext.BaseDirectory, Path.GetDirectoryName(Path.GetFullPath(settingsStore.Path))!);
+        InitializeWorkspacePersistence();
+        FontCatalog = new(_paths.User, _paths.Local);
         InitializeHotkeyCommands();
         RegisterApplicationCommands();
         RegisterUiFontCommands();
@@ -341,7 +366,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         if(HasGesture){SubtitleStatus="Finish or cancel the current gesture first.";return false;}
         if (Draft?.IsChanged!=true || SelectedEvent is null || ActiveEditor is null) return true;
         if(IsKaraokeMode&&KaraokePlan?.Changed==true){SubtitleStatus="Commit or cancel the karaoke plan before publishing this edit draft.";return false;}
-        try { ActiveEditor.EditEvent(SelectedEvent,Draft.Values); ReloadDraft(); return true; }
+        try { CommitEditBoxDraft(ActiveEditor,Draft); ReloadDraft(); return true; }
         catch(Exception e) { SubtitleStatus=e.Message; return false; }
     }
     private void ReloadDraft()
@@ -370,6 +395,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         if(_documents.TryGetValue(session.Id,out var previous)){CancelAttachmentWork(session.Id);CancelFontWork(session.Id);InvalidateRecovery(session.Id);previous.AudioExport?.Cancel();}
         var state=new DocumentState(new SubtitleEditor(document)){AudioSpan=AudioWindowSeconds,Search=new(_settings.SearchPreferences??new())}; _documents[session.Id]=state;
         state.Editor.Undo.SetHistoryLimit(UserPreferences.UndoLimit);
+        state.Editor.Undo.CaptureContext = () => _activeId==session.Id && ReferenceEquals(ActiveEditor,state.Editor) ? CaptureHistoryLocation() : null;
         if(session.Path is not null)
         {
             var view=SubtitleProjectView.Read(document);
@@ -378,8 +404,9 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                 state.Selected=document.Events[Math.Clamp(row,0,document.Events.Count-1)];
             if(view.ScrollPosition is {} scroll){state.GridScrollRow=Math.Clamp(scroll,0,Math.Max(0,document.Events.Count-1));state.HasProjectScroll=true;}
             else if(view.ActiveLine is {} active){state.GridScrollRow=Math.Clamp(active,0,Math.Max(0,document.Events.Count-1));}
+            RestoreLocalDocumentView(session.Path, state);
         }
-        session.PropertyChanged+=(_,args)=>{if(args.PropertyName is nameof(DocumentSession.Path) or nameof(DocumentSession.Title)){InvalidateRecovery(session.Id);CancelFontWork(session.Id);}};
+        if(previous is null)session.PropertyChanged+=(_,args)=>{if(args.PropertyName is nameof(DocumentSession.Path) or nameof(DocumentSession.Title)){InvalidateRecovery(session.Id);CancelFontWork(session.Id);}};
         var gridOrderChanged = false;
         ((System.Collections.Specialized.INotifyCollectionChanged)document.Events).CollectionChanged += (_, _) => gridOrderChanged = true;
         document.Changed+=(_,_)=> { CancelFontWork(session.Id);if(!_publishingAttachments)CancelAttachmentWork(session.Id);state.AudioTiming.Reconcile();ReconcileKaraoke(state);state.Editing?.Cancel();session.IsDirty=true; ScheduleDocumentAutomationSync(session.Id); if (_activeId==session.Id && ReferenceEquals(_activeSubtitleDocument, document)) { RefreshMetadataVisibility(gridOrderChanged && _hiddenStyleEvents.Count > 0); GridColumnContentChanged?.Invoke();if(!_publishingAudioTiming)FinishAudioTimingGesture(false);InvalidateSubtitlePreview(true); OnPropertyChanged(nameof(PreviewRevision));UpdateAudioPlaybackEnd();OnPropertyChanged(nameof(HasPendingAudioTiming)); ScheduleAutomationValidation(); } gridOrderChanged = false; };
@@ -388,7 +415,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             session.IsDirty=state.Editor.IsDirty||state.UnsavedSource||state.Karaoke.Values.Any(e=>e.Plan.Changed)||(_activeId==session.Id&&Draft?.IsChanged==true);
             var names=document.Styles.Select(s=>s.Name).ToArray();var namesChanged=!names.SequenceEqual(state.StyleNames);
             if(namesChanged)state.StyleNames=names;
-            if(_activeId==session.Id)
+            if(_activeId==session.Id&&ReferenceEquals(_activeSubtitleDocument,document))
             {
                 // Refresh choices before the draft binding selects the renamed
                 // style. Otherwise ComboBox retains an absent/blank selection.
@@ -436,8 +463,34 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     private bool _openingSubtitle;
     private CancellationTokenSource? _subtitleOpenCancellation;
     private Guid? _subtitleOpenMediaDocument;
-    public bool OpeningSubtitle { get => _openingSubtitle; private set { SetField(ref _openingSubtitle, value); _registry.NotifyStateChanged(); } }
+    public bool OpeningSubtitle { get => _openingSubtitle; private set { SetField(ref _openingSubtitle, value); OnPropertyChanged(nameof(OpeningSubtitleOverlayVisible)); _registry.NotifyStateChanged(); } }
+    public bool OpeningSubtitleOverlayVisible => OpeningSubtitle && !MediaLoadingVisible;
     public string OpeningSubtitleText { get; private set; } = "Opening subtitle…";
+    // Shell invocations own a new tab; in-app Video > Open still attaches to
+    // the current document. Never route an external video through ASS parsing.
+    public async Task<bool> OpenExternalFileAsync(string path)
+    {
+        var full=Path.GetFullPath(path);
+        var extension=Path.GetExtension(full).ToLowerInvariant();
+        if(extension is ".ass" or ".ssa" or ".srt")return await OpenDroppedSubtitleAsync(full);
+        if(extension is not (".mkv" or ".mp4" or ".webm" or ".avi" or ".mov" or ".m4v" or ".ts"))
+        {SubtitleStatus="Unsupported external file: "+Path.GetFileName(full);return false;}
+        if(!File.Exists(full)){SubtitleStatus="File not found: "+full;return false;}
+        var existing=_workspace.Documents.FirstOrDefault(session=>_documents.TryGetValue(session.Id,out var state)&&
+            state.Media?.VideoSourcePath is {} video&&SameMediaPath(video,full));
+        if(existing is not null)
+        {
+            await Registry.InvokeAsync(CommandIds.WorkspaceActivateTab,new(_activeId),existing.Id);
+            return _activeId==existing.Id;
+        }
+        var previous=_activeId;
+        await Registry.InvokeAsync(CommandIds.SubtitleNew,new(previous));
+        if(_activeId is not {} id||id==previous)return false;
+        if(!await OpenMediaAsync(full))return false;
+        if(_workspace.Documents.FirstOrDefault(s=>s.Id==id) is {} owner && owner.Path is null)
+            owner.Title=Path.GetFileName(full);
+        return true;
+    }
     public Task<bool> OpenDroppedSubtitleAsync(string path,bool openAssociatedMedia=true)
         => OpenSubtitleForUserAsync(path,openAssociatedMedia:openAssociatedMedia);
     private async Task<bool> OpenSubtitleForUserAsync(string path,System.Text.Encoding? encoding=null,bool openAssociatedMedia=true)
@@ -469,6 +522,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                 cancellation.Token.ThrowIfCancellationRequested();
             }
             await RestoreProjectVideoAsync(session.Id);
+            RestoreLocalMediaView(session.Id);
             cancellation.Token.ThrowIfCancellationRequested();
             if(_activeId==session.Id)OnPropertyChanged(nameof(ProjectScrollRow));
             return true;
@@ -527,7 +581,9 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                 transaction.Commit();
             }
             InvalidateRecovery(session.Id);_documents[session.Id].UnsavedSource=false;_documents[session.Id].MediaLinksChanged=false;_documents[session.Id].TimecodeLinkChanged=false;_documents[session.Id].KeyframeLinkChanged=false;
-            ActiveEditor.MarkSaved(); Remember(full); SubtitleStatus = $"Saved {session.Title}";
+            ActiveEditor.MarkSaved(); Remember(full); CaptureActiveDocumentView(); SaveWorkspacePersistence();
+            session.IsDirty=ActiveEditor.IsDirty||Draft?.IsChanged==true||_documents[session.Id].Karaoke.Values.Any(e=>e.Plan.Changed)||_documents[session.Id].UnsavedSource;
+            SubtitleStatus = $"Saved {session.Title}";
             OnPropertyChanged(nameof(ActiveSubtitlePath)); return true;
         }
         catch(Exception e) { SubtitleStatus=$"Save failed: {e.Message}"; return false; }
@@ -560,6 +616,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                     if(!await SaveAsync())return false;
                 }
             }
+            if (_activeId == id) CaptureActiveDocumentView();
+            SaveWorkspacePersistence();
             InvalidateRecovery(id);
             CancelAttachmentWork(id);
             if(_workspace.ActiveDocumentId==id){CancelGesture();StopPlayback();}
@@ -579,7 +637,11 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     }
     public async Task<bool> CloseWindowAsync()
     {
-        foreach (var id in _workspace.Documents.Select(s=>s.Id).ToArray()) if (!await CloseDocumentAsync(id)) return false;
+        var sessions = _workspace.Documents.ToArray();
+        var active = _workspace.ActiveDocument;
+        CaptureActiveDocumentView();
+        foreach (var session in sessions) if (!await CloseDocumentAsync(session.Id)) return false;
+        RememberClosedWorkspace(sessions, active);
         return true;
     }
     private void OnWorkspaceChanged(object? sender,EventArgs e) { SynchronizeTabs(); SynchronizeActiveDocument(); ScheduleAutomationValidation(); OnPropertyChanged(nameof(AutomationScripts)); OnPropertyChanged(nameof(AutomationMacros)); }
@@ -590,6 +652,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         IsSynchronizingSelection=true;
         try
         {
+            CaptureActiveDocumentView();
             CancelGesture(); CancelVisualBounds(); StopPlayback(); Interlocked.Increment(ref _seekGeneration);
             if (_activeId is { } old && _documents.TryGetValue(old,out var previous)&&ReferenceEquals(previous.Editor.Document,_activeSubtitleDocument)) { CancelAttachmentWork(old);CancelFontWork(old);previous.RetainedDraft=Draft?.IsChanged==true?Draft:null;previous.Search.Cancellation?.Cancel();previous.Time=CurrentTimeSeconds; previous.Selected=SelectedEvent; }
             _activeId=id;
@@ -617,10 +680,10 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         }
         finally{IsSynchronizingSelection=false;}
     }
-    public async Task<bool> OpenMediaAsync(string path,int? audioTrackIndex=null)
+    public async Task<bool> OpenMediaAsync(string path,int? audioTrackIndex=null,CancellationToken parent=default)
     {
         if (_activeId is not { } id || !_documents.TryGetValue(id,out var state)) return false;
-        CancelGesture(); StopPlayback(); state.FrameExtraction?.Cancel(); ResetAudioAnalysis(state); state.AudioExport?.Cancel();state.Editing?.Cancel();state.TimecodeLoading?.Cancel();state.KeyframeLoading?.Cancel();state.VideoLoading?.Cancel();state.AudioLoading?.Cancel();state.Loading?.Cancel(); state.Loading?.Dispose(); var cts=new CancellationTokenSource(); state.Loading=cts; var token=cts.Token;
+        CancelGesture(); StopPlayback(); state.FrameExtraction?.Cancel(); ResetAudioAnalysis(state); state.AudioExport?.Cancel();state.Editing?.Cancel();state.TimecodeLoading?.Cancel();state.KeyframeLoading?.Cancel();state.VideoLoading?.Cancel();state.AudioLoading?.Cancel();state.Loading?.Cancel(); state.Loading?.Dispose(); var cts=CancellationTokenSource.CreateLinkedTokenSource(parent); state.Loading=cts; var token=cts.Token;
         MediaStatus=$"FFMS2 indexing {Path.GetFileName(path)}窶ｦ";
         DocumentMedia? opened=null;FrameTiming? frameTiming=null;Exception? boundaryError=null;
         var loading=BeginMediaLoading(id,cts,Path.GetFileName(path));
@@ -658,19 +721,37 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
     }
     private async Task RefreshVideoFrameAsync(double seconds,CancellationToken cancellationToken=default,bool allowGestureProgress=false)
     {
-        var session=_media; if (session?.HasVideo!=true || _disposed) return;
+        var session=_media; if (session?.HasVideo!=true || _disposed || cancellationToken.IsCancellationRequested) return;
         var owner=_activeId;var provider=session.VideoProvider!;
         var generation=Interlocked.Increment(ref _seekGeneration);
         var revision=Volatile.Read(ref _subtitleRevision);
         var progressiveGesture=allowGestureProgress?_gesture:null;
-        var editingLine=SelectedEvent;var frameLocal=allowGestureProgress&&!IsPlaying;
+        var editingLine=SelectedEvent;var frameLocal=allowGestureProgress&&!IsVideoPlaying;
+        var cacheBudget=(long)UserPreferences.VideoFrameCacheMiB*1024*1024;
+        // Sequential playback misses decode directly into the reusable working
+        // buffer. Keep paused/seek cache entries and use existing hits.
+        var retainCacheMiss=!IsVideoPlaying;
+        // One running render, at most one waiting request. Do not cancel the
+        // native decoder mid-call; cancel only obsolete waiters, then fence
+        // their completed results with the existing generation checks.
+        using var queued=CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var previous=_queuedVideoRequest;
+        _queuedVideoRequest=queued;
+        previous?.Cancel();
+        var waitToken=queued.Token;
         try
         {
+            await _videoRequestGate.WaitAsync(waitToken);
+            if(ReferenceEquals(_queuedVideoRequest,queued))_queuedVideoRequest=null;
+            try
+            {
+            if(waitToken.IsCancellationRequested || _disposed || generation!=Volatile.Read(ref _seekGeneration) ||
+                revision!=Volatile.Read(ref _subtitleRevision) || !ReferenceEquals(session,_media))return;
             var times=session.FrameTimes;
             var index=FrameNavigation.AtTime(times,seconds);var frameTime=times[index];
             string? subtitleText;
-            var marker = IsPerspectiveTool && !IsPlaying && editingLine is { IsComment: false, IsVisualLocked: false } ? _perspectiveMarker : null;
-            if(frameLocal || marker is not null)
+            var marker = IsPerspectiveTool && !IsVideoPlaying && editingLine is { IsComment: false, IsVisualLocked: false } ? _perspectiveMarker : null;
+            if((frameLocal || marker is not null)&&Draft?.BatchTargets?.Length is not >1)
             {
                 try
                 {
@@ -688,24 +769,16 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                 catch(ArgumentException){subtitleText=PreviewSource();marker=null;}
             }
             else subtitleText=PreviewSource();
-            await _videoRequestGate.WaitAsync(cancellationToken);
-            try
-            {
-                if (cancellationToken.IsCancellationRequested || _disposed || generation!=Volatile.Read(ref _seekGeneration) || revision!=Volatile.Read(ref _subtitleRevision) || !ReferenceEquals(session,_media)) return;
                 var result=await Task.Run(()=>
                 {
-                    DecodedVideoFrame frame;
-                    if(frameLocal&&_rawPreviewFrame is {} raw&&ReferenceEquals(raw.Provider,provider)&&raw.Index==index)
-                    {
-                        if(_decodedPixels is null||_decodedPixels.Length!=raw.Frame.Pixels.Length)_decodedPixels=new byte[raw.Frame.Pixels.Length];
-                        raw.Frame.Pixels.CopyTo(_decodedPixels,0);
-                        frame=raw.Frame with {Pixels=_decodedPixels};
-                    }
-                    else
-                    {
-                        frame=provider.GetFrame(index,_decodedPixels);_decodedPixels=frame.Pixels;
-                        _rawPreviewFrame=frameLocal?(provider,index,frame with {Pixels=(byte[])frame.Pixels.Clone()}):null;
-                    }
+                    var frame=_rawVideoCache.GetFrame(provider,index,cacheBudget,_decodedPixels,out var hit,retainCacheMiss);
+                    _decodedPixels=frame.Pixels;
+                    if(hit)Interlocked.Increment(ref _previewCacheHitCount);
+                    else Interlocked.Increment(ref _previewDecodeCount);
+                    // A newer seek during a slow decode need not composite
+                    // obsolete pixels. Raw pixels remain useful in the cache.
+                    if(cancellationToken.IsCancellationRequested || generation!=Volatile.Read(ref _seekGeneration))
+                        return (Frame:frame,Error:(string?)null,Perspective:(AssPerspectiveLayout?)null);
                     var error = CompositeSubtitles(frame, frameTime, subtitleText, revision, marker, out var perspective);
                     return (Frame: frame, Error: error, Perspective: perspective);
                 });
@@ -715,9 +788,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                 // cancellation and a different/finished gesture remain fenced.
                 if (cancellationToken.IsCancellationRequested || _disposed || generation!=Volatile.Read(ref _seekGeneration) ||
                     !ReferenceEquals(session,_media) || revision!=Volatile.Read(ref _subtitleRevision)&&
-                    !(progressiveGesture is not null&&ReferenceEquals(progressiveGesture,_gesture)||
-                        frameLocal&&progressiveGesture is null&&_gesture is null&&ReferenceEquals(editingLine,SelectedEvent)&&
-                        index==FrameNavigation.AtTime(session.FrameTimes,CurrentTimeSeconds))) return;
+                    !(progressiveGesture is not null&&ReferenceEquals(progressiveGesture,_gesture)&&
+                        ReferenceEquals(editingLine,SelectedEvent)&&index==FrameNavigation.AtTime(session.FrameTimes,CurrentTimeSeconds))) return;
                 if(result.Error is not null)
                 {
                     MediaStatus="Subtitle preview failed: "+result.Error;
@@ -729,8 +801,8 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                         good.Document==owner&&ReferenceEquals(good.Provider,provider)&&good.Index==index&&good.Seconds==frameTime)return;
                 }
                 var frame=result.Frame;
-                if(VideoFrame is not {} bitmap||bitmap.PixelSize.Width!=frame.Width||bitmap.PixelSize.Height!=frame.Height)VideoFrame=CreateBitmap(frame);
-                else { using var buffer=bitmap.Lock();for(var y=0;y<frame.Height;y++)Marshal.Copy(frame.Pixels,y*frame.Stride,buffer.Address+y*buffer.RowBytes,frame.Width*4); }
+                if(VideoFrame is not {} bitmap||bitmap.PixelSize.Width!=frame.Width||bitmap.PixelSize.Height!=frame.Height)VideoFrame=CreateBitmap(frame,opaque:true);
+                else CopyFrameToBitmap(frame,bitmap);
                 if(result.Error is null)
                 {
                     _successfulPreviewFrame=(owner,provider,index,frameTime);
@@ -740,17 +812,28 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
                 DisplayedPreviewRevision=result.Error is null?revision:-1;
                 if (marker is not null && IsPerspectiveTool && ReferenceEquals(editingLine, SelectedEvent))
                     PublishPerspectiveLayout(editingLine!, index, revision, frame.Width, frame.Height, result.Perspective);
+                RefreshGridFrameHighlight();
                 OnPropertyChanged(nameof(DisplayedPreviewRevision));FrameReady?.Invoke(this,EventArgs.Empty);
             }
             finally { _videoRequestGate.Release(); }
         }
-        catch(OperationCanceledException)when(cancellationToken.IsCancellationRequested){}
+        catch(OperationCanceledException)when(waitToken.IsCancellationRequested){}
         catch(Exception e) { if (!_disposed && generation==Volatile.Read(ref _seekGeneration)) MediaStatus=e.Message; }
+        finally { if(ReferenceEquals(_queuedVideoRequest,queued))_queuedVideoRequest=null; }
     }
-    internal static WriteableBitmap CreateBitmap(DecodedVideoFrame frame)
+    internal static WriteableBitmap CreateBitmap(DecodedVideoFrame frame,bool opaque=false)
     {
-        var bitmap=new WriteableBitmap(new PixelSize(frame.Width,frame.Height),new Vector(96,96),PixelFormat.Bgra8888,AlphaFormat.Unpremul);
-        using var buffer=bitmap.Lock(); for(var y=0;y<frame.Height;y++) Marshal.Copy(frame.Pixels,y*frame.Stride,buffer.Address+y*buffer.RowBytes,frame.Width*4); return bitmap;
+        var bitmap=new WriteableBitmap(new PixelSize(frame.Width,frame.Height),new Vector(96,96),PixelFormat.Bgra8888,opaque?AlphaFormat.Opaque:AlphaFormat.Unpremul);
+        CopyFrameToBitmap(frame,bitmap);return bitmap;
+    }
+    private static void CopyFrameToBitmap(DecodedVideoFrame frame,WriteableBitmap bitmap)
+    {
+        using var buffer=bitmap.Lock();
+        var rowBytes=checked(frame.Width*4);
+        if(frame.Stride==rowBytes&&buffer.RowBytes==rowBytes)
+            Marshal.Copy(frame.Pixels,0,buffer.Address,checked(rowBytes*frame.Height));
+        else for(var y=0;y<frame.Height;y++)
+            Marshal.Copy(frame.Pixels,y*frame.Stride,buffer.Address+y*buffer.RowBytes,rowBytes);
     }
     private CommandContext CurrentContext()=>new(_activeId,"Default");
     private void SynchronizeTabs()
@@ -770,6 +853,24 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
         foreach(var tab in Tabs) tab.Dispose(); Tabs.Clear(); DisposeSubtitleRenderer(); VideoFrame=null;
     }
     private void SetField<T>(ref T field,T value,[CallerMemberName]string? name=null) { if(EqualityComparer<T>.Default.Equals(field,value))return; field=value; OnPropertyChanged(name); }
+    private void RefreshGridFrameHighlight()
+    {
+        if(_activeSubtitleDocument is not {} document)return;
+        var selected=SelectedEvent;
+        var effective=selected is null?null:PrimaryAudioRange;
+        var preview=effective is not null?selected:null;
+        var start=effective?.StartMilliseconds;var end=effective?.EndMilliseconds;
+        if(_media?.HasVideo==true)
+        {
+            // Do not jump the highlight ahead of the decoded and composited image.
+            if(PresentedVideoFrameIndex is not {} frame)return;
+            if(CanShiftByFrames){document.UpdateActiveFrame(frame,ActiveFrameTiming(),preview,start,end);return;}
+            if(frame>=0&&frame<FrameTimes.Count)
+                document.UpdateActiveTime((long)Math.Round(Math.Max(0,FrameTimes[frame])*1000),preview,start,end);
+            return;
+        }
+        document.UpdateActiveTime((long)Math.Round(Math.Max(0,CurrentTimeSeconds)*1000),preview,start,end);
+    }
     private void OnPropertyChanged([CallerMemberName]string? name=null)
     {
         PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(name));
@@ -779,7 +880,7 @@ public sealed partial class MainWindowViewModel : INotifyPropertyChanged, IDispo
             PropertyChanged?.Invoke(this,new(nameof(VideoStartOffsetDisplay)));
             PropertyChanged?.Invoke(this,new(nameof(VideoEndOffsetDisplay)));
         }
-        if(name is nameof(CanShiftByFrames) or nameof(FrameTimes)){ConfigureTimingDraft();PropertyChanged?.Invoke(this,new(nameof(TimingByFrames)));}
+        if(name is nameof(CanShiftByFrames) or nameof(FrameTimes)){ConfigureTimingDraft();PropertyChanged?.Invoke(this,new(nameof(TimingByFrames)));RefreshGridFrameHighlight();}
     }
     public event PropertyChangedEventHandler? PropertyChanged;
 }

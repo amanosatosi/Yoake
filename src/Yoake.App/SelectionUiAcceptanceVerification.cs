@@ -39,7 +39,7 @@ internal sealed class SelectionUiAcceptanceVerification(IClassicDesktopStyleAppl
                     Require(window.TryGetPlatformHandle() is not null,"Selection acceptance needs the real native window.");
                     if(File.Exists(Marker))Require(model.SelectionPreferences is{Query:"Actor",Field:SubtitleSearchField.Actor,Mode:SubtitleSelectionMode.Exact,Action:SubtitleSelectionAction.Replace},"Select Lines preferences must restore in a second process.");
                     var path=Path.Combine(options.ProfileDirectory!,"selection.ass");
-                    File.WriteAllText(path,"[Events]\nFormat: "+string.Join(',',AssDocument.EventFormat)+"\n"+
+                    File.WriteAllText(path,AcceptanceUiContract.MediaFixtureScriptInfo+"[Events]\nFormat: "+string.Join(',',AssDocument.EventFormat)+"\n"+
                         "Dialogue: 0,0:00:00.00,0:00:00.45,Default,Actor,0,0,0,fx,{\\future(x)\\distort(0,0,1,1)}日本語 é\n"+
                         "Comment: 0,0:00:00.35,0:00:00.65,Default,Other,0,0,0,,日本語\n"+
                         "Dialogue: 0,0:00:00.35,0:00:01.00,Default,Actor,0,0,0,fx,မြန်မာ 👩‍👩‍👧‍👦\n");

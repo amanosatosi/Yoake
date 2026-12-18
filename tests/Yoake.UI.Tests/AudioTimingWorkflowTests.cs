@@ -32,12 +32,12 @@ public sealed partial class EditorWorkflowTests
     [InlineData("time/length/decrease/shift",300,1390)] [InlineData("time/length/increase/shift",300,1410)]
     public async Task TimingCommandsHaveExactDialogueDefaults(string command,long start,long end)
     {await TimingRows();await Command(command);Assert.Equal(new AudioClipInterval(start,end),_model.PrimaryAudioRange);Assert.False(_model.ActiveEditor!.Undo.CanUndo);}
-    [Fact] public async Task NavigationDoesNotCommitPreservesMarkersAndHandlesFirstLastEmptyAndInvalidDraft()
+    [Fact] public async Task NavigationDiscardsUncommittedMarkersAndHandlesFirstLastEmptyAndInvalidDraft()
     {
         var rows=await TimingRows();var source=_model.ActiveEditor!.Document.Serialize();await Command("time/prev");Assert.Same(rows[0],_model.SelectedEvent);
         _model.SetSelectedEvents(rows);await Command("time/prev");Assert.Equal(rows,_model.SelectedEvents);
         await Command("time/lead/out");await Command("time/next");Assert.Same(rows[1],_model.SelectedEvent);Assert.Equal(new AudioClipInterval(2000,3000),_model.PrimaryAudioRange);
-        _model.SetSelectedEvents(rows);await Command("time/next");Assert.Equal(rows,_model.SelectedEvents);Assert.Equal(2,_model.Events.Count);await Command("time/prev");Assert.Equal(new AudioClipInterval(300,1750),_model.PrimaryAudioRange);Assert.Equal(source,_model.ActiveEditor.Document.Serialize());Assert.False(_model.ActiveEditor.Undo.CanUndo);
+        _model.SetSelectedEvents(rows);await Command("time/next");Assert.Equal(rows,_model.SelectedEvents);Assert.Equal(2,_model.Events.Count);await Command("time/prev");Assert.Equal(new AudioClipInterval(300,1400),_model.PrimaryAudioRange);Assert.False(_model.HasPendingAudioTiming);Assert.Equal(source,_model.ActiveEditor.Document.Serialize());Assert.False(_model.ActiveEditor.Undo.CanUndo);
         _model.Draft!.Start="unfinished";var draft=_model.Draft;await Command("time/next");Assert.Same(rows[0],_model.SelectedEvent);Assert.Same(draft,_model.Draft);Assert.False(await _model.Registry.InvokeAsync("audio/commit",new()));
         _model.Draft.Start=rows[0].Start;_model.SelectedEvent=null;_model.SetSelectedEvents([]);Assert.False(_model.Actions["audio/commit"].CanExecute(null));await Command("time/next");Assert.Same(rows[0],_model.SelectedEvent);
     }
@@ -112,6 +112,21 @@ public sealed partial class EditorWorkflowTests
         editor.SetField(rows[0],"End","0:00:02.00","External timing");Assert.False(_model.HasPendingAudioTiming);Assert.Equal(new AudioClipInterval(300,2000),_model.PrimaryAudioRange);
         await Command("time/lead/in");using var cancel=new CancellationTokenSource();cancel.Cancel();Assert.False(await _model.Registry.InvokeAsync("audio/commit/stay",new(),cancellationToken:cancel.Token));Assert.Equal(300,rows[0].StartMilliseconds);Assert.True(_model.HasPendingAudioTiming);
     }
+    [Fact] public async Task MarkerClickStagesImmediatelyAndSelectionChangeRevertsUnlessCommitted()
+    {
+        var rows=await TimingRows();var source=_model.ActiveEditor!.Document.Serialize();
+        Assert.True(_model.BeginAudioTimingGesture(new AudioMarkerPress(0,.6)));
+        Assert.Equal(new AudioClipInterval(600,1400),_model.PrimaryAudioRange);
+        _model.EndAudioTimingGesture();Assert.Equal(source,_model.ActiveEditor.Document.Serialize());
+        _model.SelectedEvent=rows[1];_model.SelectedEvent=rows[0];
+        Assert.Equal(new AudioClipInterval(300,1400),_model.PrimaryAudioRange);Assert.False(_model.HasPendingAudioTiming);
+        Assert.True(_model.BeginAudioTimingGesture(new AudioMarkerPress(0,.7)));_model.EndAudioTimingGesture();
+        Assert.True(_model.BeginAudioTimingGesture(new AudioMarkerPress(1,1.2)));_model.EndAudioTimingGesture();
+        Assert.Equal(new AudioClipInterval(700,1200),_model.PrimaryAudioRange);
+        await Command("audio/commit/stay");Assert.Equal(700,rows[0].StartMilliseconds);Assert.Equal(1200,rows[0].EndMilliseconds);
+        _model.SelectedEvent=rows[1];_model.SelectedEvent=rows[0];Assert.Equal(new AudioClipInterval(700,1200),_model.PrimaryAudioRange);
+        await Command(CommandIds.EditUndo);Assert.Equal(source,_model.ActiveEditor.Document.Serialize());
+    }
     [Fact] public async Task TimingPreferencesPersistRecoverAndRemainSeparateFromGenericInsertion()
     {
         await TimingRows();await Command("audio/opt/autocommit");await Command("audio/opt/autonext");await Command("audio/timing/preferences",new AudioTimingPreferencesRequest(4000,120,400));
@@ -137,8 +152,8 @@ public sealed partial class EditorWorkflowTests
     [Fact] public async Task RevertAvailabilityFollowsTheActivePendingLineAndOverlappingGesturesAreRejected()
     {
         await TimingRows();await Command("time/lead/in");Assert.True(_model.Actions["audio/timing/revert"].CanExecute(null));
-        await Command("time/next");Assert.True(_model.HasPendingAudioTiming);Assert.False(_model.Actions["audio/timing/revert"].CanExecute(null));
-        await Command("time/prev");Assert.True(_model.BeginAudioTimingGesture());Assert.False(_model.BeginAudioTimingGesture());_model.UpdateAudioTimingGesture(1,.2);_model.CancelGesture();
+        await Command("time/next");Assert.False(_model.HasPendingAudioTiming);Assert.False(_model.Actions["audio/timing/revert"].CanExecute(null));
+        await Command("time/prev");Assert.False(_model.HasPendingAudioTiming);await Command("time/lead/in");Assert.True(_model.BeginAudioTimingGesture());Assert.False(_model.BeginAudioTimingGesture());_model.UpdateAudioTimingGesture(1,.2);_model.CancelGesture();
         Assert.Equal(new AudioClipInterval(200,1400),_model.PrimaryAudioRange);await Command("audio/timing/revert");Assert.Equal(new AudioClipInterval(300,1400),_model.PrimaryAudioRange);Assert.False(_model.HasPendingAudioTiming);Assert.False(_model.ActiveEditor!.Undo.CanUndo);
     }
     [Fact] public async Task DisabledTimingOptionsKeepTheirPersistedCheckedStateDuringBackgroundEditing()

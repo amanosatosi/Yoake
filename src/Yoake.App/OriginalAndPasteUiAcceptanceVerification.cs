@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Presenters;
 using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Yoake.Core.Commands;
@@ -21,7 +22,7 @@ internal sealed class OriginalAndPasteUiAcceptanceVerification(IClassicDesktopSt
     private int _stage;private bool _ticking;private Task<bool>? _opening;
     private PasteOverWindow? _dialog;private AssEvent[] _rows=[];
     private string _original="",_source="";private object? _draft,_times,_samples;private Guid? _document;
-    private bool _prepareOriginalInsert;
+    private bool _prepareOriginalInsert,_pasteGridRestored;
     private bool _checkEmptySelection;
     private string _insertSelection="";
     private Task<bool>? _cancelCommand;
@@ -54,39 +55,43 @@ internal sealed class OriginalAndPasteUiAcceptanceVerification(IClassicDesktopSt
                 case 2:
                     var original=window.FindControl<TextBox>("OriginalText")!;
                     Require(model.ShowOriginal&&original.IsReadOnly&&original.IsVisible&&original.Text==new AssEditorProjection(_original,model.BetterView,true).Display,"Visible read-only Original snapshot uses the same hard-break projection.");
-                    Require(original.Bounds.Height>=64&&Math.Abs(original.Bounds.Height-Text.Bounds.Height)<=1&&Math.Abs(original.Bounds.Width-Text.Bounds.Width)<=1,"Original and edit inputs must share the available editor area equally.");
                     var editors=window.FindControl<Grid>("SubtitleTextEditors")!;
-                    var left=Text.TranslatePoint(default,editors)!.Value;var right=original.TranslatePoint(default,editors)!.Value;
-                    Require(Math.Abs(left.Y-right.Y)<=1&&right.X>=left.X+Text.Bounds.Width-1,"Editable translation is on the left and read-only original is on the right.");
-                    foreach(var name in new[]{"OriginalInsert","OriginalRevert","OriginalClearText","OriginalClear","OriginalJoinLast","OriginalJoinNext"})
+                    var large=window.FindControl<TextBox>("LargeSubtitleText")!;
+                    var left=Text.TranslatePoint(default,editors)!.Value;var top=original.TranslatePoint(default,editors)!.Value;var right=large.TranslatePoint(default,editors)!.Value;
+                    Require(original.Bounds.Height>=64&&Text.Bounds.Height>=64&&Math.Abs(left.X-top.X)<=1&&left.Y>=top.Y+original.Bounds.Height-1,"Original is stacked above editable translation.");
+                    Require(large.IsVisible&&!large.IsReadOnly&&right.X>=left.X+Text.Bounds.Width-1&&Math.Abs(right.Y-top.Y)<=1&&large.Bounds.Height>=original.Bounds.Height+Text.Bounds.Height,"Large right editor spans both comparison fields.");
+                    var actions=window.FindControl<StackPanel>("OriginalActions")!;
+                    Require(actions.Children.OfType<Button>().Select(button=>button.Name).SequenceEqual(new[]{"OriginalRevert","OriginalClear","OriginalClearText","OriginalInsert","OriginalJoinLast","OriginalJoinNext"}),"Original actions follow translation workflow order.");
+                    foreach(var name in new[]{"OriginalRevert","OriginalClear","OriginalClearText","OriginalInsert","OriginalJoinLast","OriginalJoinNext"})
                     {
                         var button=window.FindControl<Button>(name)!;var point=button.TranslatePoint(default,editors)!.Value;
                         AcceptanceUiContract.IconAction(button,name);
-                        Require(point.X>=left.X+Text.Bounds.Width-1&&point.X+button.Bounds.Width<=right.X+1,"Original actions must be icon buttons between the equal-width inputs.");
+                        Require(!button.Focusable,"Translator actions must not steal editor focus: "+name);
+                        Require(point.Y>=top.Y+original.Bounds.Height-1&&point.Y+button.Bounds.Height<=left.Y+1,"Original actions sit between stacked comparison inputs.");
                         Within(button,window);
                     }
                     Within(original,window);Within(Text,window);Within(window.FindControl<Button>("OriginalInsert")!,window);
                     Require(window.FindControl<MenuItem>("ShowOriginalMenu")!.IsChecked,"Show Original menu reflects toggle.");
-                    model.Draft!.Text="translated";await Invoke(CommandIds.EditCommit);await Invoke(CommandIds.EditUndo);await Invoke(CommandIds.EditRedo);
+                    large.Focus();large.Text="translated";Require(model.Draft!.Text=="translated","The large editor updates the shared draft.");await Invoke(CommandIds.EditCommit);await Invoke(CommandIds.EditUndo);await Invoke(CommandIds.EditRedo);
                     Require(model.OriginalText==_original,"Typing, commit, undo and redo keep Original stable.");
                     _prepareOriginalInsert=true;return;
                 case 3:
                     if(_prepareOriginalInsert)
                     {
-                        Require(Text.Text=="translated","The visible undo/redo binding must settle before selecting text.");
+                        Require(Text.Text=="translated"&&window.FindControl<TextBox>("LargeSubtitleText")?.Text=="translated","Both editors reflect the shared undo/redo state.");
                         Text.Focus();Text.SelectAll();
                         Require(model.TextSelectionStart==0&&model.TextSelectionEnd==model.Draft!.Text.Length,"Native Select All must reach the semantic editor selection.");
                         _insertSelection=$"UI {Text.SelectionStart}:{Text.SelectionEnd}, model {model.TextSelectionStart}:{model.TextSelectionEnd}";
-                        _prepareOriginalInsert=false;Press(window.FindControl<Button>("OriginalInsert")!,Key.Enter);_stage--;return;
+                        _prepareOriginalInsert=false;ClickTranslator("OriginalInsert");_stage--;return;
                     }
                     Require(model.Draft!.Text==_original,$"Actual Insert Original button replaces the current selection. Before: {_insertSelection}; after UI {Text.SelectionStart}:{Text.SelectionEnd}, model {model.TextSelectionStart}:{model.TextSelectionEnd}; expected '{_original}', actual '{model.Draft.Text}'.");
                     model.Draft.Text="{\\future(x)}visible{\\p1}m 0 0 l 5 5{\\p0}";
-                    Press(window.FindControl<Button>("OriginalClearText")!,Key.Enter);return;
+                    ClickTranslator("OriginalClearText");return;
                 case 4:
                     Require(model.Draft!.Text=="{\\future(x)}{\\p1}m 0 0 l 5 5{\\p0}","Clear Text retains tags and drawings.");
-                    Press(window.FindControl<Button>("OriginalClear")!,Key.Enter);return;
+                    ClickTranslator("OriginalClear");return;
                 case 5:
-                    Require(model.Draft!.Text=="","Clear removes all line text.");Press(window.FindControl<Button>("OriginalRevert")!,Key.Enter);return;
+                    Require(model.Draft!.Text=="","Clear removes all line text.");ClickTranslator("OriginalRevert");return;
                 case 6:
                     Require(model.Draft!.Text==_original&&model.OriginalText==_original,"Revert restores stable Original.");
                     model.Draft.Start="invalid";model.SelectedEvent=_rows[1];Require(ReferenceEquals(model.SelectedEvent,_rows[0])&&model.OriginalText==_original,"Validation failure must retain snapshot and active line.");
@@ -147,20 +152,37 @@ internal sealed class OriginalAndPasteUiAcceptanceVerification(IClassicDesktopSt
                     _dialog=window.OwnedWindows.OfType<PasteOverWindow>().SingleOrDefault();if(_dialog is null){_stage--;return;}
                     Require(_dialog.IsVisible,"Cancellation must operate on the real modal field dialog.");_pasteCancellation!.Cancel();return;
                 case 15:
-                    if(!_cancelCommand!.IsCompleted||window.OwnedWindows.OfType<PasteOverWindow>().Any()){_stage--;return;}
-                    Require(!await _cancelCommand&&model.ActiveEditor!.Document.Serialize()==_source&&model.OriginalText==_original,"Scoped cancellation closes the native dialog without publishing or changing Original.");
-                    _pasteCancellation!.Dispose();
-                    await Invoke(CommandIds.SubtitleNew);await Invoke(CommandIds.GridInsertAfter);Require(model.OriginalText=="","New document owns its own Original.");await Invoke(CommandIds.WorkspaceActivateTab,_document);
+                    if(!_pasteGridRestored)
+                    {
+                        if(!_cancelCommand!.IsCompleted||window.OwnedWindows.OfType<PasteOverWindow>().Any()){_stage--;return;}
+                        Require(!await _cancelCommand&&model.ActiveEditor!.Document.Serialize()==_source&&model.OriginalText==_original,"Scoped cancellation closes the native dialog without publishing or changing Original.");
+                        _pasteCancellation!.Dispose();
+                        await Invoke(CommandIds.SubtitleNew);await Invoke(CommandIds.GridInsertAfter);Require(model.OriginalText=="","New document owns its own Original.");await Invoke(CommandIds.WorkspaceActivateTab,_document);
+                        _pasteGridRestored=true;_stage--;return;
+                    }
                     Require(model.OriginalText==_original&&ReferenceEquals(model.FrameTimes,_times),"Tab switching restores original owner and media.");
                     var lyricsGrid=window.FindControl<ListBox>("SubtitleRows")!;
+                    window.Activate();
+                    var selectedIndex=model.SelectedEvent is null?-1:model.Events.ToList().IndexOf(model.SelectedEvent);
+                    if(selectedIndex<0){_stage--;return;}
+                    var selectedRow=lyricsGrid.ContainerFromIndex(selectedIndex) as Control;
+                    if(!window.IsActive||!lyricsGrid.IsEffectivelyVisible||lyricsGrid.Bounds.Width<=0||lyricsGrid.Bounds.Height<=0||
+                        selectedRow is not {IsEffectivelyVisible:true}||selectedRow.Bounds.Width<=0||selectedRow.Bounds.Height<=0){_stage--;return;}
                     await window.WriteClipboardAsync("<思|おも>い\r\n\r\n{\\bord2}きっと\\N続く\nမြန်မာ");
-                    Press(lyricsGrid,Key.V,KeyModifiers.Control);return;
+                    Press(selectedRow!,Key.V,KeyModifiers.Control);return;
                 case 16:
                     if(model.Events.Count!=_rows.Length+3){_stage--;return;}
                     Require(model.SelectedEvents.OrderBy(line=>line.Number).Select(line=>line.Text)
                         .SequenceEqual(["<思|おも>い", "{\\bord2}きっと\\N続く", "မြန်မာ"]),
                         "Grid Ctrl+V creates and selects separate events, preserving literal ASS and ruby.");
                     await Invoke(CommandIds.EditUndo);Require(model.ActiveEditor!.Document.Serialize()==_source,"Grid paste undoes in one operation.");
+                    model.SelectedEvent=_rows[0];Text.Focus();ClickTranslator("OriginalJoinNext");
+                    Require(model.Events.Count==_rows.Length-1&&ReferenceEquals(model.SelectedEvent,_rows[0]),"Join Next performs its action while editor focus stays put.");
+                    await Invoke(CommandIds.EditUndo);
+                    model.SelectedEvent=_rows[1];Text.Focus();ClickTranslator("OriginalJoinLast");
+                    Require(model.Events.Count==_rows.Length-1&&ReferenceEquals(model.SelectedEvent,_rows[1]),"Join Last performs its action while editor focus stays put.");
+                    await Invoke(CommandIds.EditUndo);
+                    Require(model.ActiveEditor!.Document.Serialize()==_source,"Both joins undo exactly.");
                     _timer.Stop();options.FinishVerification("PASS: separate native Original/Paste Over acceptance; multiline grid Ctrl+V and undo; real toggle, read-only snapshot, insert/revert/clear buttons, stable undo/redo/validation lifecycle; actual native dialog/menu/keyboard/clipboard; all field presets; custom Format Unicode and comments; single/multiple target rules; one-step exact-source undo; persisted fields; button and scoped native-dialog cancellation/draft retention; IME isolation; empty selection and malformed clipboard failure; independent media and document switching.\n");StartupDiagnostics.Complete();desktop.Shutdown(0);return;
             }
         }
@@ -169,6 +191,17 @@ internal sealed class OriginalAndPasteUiAcceptanceVerification(IClassicDesktopSt
     }
     private int Checks()=>_dialog!.GetVisualDescendants().OfType<CheckBox>().Count(c=>c.IsChecked==true);
     private async Task Invoke(string id,object? parameter=null)=>Require(await model.Registry.InvokeAsync(id,new(model.ActiveDocumentId),parameter),"Preparation command: "+id);
+    private void ClickTranslator(string name)
+    {
+        var button=window.FindControl<Button>(name)!;
+        Require(Text.Focus()&&Text.IsKeyboardFocusWithin,"Editor owns focus before translator click.");
+        var point=button.TranslatePoint(new Point(button.Bounds.Width/2,button.Bounds.Height/2),window)!.Value;
+        var pointer=new Pointer(945,PointerType.Mouse,true);
+        button.RaiseEvent(new PointerPressedEventArgs(button,pointer,window,point,0,new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),KeyModifiers.None));
+        Require(Text.IsKeyboardFocusWithin&&!button.IsKeyboardFocusWithin,"Translator press preserves focus: "+name);
+        button.RaiseEvent(new PointerReleasedEventArgs(button,pointer,window,point,0,new(RawInputModifiers.None,PointerUpdateKind.LeftButtonReleased),KeyModifiers.None,MouseButton.Left));
+        Require(Text.IsKeyboardFocusWithin&&!button.IsKeyboardFocusWithin,"Translator click preserves focus: "+name);
+    }
     private static void Press(Control control,Key key,KeyModifiers modifiers=KeyModifiers.None)
     {
         (TopLevel.GetTopLevel(control) as Window)?.Activate();Require(control.Focus()&&control.IsKeyboardFocusWithin,"Shipping control must receive keyboard focus: "+control.Name);

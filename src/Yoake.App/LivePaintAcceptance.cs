@@ -158,7 +158,8 @@ internal sealed class LivePaintAcceptance(IClassicDesktopStyleApplicationLifetim
             Capture(stops, Path.Combine(output, formatTag == @"\1grd(" ? "live-mangetsu-stops.png" : "live-vsfiltermod-corners.png"));
             PressColor(nested, "color/cancel");
             await Wait(() => !stops.OwnedWindows.Any(), "Cancel closes the nested color window.");
-            Require(!editor.SourceText.Contains("&H0000FF&", StringComparison.Ordinal), "Nested Cancel rolls back its color.");
+            await Wait(() => !editor.SourceText.Contains("&H0000FF&", StringComparison.Ordinal),
+                "Nested Cancel rolls back its color.");
             stops.Close();
             dialog.Close();
             Require(await edit.WaitAsync(TimeSpan.FromSeconds(15)) && line.Text == original && editor.SourceText == original, "Gradient Cancel restores exact accepted text.");

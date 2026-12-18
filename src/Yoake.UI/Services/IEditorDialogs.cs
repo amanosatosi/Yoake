@@ -3,6 +3,7 @@ using Yoake.Core.Subtitles;
 namespace Yoake.UI.Services;
 
 public enum UnsavedChoice { Cancel, Discard, Save }
+public enum EmbeddedOpenChoice { Cancel, Discard, Save, NewWindow }
 public interface IEditorDialogs
 {
     Task ShowMotionTrackingAsync(Yoake.UI.ViewModels.MainWindowViewModel model, CancellationToken token) => throw new NotSupportedException("Motion tracking is unavailable.");
@@ -59,6 +60,8 @@ public interface IEditorDialogs
     Task<string?> SaveAudioClipAsync(string suggestedName)=>Task.FromResult<string?>(null);
     Task<string?> SaveSubtitleAsync(string suggestedName);
     Task<UnsavedChoice> ConfirmUnsavedAsync(string title);
+    Task<EmbeddedOpenChoice> ConfirmEmbeddedReplaceAsync(string title)=>Task.FromResult(EmbeddedOpenChoice.Cancel);
+    Task OpenEmbeddedInNewWindowAsync(Yoake.UI.ViewModels.OpenEmbeddedSubtitlesRequest request)=>throw new NotSupportedException("Opening a separate window is unavailable.");
     Task<bool> ConfirmRevertAsync();
     Task<bool> ConfirmLinkedFilesAsync(IReadOnlyList<string> paths,CancellationToken token) => Task.FromResult(false);
     async Task<int> ChooseVideoResolutionAsync(string title, string message, string[] choices, int initial, CancellationToken token)

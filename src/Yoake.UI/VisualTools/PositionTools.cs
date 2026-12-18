@@ -8,6 +8,7 @@ namespace Yoake.UI.VisualTools;
 
 public sealed class CrosshairTool : VisualTool
 {
+    private VisualPointer? _pending;
     public override void Render(VisualCanvas c)
     {
         if(!c.Inside)return;var p=c.Pointer.Screen;var area=c.Context.Video;
@@ -16,10 +17,32 @@ public sealed class CrosshairTool : VisualTool
     }
     public override bool Press(VisualToolContext c,VisualPointer p)
     {
-        if(p.ClickCount!=2||c.Active is not {} active||!Begin(c,p,"Quick position selection"))return false;
-        var delta=VisualGeometry.Subtract(p.Script,active.Position);c.Apply(l=>AssVisualTags.ShiftPosition(l.Text,l.DefaultPosition,delta));c.Model.EndGesture();return false;
+        if(c.Active is not {} active)return false;
+        if(p.ClickCount==2)
+        {
+            _pending=null;
+            if(!Begin(c,p,"Quick position selection"))return false;
+            var delta=VisualGeometry.Subtract(p.Script,active.Position);
+            c.Apply(l=>AssVisualTags.ShiftPosition(l.Text,l.DefaultPosition,delta));
+            c.Model.EndGesture();return false;
+        }
+        // Capture a potential drag without committing a draft or creating
+        // history for an ordinary click.
+        _pending=p;
+        return true;
     }
-    public override void Move(VisualToolContext c,VisualPointer p){}
+    public override void Move(VisualToolContext c,VisualPointer p)
+    {
+        if(Initial is null)
+        {
+            if(_pending is not {} press||VisualToolContext.Distance(press.Screen,p.Screen)<3)return;
+            _pending=null;
+            if(!Begin(c,press,"Quick position drag"))return;
+        }
+        var delta=Delta(p);
+        c.Apply(l=>delta==default?l.Text:AssVisualTags.ShiftPosition(l.Text,l.DefaultPosition,delta));
+    }
+    public override void Cancel(){_pending=null;base.Cancel();}
 }
 
 public sealed class PositionTool : VisualTool
@@ -68,15 +91,23 @@ public sealed class PositionTool : VisualTool
         if(c.Context.Model.PositionMode=="Two frames" && _sample is {} sample &&
             c.Context.Active is {} active && ReferenceEquals(active.Line,sample.Line) && active.Text==sample.Text)
         {
-            c.Handle(sample.Point,HandleShape.Square,true);
-            if(c.Inside)c.Arrow(sample.Point,c.Pointer.Script);
+            c.PositionHandle(sample.Point,HandleShape.Square,true);
+            if(c.Inside)c.PositionConnector(sample.Point,c.Pointer.Script,true);
         }
         if(_rectangleEnd is {} end)c.Rectangle(Anchor.Script,end,false,false);
         foreach(var l in c.Context.Lines)
         {
-            if(AssVisualTags.Move(l.Text) is {} move){c.Arrow(move.Start,move.End);c.Handle(l.Position,HandleShape.Circle,false,false);}
-            if(AssVisualTags.Origin(l.Text) is {} origin)c.Line(l.Position,origin,c.Detail,true);
-            foreach(var f in Features(l))c.Handle(f.Point,f.Id==2?HandleShape.Triangle:f.Id==1?HandleShape.Circle:HandleShape.Square,Initial is not null&&f.Id==_feature,l.Active);
+            if(AssVisualTags.Move(l.Text) is {} move)
+            {
+                c.PositionConnector(move.Start,move.End,true);
+                if(!c.Context.Near(move.Start,c.Screen(l.Position),c.PositionHandleRadius)&&
+                   !c.Context.Near(move.End,c.Screen(l.Position),c.PositionHandleRadius))
+                    c.PositionIndicator(l.Position);
+            }
+            if(AssVisualTags.Origin(l.Text) is {} origin)c.PositionConnector(l.Position,origin,false);
+            foreach(var f in Features(l))
+                c.PositionHandle(f.Point,f.Id==2?HandleShape.Triangle:f.Id==1?HandleShape.Circle:HandleShape.Square,
+                    l.Active&&(Initial is not null?f.Id==_feature:f.Id==0));
         }
     }
     public override bool Press(VisualToolContext c,VisualPointer p)
@@ -86,7 +117,7 @@ public sealed class PositionTool : VisualTool
         if(c.Model.PositionMode=="Origin"){_feature=2;return Begin(c,p,"Move subtitle origins");}
         if(p.ClickCount==2)return new CrosshairTool().Press(c,p);
         _feature=p.Alt?2:-1;
-        if(!p.Alt)foreach(var l in c.Lines.OrderByDescending(l=>l.Active))foreach(var f in Features(l).Reverse())if(c.Near(f.Point,p.Screen))
+        if(!p.Alt)foreach(var l in c.Lines.OrderByDescending(l=>l.Active))foreach(var f in Features(l).Reverse())if(c.Near(f.Point,p.Screen,c.Model.VisualHandleSize*.75+3))
         {
             _feature=f.Id;
             if(!ReferenceEquals(l.Line,c.Model.SelectedEvent))

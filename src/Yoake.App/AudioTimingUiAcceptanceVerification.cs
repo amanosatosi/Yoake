@@ -35,7 +35,7 @@ internal sealed class AudioTimingUiAcceptanceVerification(IClassicDesktopStyleAp
             {
                 case 0:
                     var path=Path.Combine(options.ProfileDirectory!,"audio-timing.ass");
-                    File.WriteAllText(path,"[Script Info]\nScriptType: v4.00+\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Arial,24\n[Events]\nFormat: "+string.Join(',',AssDocument.EventFormat)+"\nDialogue: 0,0:00:00.30,0:00:01.40,Default,A,0001,0002,0003,fx,{\\future(x)\\distort(1,2,3,4,5,6,7,8)}日本語 é\nComment: 0,0:00:01.50,0:00:01.80,Default,B,0,0,0,,မြန်မာ\n");
+                    File.WriteAllText(path,AcceptanceUiContract.MediaFixtureScriptInfo+"[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Arial,24\n[Events]\nFormat: "+string.Join(',',AssDocument.EventFormat)+"\nDialogue: 0,0:00:00.30,0:00:01.40,Default,A,0001,0002,0003,fx,{\\future(x)\\distort(1,2,3,4,5,6,7,8)}日本語 é\nComment: 0,0:00:01.50,0:00:01.80,Default,B,0,0,0,,မြန်မာ\n");
                     Require(model.OpenSubtitle(path),"Open timing fixture.");_media=model.OpenMediaAsync(Path.Combine(options.VerificationMedia!,"av.avi"));return;
                 case 1:
                     if(_media?.IsCompleted!=true){_stage--;return;}Require(await _media,"Real timing media must load.");await Invoke(CommandIds.ViewAudioVideo);
@@ -44,7 +44,8 @@ internal sealed class AudioTimingUiAcceptanceVerification(IClassicDesktopStyleAp
                     Press(Audio,Key.C);Require(model.PrimaryAudioRange==new AudioClipInterval(200,1400)&&_rows[0].StartMilliseconds==300&&!_editor.Undo.CanUndo,"Real Audio C stages lead-in without editing source.");
                     Press(Audio,Key.V);Require(model.PrimaryAudioRange==new AudioClipInterval(200,1750),"Real Audio V stages lead-out.");
                     Press(Audio,Key.X);Require(ReferenceEquals(model.SelectedEvent,_rows[1])&&!_editor.Undo.CanUndo,"Real Audio X navigates without committing.");
-                    Press(Audio,Key.Z);Require(model.PrimaryAudioRange==new AudioClipInterval(200,1750)&&_editor.Document.Serialize()==_source,"Real Audio Z returns to retained markers.");
+                    Press(Audio,Key.Z);Require(model.PrimaryAudioRange==new AudioClipInterval(300,1400)&&!model.HasPendingAudioTiming&&_editor.Document.Serialize()==_source,"Real Audio Z returns to original stored markers.");
+                    Press(Audio,Key.C);Press(Audio,Key.V);
                     window.FindControl<MenuItem>("AudioMenu")!.IsSubMenuOpen=true;return;
                 case 2:window.FindControl<MenuItem>("AudioTimingMenu")!.IsSubMenuOpen=true;return;
                 case 3:
@@ -56,6 +57,9 @@ internal sealed class AudioTimingUiAcceptanceVerification(IClassicDesktopStyleAp
                     Press(Grid,Key.Z,KeyModifiers.Control);Require(_editor!.Document.Serialize()==_source&&!_editor.Undo.CanUndo,"One real Ctrl-Z restores exact timing/source.");
                     model.AudioWindowSeconds=2;return;
                 case 5:
+                    ClickMarker(.6,false);Require(model.PrimaryAudioRange==new AudioClipInterval(600,1400)&&_editor!.Document.Serialize()==_source,"Waveform left click stages START without commit.");
+                    ClickMarker(1.2,true);Require(model.PrimaryAudioRange==new AudioClipInterval(600,1200)&&_editor.Document.Serialize()==_source,"Waveform right click stages END without commit.");
+                    Press(Audio,Key.X);Press(Audio,Key.Z);Require(model.PrimaryAudioRange==new AudioClipInterval(300,1400)&&!model.HasPendingAudioTiming,"Leaving the row discards both markers.");
                     Drag(false);Require(model.PrimaryAudioRange==new AudioClipInterval(300,1400)&&_editor!.Document.Serialize()==_source,"Capture loss restores prior markers/source.");
                     Drag(true);Require(model.PrimaryAudioRange==new AudioClipInterval(300,1600)&&_rows[0].EndMilliseconds==1400&&!_editor!.Undo.CanUndo,"Released drag remains pending with auto-commit off.");
                     Press(Audio,Key.Enter);Require(_rows[0].EndMilliseconds==1600&&ReferenceEquals(model.SelectedEvent,_rows[1]),"Real Audio Enter commits and follows auto-next.");
@@ -95,12 +99,22 @@ internal sealed class AudioTimingUiAcceptanceVerification(IClassicDesktopStyleAp
                     var saved=new Yoake.Core.Settings.SettingsStore(Path.Combine(options.ProfileDirectory!,"settings.json")).Load();Require(saved.AudioDefaultDuration==4000&&saved.AudioLeadIn==120&&saved.AudioLeadOut==400,"Actual numeric controls must route through the shared preferences command and persist immediately.");
                     Require(Audio.Bounds.Width>100&&Audio.Bounds.Height>40&&StartupDiagnostics.BindingWarningCount==0&&StartupDiagnostics.FrameworkErrorCount==0,"Ordinary CI-size layout/input must remain valid.");
                     var sourceBeforeDrag=_editor!.Document.Serialize();
+                    var splitText=window.FindControl<AssTextBox>("SubtitleText")!;
+                    Require(splitText.Focus(),"Focus subtitle editor to place split caret.");
+                    var rawSplit=_rows[0].Text.IndexOf(" é",StringComparison.Ordinal);
+                    Require(rawSplit>0,"Fixture contains a safe text split.");
+                    var splitOffset=splitText.DisplayIndex(rawSplit);
+                    splitText.CaretIndex=splitOffset;splitText.SelectionStart=splitOffset;splitText.SelectionEnd=splitOffset;
+                    Require(model.TextCursor==rawSplit&&model.TextSelectionStart==rawSplit&&model.TextSelectionEnd==rawSplit,
+                        "The actual edit box publishes its raw ASS caret.");
+                    var firstText=_rows[0].Text[..rawSplit];
                     DragDialogue(.7,1.0,false);
                     Require(_editor.Document.Serialize()==sourceBeforeDrag&&!model.HasGesture,"Capture loss must cancel Dialog Time Changer.");
                     DragDialogue(.7,1.0,true);
                     Require(model.Events.Count==4&&model.Events[0].EndMilliseconds==700&&model.Events[1].StartMilliseconds==1000&&
-                        model.Events[0].Text==model.Events[1].Text&&model.SelectedEvents.Contains(model.Events[1])&&model.ActiveAudioPlayback is not null,
-                        "The native Shift drag must split, preserve event source, select both events, and preview the resulting range.");
+                        model.Events[0].Text==firstText&&model.Events[1].Text=="é"&&model.TextCursor==firstText.Length&&
+                        model.SelectedEvents.Contains(model.Events[1])&&model.ActiveAudioPlayback is not null,
+                        "The native Shift drag must split at the raw text caret, select both events, restore the caret and preview the resulting range.");
                     model.StopPlayback();
                     Press(Grid,Key.Z,KeyModifiers.Control);
                     Require(_editor.Document.Serialize()==sourceBeforeDrag,"Dialog Time Changer must undo in one action.");
@@ -112,6 +126,15 @@ internal sealed class AudioTimingUiAcceptanceVerification(IClassicDesktopStyleAp
     }
     private AudioWaveformControl Audio=>window.FindControl<AudioWaveformControl>("AudioDisplay")!;
     private Control Grid=>window.FindControl<ListBox>("SubtitleRows")!;
+    private void ClickMarker(double seconds,bool right)
+    {
+        var audio=Audio;var point=audio.TranslatePoint(new Point((seconds-audio.ViewportStart)/audio.VisibleSeconds*audio.Bounds.Width,audio.Bounds.Height/2),window)!.Value;
+        var pointer=new Pointer(919,PointerType.Mouse,true);
+        audio.RaiseEvent(new PointerPressedEventArgs(audio,pointer,window,point,0,new(right?RawInputModifiers.RightMouseButton:RawInputModifiers.LeftMouseButton,right?PointerUpdateKind.RightButtonPressed:PointerUpdateKind.LeftButtonPressed),KeyModifiers.None));
+        Require(model.HasGesture,"Marker click begins a transient gesture.");
+        audio.RaiseEvent(new PointerReleasedEventArgs(audio,pointer,window,point,0,new(RawInputModifiers.None,right?PointerUpdateKind.RightButtonReleased:PointerUpdateKind.LeftButtonReleased),KeyModifiers.None,right?MouseButton.Right:MouseButton.Left));
+        Require(!model.HasGesture,"Marker click release finishes staging.");
+    }
     private void Drag(bool release)
     {
         var audio=Audio;Require(audio.Bounds.Width>100&&audio.Bounds.Height>40,"Waveform has usable geometry.");

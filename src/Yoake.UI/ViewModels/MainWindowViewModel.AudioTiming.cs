@@ -7,6 +7,7 @@ namespace Yoake.UI.ViewModels;
 
 public sealed record AudioTimingPreferencesRequest(int DefaultDuration,int LeadIn,int LeadOut);
 public enum AudioTimingCommitMode { Preference, Stay, Next, DefaultNext }
+public sealed record AudioMarkerPress(int Part,double Seconds);
 
 public sealed partial class MainWindowViewModel
 {
@@ -119,7 +120,7 @@ public sealed partial class MainWindowViewModel
     private void NavigateAudioTiming(int delta)
     {
         // Normal metadata draft navigation retains its existing policy.
-        // Each line's audio markers remain transient and never commit here.
+        // Leaving the active line discards its uncommitted audio markers.
         if(!CommitDraft())return;
         var index=SelectedEvent is null?-1:Events.ToList().IndexOf(SelectedEvent);
         if(Events.Count>0)
@@ -137,17 +138,30 @@ public sealed partial class MainWindowViewModel
         var index=Events.ToList().IndexOf(current);
         Select(index+1<Events.Count?Events[index+1]:ActiveEditor!.InsertTimingSuccessor(current,_settings.AudioDefaultDuration??3000));
     }
-    public bool BeginAudioTimingGesture()
-    {if(HasGesture)return false;Actions["audio/timing/gesture/begin"].Execute(null);return _audioTimingGesture is not null;}
+    public bool BeginAudioTimingGesture(AudioMarkerPress? press=null)
+    {if(HasGesture)return false;Actions["audio/timing/gesture/begin"].Execute(press);return _audioTimingGesture is not null;}
     public void UpdateAudioTimingGesture(int part,double seconds)=>Actions["audio/timing/gesture/update"].Execute(new TimingGestureUpdate(part,seconds));
     public void EndAudioTimingGesture()=>Actions["audio/timing/gesture/commit"].Execute(null);
-    private void BeginAudioTimingGestureCore()
+    private void BeginAudioTimingGestureCore(AudioMarkerPress? press)
     {
         CancelGestureCore();
         if(!ValidAudioTimingDraft()||SelectedEvent is not {} line||PrimaryAudioRange is not {} range||AudioTiming is not {} timing)return;
         _audioTimingGesture=timing.Capture(line);_audioTimingGestureLine=line;_audioTimingGestureRange=range;
         _editBurstDelay?.Cancel();_editBurstDelay?.Dispose();_editBurstDelay=null;
         OnPropertyChanged(nameof(HasGesture));_registry.NotifyStateChanged();
+        if(press is {} click)
+        {
+            try
+            {
+                if(click.Part is <0 or >1||!double.IsFinite(click.Seconds))throw new ArgumentException("Invalid audio marker.");
+                var ms=Math.Max(0,checked((long)Math.Round(click.Seconds*100)*10));
+                var next=click.Part==0?new AudioClipInterval(ms,Math.Max(ms,range.EndMilliseconds)):
+                    new AudioClipInterval(Math.Min(ms,range.StartMilliseconds),ms);
+                StageAudioTiming(next,false);
+                _audioTimingGestureRange=next;
+            }
+            catch{FinishAudioTimingGesture(false);throw;}
+        }
     }
     private void UpdateAudioTimingGestureCore(TimingGestureUpdate update)
     {
@@ -212,7 +226,7 @@ public sealed partial class MainWindowViewModel
         Register("time/next","Next timing line",(_,_)=>{if(IsKaraokeMode)NavigateKaraoke(1);else NavigateAudioTiming(1);},()=>!HasGesture&&Events.Count>0);
         Register("time/prev","Previous timing line",(_,_)=>{if(IsKaraokeMode)NavigateKaraoke(-1);else NavigateAudioTiming(-1);},()=>!HasGesture&&Events.Count>0);
         Register("audio/timing/revert","Revert pending timing",(_,_)=>{if(SelectedEvent is {} line)AudioTiming?.Clear(line);AudioTimingChanged();},()=>!HasGesture&&SelectedEvent is {} line&&AudioTiming?.Get(line) is not null);
-        Register("audio/timing/gesture/begin","Begin audio timing drag",(_,_)=>BeginAudioTimingGestureCore(),Available);
+        Register("audio/timing/gesture/begin","Begin audio timing drag",(i,_)=>BeginAudioTimingGestureCore(i.Parameter as AudioMarkerPress),Available);
         Register("audio/timing/gesture/update","Move audio timing markers",(i,_)=>
         {try{if(i.Parameter is TimingGestureUpdate p)UpdateAudioTimingGestureCore(p);}catch{FinishAudioTimingGesture(false);throw;}},()=>_audioTimingGesture is not null,gestureInput:true);
         Register("audio/timing/gesture/commit","Finish audio timing drag",(_,_)=>FinishAudioTimingGesture(true),()=>_audioTimingGesture is not null,gestureInput:true);
