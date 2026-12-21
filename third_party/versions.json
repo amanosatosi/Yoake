@@ -12,7 +12,7 @@
   },
   "ffmpeg": {
     "version": "7.1.1",
-    "tagCommit": "a1328e68877e12ab5a6e5d92a84aefa566783ea5",
+    "tagCommit": "2a7237d83205806bf3c621956e78b5dfd931b476",
     "vcpkgPortVersion": 6,
     "linkage": "dynamic"
   },
