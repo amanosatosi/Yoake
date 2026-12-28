@@ -171,8 +171,15 @@ public sealed partial class EditorWorkflowTests
         var grid = Enumerable.Repeat(expected, 49).ToArray();
         using var capture = Yoake.Native.ScreenColorCapture.Create((x, y, t) =>
             new Yoake.Native.WindowsScreenColor.Sample(x, y, grid));
-        var sample = capture.SampleAt(100, 200, 0x20);
-        Assert.Equal(49, sample.Pixels.Count);
-        Assert.Equal(expected, sample.Center);
+
+        // On-screen coordinates return real desktop pixels on Windows/X11/macOS or fallback on headless runners.
+        var onScreen = capture.SampleAt(100, 200, 0x20);
+        Assert.Equal(49, onScreen.Pixels.Count);
+        Assert.Equal(0x20, onScreen.Center.Transparency);
+
+        // Off-screen coordinates fail native monitor lookup on Windows, verifying the fallback sampler on every OS.
+        var offScreen = capture.SampleAt(-1_000_000, -1_000_000, 0x20);
+        Assert.Equal(49, offScreen.Pixels.Count);
+        Assert.Equal(expected, offScreen.Center);
     }
 }
