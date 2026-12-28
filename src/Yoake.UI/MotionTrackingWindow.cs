@@ -193,7 +193,8 @@ public sealed class MotionTrackingWindow : Window
         _preview = new TrackingPreview(_session, region => model.Actions["motion-track/pattern"].Execute(region))
         {
             Name = "MotionTrackPreview",
-            ClipToBounds = true
+            ClipToBounds = true,
+            Focusable = true
         };
         names.Register(_preview.Name!, _preview);
         var previewFrame = new Border
@@ -1161,13 +1162,14 @@ public sealed class MotionTrackingWindow : Window
             base.OnPointerReleased(e);
             if (_mode == DragMode.None) return;
             var mode = _mode;
+            var region = _drag;
             _mode = DragMode.None;
+            _drag = null;
             e.Pointer.Capture(null);
             if (mode == DragMode.Pan) { e.Handled = true; return; }
-            if (_drag is { } region)
+            if (region is { } committed)
             {
-                _drag = null;
-                commit(region);
+                commit(committed);
                 InvalidateVisual();
             }
             e.Handled = true;
