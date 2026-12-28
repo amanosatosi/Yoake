@@ -1,3 +1,4 @@
+using System.Globalization;
 using Yoake.Core.Audio;
 
 namespace Yoake.Core.Subtitles;
@@ -50,15 +51,61 @@ public readonly record struct DialogTimeChange(DialogTimeChangeKind Kind, AudioC
         line.StartMilliseconds is { } start && line.EndMilliseconds is { } end && start >= 0 && end > start
             ? new(start, end) : null;
 
-    private static bool Contains(AudioClipInterval range, long position) =>
+    internal static bool Contains(AudioClipInterval range, long position) =>
         position >= range.StartMilliseconds && position <= range.EndMilliseconds;
     private static bool Valid(AudioClipInterval range) => range.StartMilliseconds >= 0 &&
         range.EndMilliseconds >= range.StartMilliseconds && range.EndMilliseconds - range.StartMilliseconds >= 100;
 }
 
+// Raw ASS offsets, never display indices. Reject unsafe cuts rather than
+// corrupting an override, escape, complex-script cluster or furigana group.
+public static class DialogTimeText
+{
+    public static (string Before, string After)? SplitAtCaret(string source, int position)
+    {
+        if (position < 0 || position > source.Length) return null;
+        if (position != source.Length &&
+            Array.BinarySearch(StringInfo.ParseCombiningCharacters(source), position) < 0) return null;
+        var tokens = AssSyntax.Tokenize(source);
+        foreach (var block in AssTextOperations.Blocks(source, tokens))
+            if (position > block.Start && (position < block.End || !block.Closed && position == block.End))
+                return null;
+        foreach (var token in tokens)
+        {
+            if (token.Kind == AssSyntaxKind.Escape && position > token.Start && position < token.Start + token.Length)
+            {
+                for (var i = token.Start; i < token.Start + token.Length;)
+                {
+                    var length = source[i + 1] == '|' && i + 2 < source.Length && source[i + 2] == '\\' ? 3 : 2;
+                    if (position > i && position < i + length) return null;
+                    i += length;
+                }
+            }
+            if (token.Kind == AssSyntaxKind.Furigana && source[token.Start] == '<')
+            {
+                var group = AssSyntax.Furigana(source, token.Start);
+                if (group.Valid && position > token.Start && position < group.End) return null;
+            }
+        }
+        return (source[..position].TrimEnd(' ', '\t', '\r', '\n'),
+            source[position..].TrimStart(' ', '\t', '\r', '\n'));
+    }
+
+    public static string Join(string before, string after)
+    {
+        if (before.Length == 0) return after;
+        if (after.Length == 0) return before;
+        return before.EndsWith(@"\N", StringComparison.Ordinal) ||
+            after.StartsWith(@"\N", StringComparison.Ordinal) ||
+            before[^1] is ' ' or '\t' or '\r' or '\n' ||
+            after[0] is ' ' or '\t' or '\r' or '\n'
+            ? before + after : before + " " + after;
+    }
+}
+
 public sealed partial class SubtitleEditor
 {
-    public (DialogTimeChange Change, AssEvent? Other)? ApplyDialogTimeChange(AssEvent active, long press, long release)
+    public (DialogTimeChange Change, AssEvent? Other, int? Caret)? ApplyDialogTimeChange(AssEvent active, long press, long release, int? caret = null)
     {
         Require(active);
         var index = Document.Events.IndexOf(active);
@@ -66,6 +113,15 @@ public sealed partial class SubtitleEditor
         var previous = index > 0 ? Document.Events[index - 1] : null;
         if (DialogTimeChange.Range(active) is not { } range || DialogTimeChange.Plan(range, DialogTimeChange.Range(next),
             DialogTimeChange.Range(previous), press, release) is not { } change) return null;
+
+        var pieces = caret is int position ? DialogTimeText.SplitAtCaret(active.Text, position) : null;
+        if (change.Kind == DialogTimeChangeKind.Split && pieces is null) return null;
+        var adjacent = change.Kind == DialogTimeChangeKind.NextBoundary ? next :
+            change.Kind == DialogTimeChangeKind.PreviousBoundary ? previous : null;
+        var entering = DialogTimeChange.Range(adjacent) is { } neighbor &&
+            DialogTimeChange.Contains(neighbor, press - press % 10) &&
+            DialogTimeChange.Contains(range, release - release % 10);
+        int? newCaret = null;
 
         using var transaction = Undo.IsTransactionActive ? null : Undo.BeginTransaction("Dialog Time Changer");
         using var update = Document.BeginUpdate();
@@ -82,8 +138,12 @@ public sealed partial class SubtitleEditor
         {
             if (change.Kind == DialogTimeChangeKind.Split)
             {
+                var split = pieces!.Value;
                 other = active.Clone();
                 StripFoldReference(other);
+                SetField(active, "Text", split.Before, "Dialog Time Changer");
+                other.Text = split.After;
+                newCaret = split.Before.Length;
                 other.Start = AssTime.Format(interval.StartMilliseconds);
                 other.End = AssTime.Format(interval.EndMilliseconds);
                 var copy = other;
@@ -93,9 +153,24 @@ public sealed partial class SubtitleEditor
             {
                 other = change.Kind == DialogTimeChangeKind.NextBoundary ? next! : previous!;
                 SetRange(other, interval);
+                if (entering && pieces is { } split)
+                {
+                    if (change.Kind == DialogTimeChangeKind.PreviousBoundary && split.Before.Length > 0)
+                    {
+                        SetField(other, "Text", DialogTimeText.Join(other.Text, split.Before), "Dialog Time Changer");
+                        SetField(active, "Text", split.After, "Dialog Time Changer");
+                        newCaret = 0;
+                    }
+                    else if (change.Kind == DialogTimeChangeKind.NextBoundary && split.After.Length > 0)
+                    {
+                        SetField(other, "Text", DialogTimeText.Join(split.After, other.Text), "Dialog Time Changer");
+                        SetField(active, "Text", split.Before, "Dialog Time Changer");
+                        newCaret = split.Before.Length;
+                    }
+                }
             }
         }
         transaction?.Commit();
-        return (change, other);
+        return (change, other, newCaret);
     }
 }

@@ -105,7 +105,31 @@ static int moon_location(lua_State *L) {
 static int dispatch(lua_State *L) {
     runtime *r = owner(L);
     size_t length;
-    const char *request = luaL_checklstring(L, 1, &length);
+    const char *request;
+    /* Fixed-size scalar requests: marker, opcode, optional binary64 index.
+       All other hot requests use the already bundled luabins encoder.
+       JSON stays available for cold operations and benchmark comparison. */
+    unsigned char scalar[10];
+    if (lua_type(L, 1) == LUA_TNUMBER) {
+        int op = lua_tointeger(L, 1);
+        scalar[0] = 'F';
+        scalar[1] = (unsigned char)op;
+        if (op == 0 && lua_gettop(L) == 1) length = 2;
+        else if (op == 1 && lua_gettop(L) == 2 && lua_type(L, 2) == LUA_TNUMBER) {
+            double index = lua_tonumber(L, 2);
+            memcpy(scalar + 2, &index, sizeof(index));
+            length = 10;
+        } else return luaL_error(L, "Invalid scalar Automation request");
+        request = (const char *)scalar;
+    } else if (lua_gettop(L) == 2 && lua_type(L, 2) == LUA_TTABLE) {
+        /* luabins bounds recursion at 250. Reserve space before its encoder
+           walks the table, and keep all Lua API operations native. */
+        if (!lua_checkstack(L, 520)) return luaL_error(L, "Automation request stack exhausted");
+        if (luabins_save(L, 1, 2)) return lua_error(L);
+        request = luaL_checklstring(L, -1, &length);
+    } else {
+        request = luaL_checklstring(L, 1, &length);
+    }
     if (length > 0x7fffffff) return luaL_error(L, "Automation request too large");
     /* Decoding can collect Lua objects whose finalizers re-enter dispatch.
        Each protected native frame retains its own buffer. Unwound frames are
@@ -181,9 +205,9 @@ static int execute(lua_State *L) {
     return 0;
 }
 
-/* Version the callback ABI: an old packaged DLL must fail symbol resolution,
-   never call a length-returning managed callback with the old signature. */
-API runtime *ya_create_v2(host_callback host, void *context) {
+/* Version the request protocol: an old packaged DLL must fail symbol
+   resolution rather than silently interpreting binary requests as JSON. */
+API runtime *ya_create_v3(host_callback host, void *context) {
     runtime *r = (runtime *)calloc(1, sizeof(runtime));
     if (!r) return NULL;
     r->host = host; r->context = context; r->L = luaL_newstate();

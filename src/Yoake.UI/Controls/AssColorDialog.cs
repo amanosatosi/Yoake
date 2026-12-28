@@ -8,6 +8,7 @@ using Yoake.UI.Icons;
 using Avalonia.Media;
 using Yoake.Core.Commands;
 using Yoake.Core.Logging;
+using Yoake.Core.Settings;
 using Yoake.Core.Subtitles;
 using Yoake.Native;
 using Yoake.UI.Commands;
@@ -28,18 +29,31 @@ public class AssColorDialog : Window
     private readonly Border _transparencyGradient=new();
     private readonly TextBlock _error=new(){TextWrapping=TextWrapping.Wrap,FontSize=11};
     private readonly RecentColorStore _recent;
-    private readonly CommandRegistry _commands=new(new FileAppLog(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Yoake","authoring.log")));
+    private readonly CommandRegistry _commands;
     private readonly ScreenColorDropper _dropper=new();
     private IPointer? _lastPointer;
     private bool _sync,_valid=true;
     private AssColor _lastPublished;
     protected event Action<AssColor>? ColorChanged;
+    internal MainWindow? NavigationHost {get;private set;}
+    private bool _navigationAccepted;
+    internal async Task<AssColor?> ShowForNavigationAsync(Window owner,MainWindow host)
+    {
+        NavigationHost=host;
+        _dropper.NavigateWheel=host.NavigateColorWheel;
+        _dropper.NavigatePan=host.NavigateColorPan;
+        _dropper.InAppSampler=host.TrySampleVideoColor;
+        await host.ShowColorWindowAsync(this,owner);
+        return _navigationAccepted?_color:null;
+    }
     public AssColor SelectedColor=>_color;
     protected bool IsColorValid=>_valid;
     public AssColorDialog(AssColor color,string? historyPath=null,Func<Window,AssColor,bool,Task<bool>>? editGradient=null,bool embedded=false,
         Action<AssColor>? previewColor=null)
     {
-        _color=color;_recent=new(historyPath??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Yoake","recent-colors.txt"));
+        var paths = ApplicationPaths.ForCurrentProcess();
+        _commands = new(new FileAppLog(Path.Combine(paths.Logs, "authoring.log")));
+        _color=color;_recent=new(historyPath??Path.Combine(paths.User,"recent-colors.txt"));
         _lastPublished = color;
         ColorChanged = previewColor;
         Title="Select Color";Width=624;SizeToContent=SizeToContent.Height;CanResize=false;ShowInTaskbar=false;WindowStartupLocation=WindowStartupLocation.CenterOwner;FontSize=12;FontWeight=FontWeight.Normal;
@@ -106,11 +120,11 @@ public class AssColorDialog : Window
             ActionButton(gradientBar,"color/vsfilter-gradient","VSFilterMod Gradient",async()=>{if(_valid&&await editGradient(this,_color,true))Close((AssColor?)null);});
         }
         _commands.CommandFailed+=(_,e)=>_error.Text=e.Exception.Message;
-        _commands.Register(new AppCommand(new("color/eyedropper","Sample desktop","Sample desktop","Color"),(i,_)=>{if(i.Parameter is ValueTuple<IPointer,PixelPoint> press)_dropper.Begin(press.Item1,press.Item2);else if(_lastPointer is {} pointer)_dropper.Begin(pointer);return ValueTask.CompletedTask;},_=>OperatingSystem.IsWindows()));
+        _commands.Register(new AppCommand(new("color/eyedropper","Sample desktop","Sample desktop","Color"),(i,_)=>{if(i.Parameter is ValueTuple<IPointer,PixelPoint> press)_dropper.Begin(press.Item1,press.Item2);else if(_lastPointer is {} pointer)_dropper.Begin(pointer);return ValueTask.CompletedTask;},_=>ScreenColorCapture.IsSupported));
         _commands.Register(new AppCommand(new("color/eyedropper/select","Choose sampled pixel","Choose sampled pixel","Color"),(i,_)=>{if(i.Parameter is AssColor sample){_color=sample with{Transparency=_color.Transparency};Refresh();}return ValueTask.CompletedTask;}));
         var dropperRow=new StackPanel{Orientation=Orientation.Horizontal,Spacing=7};
         var dropperIcon=new PathIcon{Data=IconGeometries.Eyedropper,Width=18,Height=18,IsHitTestVisible=false};
-        var dropperButton=new Button{Name="Eyedropper",Content=dropperIcon,Command=new RegistryCommand(_commands,"color/eyedropper",()=>new()),Padding=new Thickness(5),IsEnabled=OperatingSystem.IsWindows()};
+        var dropperButton=new Button{Name="Eyedropper",Content=dropperIcon,Command=new RegistryCommand(_commands,"color/eyedropper",()=>new()),Padding=new Thickness(5),IsEnabled=ScreenColorCapture.IsSupported};
         _dropper.SamplingChanged+=active=>dropperIcon.Opacity=active?0:1;
         ToolTip.SetTip(dropperButton,"Sample desktop · drag or click to activate · Esc cancels");
         dropperButton.AddHandler(PointerPressedEvent,(_,e)=>{if(!e.GetCurrentPoint(dropperButton).Properties.IsLeftButtonPressed)return;_lastPointer=e.Pointer;_commands.InvokeAsync("color/eyedropper",new(),(e.Pointer,dropperButton.PointToScreen(e.GetPosition(dropperButton)))).GetAwaiter().GetResult();e.Handled=true;},RoutingStrategies.Tunnel);
@@ -119,13 +133,14 @@ public class AssColorDialog : Window
         _dropper.SamplingFailed+=e=>_commands.ReportFailure("color/eyedropper",e);
         dropperButton.VerticalAlignment=VerticalAlignment.Center;
         dropperRow.Children.Add(dropperButton);dropperRow.Children.Add(_dropper);
-        var recent=Palette("Recent colors",LoadRecentColors(),true,8);recent.Name="RecentColors";
+        var recent=Palette("Recent colors",LoadRecentColors().Concat(fixedColors.Select(rgb=>new AssColor((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,0))).Distinct().Take(32),true,8);recent.Name="RecentColors";
         var sampling=new Grid{Name="SamplingAndRecent",ColumnDefinitions=new("Auto,*"),ColumnSpacing=6};sampling.Children.Add(dropperRow);Grid.SetColumn(recent,1);sampling.Children.Add(recent);right.Children.Add(sampling);
-        var palette=Palette("Palette",fixedColors.Select(rgb=>new AssColor((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,0)),false,16);
-        right.Children.Add(palette);
+
+        // The 32 recent swatches occupy the space formerly used by the fixed palette.
+
         if(!embedded)
         {
-            ActionButton(bar,"color/accept","OK",()=>{if(_valid){RememberColor();Close((AssColor?)_color);}return Task.CompletedTask;},accept:true);
+            ActionButton(bar,"color/accept","OK",()=>{if(_valid){RememberColor();_navigationAccepted=true;Close((AssColor?)_color);}return Task.CompletedTask;},accept:true);
             ActionButton(bar,"color/cancel","Cancel",()=>{Close();return Task.CompletedTask;},cancel:true);
         }
         AddHandler(KeyDownEvent,(_,e)=>
@@ -172,7 +187,7 @@ public class AssColorDialog : Window
     private StackPanel Palette(string label,IEnumerable<AssColor> colors,bool exact,int columns)
     {
         var panel=new StackPanel{Spacing=2};panel.Children.Add(new TextBlock{Text=label,FontSize=11,FontWeight=FontWeight.Normal});var swatches=new UniformGrid{Columns=columns,HorizontalAlignment=HorizontalAlignment.Left};panel.Children.Add(swatches);
-        foreach(var color in colors){var button=new Button{Content=Preview(color),Width=16,Height=16,MinWidth=0,MinHeight=0,Padding=new Thickness(0),Margin=new Thickness(0),BorderThickness=new Thickness(1)};ToolTip.SetTip(button,color.StyleValue+" · "+ColorSpace.Html(color));button.Click+=(_,_)=>{_color=exact?color:color with{Transparency=_color.Transparency};Refresh();};swatches.Children.Add(button);}
+        foreach(var color in colors){var button=new Button{Content=Preview(color),Width=20,Height=20,MinWidth=0,MinHeight=0,Padding=new Thickness(0),Margin=new Thickness(0),BorderThickness=new Thickness(0),CornerRadius=new CornerRadius(0)};ToolTip.SetTip(button,color.StyleValue+" · "+ColorSpace.Html(color));button.Click+=(_,_)=>{_color=exact?color:color with{Transparency=_color.Transparency};Refresh();};swatches.Children.Add(button);}
         if(!swatches.Children.Any())panel.Children.Add(new TextBlock{Text="No recent colors",FontSize=11});return panel;
     }
     private void FromNumbers(int space)

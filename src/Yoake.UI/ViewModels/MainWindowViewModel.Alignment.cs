@@ -7,6 +7,17 @@ namespace Yoake.UI.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
+    public int HorizontalTextAlignment
+    {
+        get
+        {
+            if(Draft is null||ActiveEditor is null)return 5;
+            var style=StyleDefaultProperties.Read(ActiveEditor.Document,FormattingStyle.Name,"ta");
+            var fallback=int.TryParse(style,out var stored)&&stored>=1&&stored<=9?stored:2;
+            var (value,inherited)=AssAlignmentEditing.ReadLogicalLine(Draft.Text,Math.Min(TextSelectionStart,TextSelectionEnd),fallback);
+            return 4+((value==0?inherited:value)-1)%3;
+        }
+    }
     private void RegisterAlignmentCommands()
     {
         bool CanAlign(CommandContext context) => (context.DocumentId is null || context.DocumentId == _activeId) &&
@@ -41,6 +52,14 @@ public sealed partial class MainWindowViewModel
             }, CanAlign);
         }
 
+        Register("edit/mangetsu/alignment/cycle","Cycle horizontal text alignment",(_,token)=>
+        {
+            token.ThrowIfCancellationRequested();
+            if(Draft is null||ActiveEditor is null)return ValueTask.CompletedTask;
+            var next=4+HorizontalTextAlignment%3;
+            FormatText("Cycle Mangetsu text alignment",(text,start,end,_)=>AssAlignmentEditing.SetLogicalLine(text,start,end,next),true);
+            return ValueTask.CompletedTask;
+        }, context=>CanAlign(context)&&SelectedEvent is {IsComment:false});
         Register("edit/mangetsu/alignment", "Mangetsu Text Alignment…", async (_, token) =>
         {
             if (Dialogs is null || Draft is null || ActiveEditor is null || CaptureFormattingTarget() is not { } current) return;
@@ -50,7 +69,7 @@ public sealed partial class MainWindowViewModel
             var chosen = await Dialogs.ChooseLogicalAlignmentAsync(value, inherited, token);
             token.ThrowIfCancellationRequested();
             if (chosen is { } alignment && current())
-                FormatText("Set Mangetsu text alignment", (text, start, end, _) => AssAlignmentEditing.SetLogicalLine(text, start, end, alignment));
+                FormatText("Set Mangetsu text alignment", (text, start, end, _) => AssAlignmentEditing.SetLogicalLine(text, start, end, alignment), true);
         }, context => CanAlign(context) && SelectedEvent is { IsComment: false } && Dialogs is not null);
     }
 }

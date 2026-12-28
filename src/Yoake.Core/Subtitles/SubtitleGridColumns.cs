@@ -8,7 +8,7 @@ public static class SubtitleGridColumns
     public static double[] Calculate(IReadOnlyList<AssEvent> events,Func<string,double> measure,double scale,IReadOnlyList<double> overrides)
     {
         var visible=new[]{true,false,true,true,true,false,false,false,false,false};
-        var widths=Headers.Select(h=>Math.Max(24*scale,measure(h)+12*scale)).ToArray();
+        var widths=Headers.Select(h=>Math.Max(16*scale,measure(h)+8*scale)).ToArray();
         var cap=600*scale;
         var numericLengths=new int[10];
         var unique=new HashSet<string>?[10];
@@ -27,7 +27,7 @@ public static class SubtitleGridColumns
                 if(i is >=4 and <=6)
                 {
                     if(widths[i]<cap&&unique[i]!.Add(values[i]))
-                        widths[i]=Math.Min(cap,Math.Max(widths[i],measure(values[i])+12*scale));
+                        widths[i]=Math.Min(cap,Math.Max(widths[i],measure(values[i])+8*scale));
                 }
                 else numericLengths[i]=Math.Max(numericLengths[i],values[i].Length);
             }
@@ -36,7 +36,7 @@ public static class SubtitleGridColumns
         for(var i=0;i<10;i++)
         {
             if(!visible[i]){widths[i]=0;continue;}
-            if(numericLengths[i]>0)widths[i]=Math.Min(cap,Math.Max(widths[i],measure(new string('8',Math.Min(numericLengths[i],64)))+12*scale));
+            if(numericLengths[i]>0)widths[i]=Math.Min(cap,Math.Max(widths[i],measure(new string('8',Math.Min(numericLengths[i],64)))+8*scale));
             // The fold gutter is a separate 15-DIP control beside the number.
             var numberWithFold = i == 0 && events.Any(line => line.HasFold);
             if(numberWithFold) widths[i] += 15;

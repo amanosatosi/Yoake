@@ -12,7 +12,12 @@ public sealed partial class MainWindowViewModel
     private SubtitleRecoveryStore _recoveryStore = null!;
     public bool AutosaveEnabled => _settings.AutosaveEnabled ?? true;
     public int AutosaveIntervalSeconds => _settings.AutosaveIntervalSeconds ?? 60;
-    public string RecoveryDirectory => Path.GetFullPath(_settings.RecoveryDirectory??"recovery",Path.GetDirectoryName(Path.GetFullPath(_settingsStore.Path))!);
+    public string RecoveryDirectory => ResolveRecoveryDirectory(_settings.RecoveryDirectory);
+    private string ResolveRecoveryDirectory(string? configured)
+    {
+        try { return _paths.ResolvePersistent(configured ?? "recovery", _paths.User); }
+        catch (ArgumentException) when (_paths.IsPortable) { return _paths.ResolvePersistent("recovery", _paths.User); }
+    }
     public string? RecoveryProvenance => _activeId is {} id && _documents.TryGetValue(id,out var state) ? state.RecoveryProvenance : null;
 
     private void InitializeRecovery()
@@ -24,7 +29,8 @@ public sealed partial class MainWindowViewModel
         {
             token.ThrowIfCancellationRequested();
             if(invocation.Parameter is not AutosaveOptions options || options.IntervalSeconds is <1 or >86400) throw new ArgumentException("Autosave interval must be between 1 and 86400 seconds.");
-            var directory=string.IsNullOrWhiteSpace(options.Directory)?null:Path.GetFullPath(options.Directory,Path.GetDirectoryName(Path.GetFullPath(_settingsStore.Path))!);
+            var directory = string.IsNullOrWhiteSpace(options.Directory) ? null : _paths.ResolvePersistent(options.Directory, _paths.User);
+            if (directory is not null && _paths.IsPortable) directory = Path.GetRelativePath(_paths.User, directory);
             var settings=_settings with{AutosaveEnabled=options.Enabled,AutosaveIntervalSeconds=options.IntervalSeconds,RecoveryDirectory=directory};
             _settingsStore.Save(settings);
             foreach(var id in _documents.Keys)InvalidateRecovery(id);

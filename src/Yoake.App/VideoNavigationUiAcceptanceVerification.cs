@@ -152,7 +152,12 @@ internal sealed class VideoNavigationUiAcceptanceVerification(IClassicDesktopSty
                     Press(window.FindControl<TextBox>("VideoPosition")!,Key.Space,KeyModifiers.Shift);
                     Require(!model.IsPlaying,"Space typing in a focused Video text input must not invoke play-line.");
                     Press(Video,Key.Space,KeyModifiers.Shift);Require(model.IsPlaying&&model.ActiveVideoPlaybackEndSeconds==expected.End&&Math.Abs(model.CurrentTimeSeconds-expected.Start)<.000001,"Real Video Shift-Space play-line starts at the pending primary START frame.");
-                    Press(Video,Key.Escape);Require(model.HasPendingAudioTiming&&model.ActiveEditor!.Document.Serialize()==_source,"Play-line and Stop preserve pending timing/source/undo.");
+                    var playingLine=model.SelectedEvent;var playbackEnd=model.ActiveVideoPlaybackEndSeconds;
+                    model.SelectedEvent=_rows.First(row=>!ReferenceEquals(row,playingLine));
+                    Require(model.IsPlaying&&model.ActiveVideoPlaybackEndSeconds==playbackEnd&&!model.HasPendingAudioTiming,"Changing selected rows during line playback retains the captured endpoint but discards pending timing.");
+                    model.SelectedEvent=playingLine;Require(model.IsPlaying&&model.ActiveVideoPlaybackEndSeconds==playbackEnd,"Returning to the played row must not interrupt playback.");
+                    Press(Video,Key.Escape);Require(model.ActiveEditor!.Document.Serialize()==_source,"Play-line and Stop preserve source/undo.");
+                    await Invoke("time/lead/out");
                     Require(!await model.Registry.InvokeAsync("video/jump",new(Guid.NewGuid()),new VideoJumpRequest(Frame:10)),"Foreign-document seek is rejected.");
                     using(var c=new CancellationTokenSource()){c.Cancel();Require(!await model.Registry.InvokeAsync("video/jump",new(_document),new VideoJumpRequest(Frame:10),c.Token),"Canceled jump is rejected before changing frame.");}
                     Require(ReferenceEquals(_frames,model.FrameTimes)&&ReferenceEquals(_samples,model.WaveformSamples)&&ReferenceEquals(_keys,model.Keyframes)&&!model.ActiveEditor.Undo.CanUndo,"Navigation retains actual providers/timeline/history.");
@@ -165,10 +170,13 @@ internal sealed class VideoNavigationUiAcceptanceVerification(IClassicDesktopSty
                     var longMap=Path.Combine(options.ProfileDirectory!,"long-video.txt");
                     File.WriteAllText(longMap,"# timecode format v2\n"+string.Join('\n',Enumerable.Range(0,10).Select(i=>i*400))+"\n");await Invoke("timecode/open",longMap);await Seek(8);
                     Require(model.CurrentTimeSeconds>2&&model.VideoDurationSeconds>model.CurrentTimeSeconds,"The deterministic tail begins after this fixture's audio EOF without opening an output device.");
+                    var audioDisplay=window.FindControl<AudioWaveformControl>("AudioDisplay")!;
+                    model.AudioWindowSeconds=.5;audioDisplay.ViewportStart=0;_audioViewportBeforeVideo=audioDisplay.ViewportStart;
                     Press(Video,Key.Space);Require(model.IsPlaying&&model.ActiveVideoPlaybackEndSeconds==model.VideoDurationSeconds,"Real tail playback begins at the loaded video frame.");return;
                 case 6:
                     if(model.CurrentTimeSeconds<=3.3){Require(++_waiting<30,"Video clock must advance after audio EOF.");_stage--;return;}
-                    Require(model.IsPlaying&&model.CurrentTimeSeconds>=3.3,"Audio EOF must not immediately stop video or rewind the clock.");_waiting=0;return;
+                    Require(model.IsPlaying&&model.CurrentTimeSeconds>=3.3,"Audio EOF must not immediately stop video or rewind the clock.");
+                    Require(window.FindControl<AudioWaveformControl>("AudioDisplay")!.ViewportStart==_audioViewportBeforeVideo,"Video playback must not pan the waveform.");_waiting=0;return;
                 case 7:
                     if(model.IsPlaying){Require(++_waiting<40,"Tail playback must stop at video EOF.");_stage--;return;}
                     Require(Math.Abs(model.CurrentTimeSeconds-model.VideoDurationSeconds)<.000001&&model.ActiveVideoPlaybackEndSeconds is null,"The same central clock stops at the exact video endpoint.");
@@ -191,6 +199,7 @@ internal sealed class VideoNavigationUiAcceptanceVerification(IClassicDesktopSty
         var pointer=new Pointer(837,PointerType.Mouse,true);
         row.RaiseEvent(new PointerPressedEventArgs(row,pointer,top,point,0,new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),KeyModifiers.None,2));
     }
+    private double _audioViewportBeforeVideo;
     private static void Press(Control control,Key key,KeyModifiers modifiers=KeyModifiers.None)
     {
         if(control is ListBox list)

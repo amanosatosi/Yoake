@@ -141,9 +141,8 @@ internal sealed class IntelligentEditorAcceptance(IClassicDesktopStyleApplicatio
         presenter.RaiseEvent(moved);
         await Layout();
         var hover = editor.GetVisualDescendants().OfType<Popup>().Single(popup => popup.Name == "PART_TagHover");
-        Require(hover.IsOpen && hover.Child is Border { Child: TextBlock block } && block.IsAttachedToVisualTree() &&
-            block.Inlines is { } inlines && string.Concat(inlines.OfType<Run>().Select(run => run.Text)) == font,
-            $"Hover reveals the complete syntax-colored font override at {rect.Center} (pointer {moved.GetPosition(presenter)}).");
+        Require(!hover.IsOpen && editor.SourceText == original && !editor.Text!.Contains(font, StringComparison.Ordinal),
+            "Passive hover must not open a tag popup, expand the folded font, or change source.");
         presenter.RaiseEvent(new PointerPressedEventArgs(presenter, mouse, root, point, 0,
             new(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None, clickCount: 2));
         await Layout();

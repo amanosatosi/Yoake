@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text;
+using Yoake.Core.Media;
 
 namespace Yoake.Core.Subtitles;
 
@@ -103,7 +104,8 @@ public sealed partial class AssDocument
         return _cached = output.ToString();
     }
     public string SerializePreview(AssEvent? line, IReadOnlyDictionary<string,string>? values,
-        IReadOnlyDictionary<AssEvent, string>? otherText = null)
+        IReadOnlyDictionary<AssEvent, string>? otherText = null,
+        IReadOnlyDictionary<AssEvent,IReadOnlyDictionary<string,string>>? otherValues = null)
     {
         var source = Serialize();
         var edited = PreviewEvent(line, values);
@@ -123,8 +125,10 @@ public sealed partial class AssDocument
         foreach (var entry in Events)
         {
             var current = ReferenceEquals(entry, line) && edited is not null ? edited : entry;
+            if (!ReferenceEquals(entry,line)&&otherValues?.TryGetValue(entry,out var fields)==true&&PreviewEvent(entry,fields) is {} batch)
+            {current=batch;Patch(entry,current);}
             if (!ReferenceEquals(entry, line) && otherText?.TryGetValue(entry, out var text) == true)
-                current = WithText(entry, text);
+            {var copy=current.Clone();copy.Text=text;current=copy;Patch(entry,current);}
             var kind = MangetsuMetadata.Kind(current);
             if (kind == MangetsuMetadataKind.None) break;
             var rendered = MangetsuMetadata.ForRenderer(current, kind);
@@ -134,6 +138,12 @@ public sealed partial class AssDocument
                 if (ReferenceEquals(current, edited)) edited = null;
             }
         }
+        if(otherValues is not null)
+            foreach(var (entry,fields) in otherValues)
+            {
+                if(ReferenceEquals(entry,line)||!_eventSpans.TryGetValue(entry,out var span)||patches?.ContainsKey(span.Start)==true)continue;
+                if(PreviewEvent(entry,fields) is {} batch){if(otherText?.TryGetValue(entry,out var text)==true)batch.Text=text;Patch(entry,batch);}
+            }
         if (otherText is not null)
             foreach (var (entry, text) in otherText)
             {
@@ -313,7 +323,7 @@ public sealed partial class AssDocument
         if(e.PropertyName is not "Number" and not "IsActive" and not "IsCurrent" and not nameof(AssEvent.Fold) and not nameof(AssEvent.HasFold) and not nameof(AssEvent.FoldIsCollapsed))
         {Touch();if(sender is AssEvent line)line.ShowDraft(null);}
     }
-    internal void Touch() { _cached = null; if(_updateDepth>0){_pendingChange=true;return;} Revision++; Changed?.Invoke(this, EventArgs.Empty); }
+    internal void Touch() { _cached = null; _activeBoundaries=null; if(_updateDepth>0){_pendingChange=true;return;} Revision++; Changed?.Invoke(this, EventArgs.Empty); }
     internal IDisposable BeginUpdate() { _updateDepth++;return new UpdateScope(this); }
     private sealed class UpdateScope(AssDocument owner) : IDisposable
     {
@@ -331,9 +341,80 @@ public sealed partial class AssDocument
         if(_currentEvent is not null)_currentEvent.IsCurrent=false;
         _currentEvent=line;if(line is not null)line.IsCurrent=true;
     }
-    public void UpdateActiveTime(long milliseconds)
+    // Grid highlighting changes only at start/end boundaries, not every
+    // video frame. Rebuild after an authored change (including undo/redo),
+    // then touch only the rows whose boundaries were crossed.
+    private (long Time,AssEvent Line)[]? _activeBoundaries;
+    private readonly Dictionary<AssEvent,(long Start,long End)> _activeIntervals = new();
+    private FrameTiming? _activeFrameTiming;
+    private AssEvent? _activeOverrideLine;
+    private int _activeBoundaryCursor;
+    private static (long Start,long End)? ActiveInterval(AssEvent line,FrameTiming? timing,long? start,long? end)
     {
-        foreach(var line in _events)line.IsActive=!line.IsComment&&line.StartMilliseconds is {} start&&line.EndMilliseconds is {} end&&milliseconds>=start&&milliseconds<end;
+        if(line.IsComment||start is not {} a||end is not {} b||b<=a)return null;
+        if(timing is null)return (a,b);
+        // Same VFR START/END conversion as Play Line and Aegisub's grid.
+        // Store an exclusive end so both index modes use the same algorithm.
+        try
+        {
+            var first=timing.FrameAtMilliseconds(a,FrameTimeKind.Start);
+            var last=timing.FrameAtMilliseconds(b,FrameTimeKind.End);
+            return last>=first ? (first,(long)last+1) : null;
+        }
+        catch(OverflowException){return null;}
+    }
+    private bool ActiveAt(AssEvent line,long position)=>_activeIntervals.TryGetValue(line,out var span)&&
+        position>=span.Start&&position<span.End;
+    private static int BoundaryUpperBound((long Time,AssEvent Line)[] entries,long time)
+    {
+        var lo=0;var hi=entries.Length;
+        while(lo<hi){var mid=lo+(hi-lo)/2;if(entries[mid].Time<=time)lo=mid+1;else hi=mid;}
+        return lo;
+    }
+    public void UpdateActiveTime(long milliseconds)=>UpdateActivePosition(milliseconds,null,null,null,null);
+    public void UpdateActiveFrame(int frame,FrameTiming timing,AssEvent? previewLine=null,long? previewStart=null,long? previewEnd=null)
+        =>UpdateActivePosition(frame,timing,previewLine,previewStart,previewEnd);
+    public void UpdateActiveTime(long milliseconds,AssEvent? previewLine,long? previewStart,long? previewEnd)
+        =>UpdateActivePosition(milliseconds,null,previewLine,previewStart,previewEnd);
+    private void UpdateActivePosition(long position,FrameTiming? timing,AssEvent? previewLine,long? previewStart,long? previewEnd)
+    {
+        if(_activeBoundaries is not {} boundaries||!ReferenceEquals(_activeFrameTiming,timing))
+        {
+            _activeFrameTiming=timing;
+            _activeIntervals.Clear();
+            var entries=new List<(long Time,AssEvent Line)>();
+            foreach(var line in _events)
+            {
+                if(ActiveInterval(line,timing,line.StartMilliseconds,line.EndMilliseconds) is {} interval)
+                {
+                    _activeIntervals[line]=interval;
+                    entries.Add((interval.Start,line));entries.Add((interval.End,line));
+                }
+                line.IsActive=ActiveAt(line,position);
+            }
+            boundaries=entries.ToArray();
+            Array.Sort(boundaries,(a,b)=>a.Time.CompareTo(b.Time));
+            _activeBoundaries=boundaries;
+            _activeBoundaryCursor=BoundaryUpperBound(boundaries,position);
+        }
+        else
+        {
+            var next=BoundaryUpperBound(boundaries,position);
+            for(var i=Math.Min(next,_activeBoundaryCursor);i<Math.Max(next,_activeBoundaryCursor);i++)
+            {
+                var line=boundaries[i].Line;
+                line.IsActive=ActiveAt(line,position);
+            }
+            _activeBoundaryCursor=next;
+        }
+        // Only the selected line has an uncommitted effective preview range.
+        // Restore the old override when selection changes; never mutate ASS.
+        if(_activeOverrideLine is {} previous&&!ReferenceEquals(previous,previewLine))
+            previous.IsActive=ActiveAt(previous,position);
+        _activeOverrideLine=previewLine;
+        if(previewLine is not null)
+            previewLine.IsActive=ActiveInterval(previewLine,timing,previewStart,previewEnd) is {} active&&
+                position>=active.Start&&position<active.End;
     }
     public AssEvent NewEvent() => new("Dialogue: ", EventFormat, ["0", "0:00:00.00", "0:00:02.00", Styles.FirstOrDefault()?.Name ?? "Default", "", "0", "0", "0", "", ""]);
     public AssStyle NewStyle() => new("Style: ", StyleFormat, ["Default", "Arial", "60", "&H00FFFFFF", "&H0000FFFF", "&H00000000", "&H64000000", "0", "0", "0", "0", "100", "100", "0", "0", "1", "2", "0", "2", "30", "30", "30", "1"]);

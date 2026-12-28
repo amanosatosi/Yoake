@@ -27,10 +27,13 @@ public sealed class FindWindow : Window
     private readonly CheckBox _case=new(){Name="FindMatchCase",Content="Match case"};
     private readonly CheckBox _regex=new(){Name="FindRegex",Content="Regular expression"};
     private readonly CheckBox _whole=new(){Name="FindWholeField",Content="Whole field"};
-    private readonly CheckBox _raw=new(){Name="FindRawSource",Content="Raw ASS source"};
+    private readonly CheckBox _skipTags=new(){Name="FindSkipOverrideTags",Content="Skip override tags"};
+    private readonly CheckBox _visible=new(){Name="FindVisibleText",Content="Visible text only"};
     private readonly CheckBox _comments=new(){Name="FindIgnoreComments",Content="Skip comments"};
-    private readonly CheckBox _selected=new(){Name="FindSelectedRows",Content="Selected rows"};
-    private readonly ComboBox _field=new(){Name="FindField",MinWidth=130};
+    private readonly RadioButton _selected=new(){Name="FindSelectedRows",Content="Selected rows",GroupName="SearchScope"};
+    private readonly RadioButton _all=new(){Name="FindAllRows",Content="All rows",GroupName="SearchScope"};
+    private readonly RadioButton[] _fields=Enum.GetValues<SubtitleSearchField>().Select(field=>new RadioButton{Name="FindField"+field,Content=field.ToString(),GroupName="SearchField",Tag=field}).ToArray();
+    private Button? _cancelSearch;
     private readonly TextBlock _status=new(){Name="FindStatus",TextWrapping=Avalonia.Media.TextWrapping.Wrap};
     private bool _closed;
     public Guid DocumentId {get;}
@@ -38,29 +41,37 @@ public sealed class FindWindow : Window
     {
         _model=model;DocumentId=model.ActiveDocumentId??throw new InvalidOperationException("No subtitle document.");_tool=model.SearchState(DocumentId);
         _scope=model.SelectedEvents.ToArray();
-        Name="SubtitleFindDialog";Title="Find / Replace — "+model.SuggestedSubtitleFileName;Width=760;Height=340;MinWidth=640;MinHeight=300;
+        Name="SubtitleFindDialog";Title="Find / Replace";Width=540;MinWidth=500;SizeToContent=SizeToContent.Height;CanResize=true;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;
         var names=new NameScope();NameScope.SetNameScope(this,names);
-        foreach(var control in new Control[]{_query,_replacement,_case,_regex,_whole,_raw,_comments,_selected,_field,_status})names.Register(control.Name!,control);
+        foreach(var control in new Control[]{_query,_replacement,_case,_regex,_whole,_skipTags,_visible,_comments,_selected,_all,_status}.Concat(_fields))names.Register(control.Name!,control);
         var preferences=_tool.Preferences;
         _query.Text=preferences.Query;_replacement.Text=preferences.Replacement;_case.IsChecked=preferences.MatchCase;_regex.IsChecked=preferences.RegularExpression;
-        _whole.IsChecked=preferences.WholeField;_raw.IsChecked=preferences.RawSource;_comments.IsChecked=preferences.IgnoreComments;_selected.IsChecked=preferences.SelectionOnly;
-        _field.ItemsSource=Enum.GetValues<SubtitleSearchField>();_field.SelectedItem=preferences.Field;
-        var root=new Grid{Margin=new Thickness(12),RowDefinitions=new("Auto,Auto,Auto,Auto,*,Auto"),RowSpacing=8};Content=root;
-        At(WithHistory(_query, "Find history", () => _model.FindHistory), 0);
-        At(WithHistory(_replacement, "Replacement history", () => _model.ReplaceHistory), 1);
-        var options=new WrapPanel{Orientation=Orientation.Horizontal};At(options,2);
-        foreach(var check in new[]{_case,_regex,_whole,_raw,_comments}){check.Margin=new Thickness(0,0,12,4);options.Children.Add(check);}
-        var scope=new StackPanel{Orientation=Orientation.Horizontal,Spacing=12};At(scope,3);scope.Children.Add(new TextBlock{Text="Field",VerticalAlignment=VerticalAlignment.Center});scope.Children.Add(_field);scope.Children.Add(_selected);
-        var information=new StackPanel{Spacing=6};At(information,4);
-        information.Children.Add(new TextBlock{Text="Visible-text search preserves override tags, drawings and Mangetsu syntax. Select Raw ASS source to search or change source syntax explicitly.",TextWrapping=Avalonia.Media.TextWrapping.Wrap});information.Children.Add(_status);
-        var buttons=new WrapPanel{Orientation=Orientation.Horizontal};At(buttons,5);
+        _whole.IsChecked=preferences.WholeField;_visible.IsChecked=!preferences.RawSource;_skipTags.IsChecked=preferences.RawSource&&preferences.SkipOverrideTags;
+        _comments.IsChecked=preferences.IgnoreComments;_selected.IsChecked=preferences.SelectionOnly;_all.IsChecked=!preferences.SelectionOnly;
+        foreach(var radio in _fields)radio.IsChecked=Equals(radio.Tag,preferences.Field);
+        var root=new Grid{Margin=new Thickness(10),ColumnDefinitions=new("*,112"),RowDefinitions=new("Auto,Auto,Auto"),ColumnSpacing=10,RowSpacing=6};Content=root;
+        var left=new StackPanel{Spacing=4};At(left,0,0);
+        left.Children.Add(Labeled("Find what:",WithHistory(_query,"Find history",()=>_model.FindHistory)));
+        left.Children.Add(Labeled("Replace with:",WithHistory(_replacement,"Replacement history",()=>_model.ReplaceHistory)));
+        var options=new StackPanel{Spacing=0,Margin=new Thickness(0,4,0,0)};left.Children.Add(options);
+        foreach(var check in new[]{_case,_regex,_whole,_comments,_skipTags,_visible})
+        {check.MinHeight=22;check.Padding=new Thickness(0);options.Children.Add(check);}
+        ToolTip.SetTip(_skipTags,"Search literal ASS escapes outside protected override, drawing and furigana syntax.");
+        ToolTip.SetTip(_visible,"Search rendered text: line breaks and hard spaces are decoded, and override, drawing and Mangetsu syntax is preserved.");
+        var buttons=new StackPanel{Spacing=4};At(buttons,0,1);
         Add(CommandIds.FindNext,"Find next","FindNext",isDefault:true);Add("search/previous","Find previous","FindPrevious");
-        Add("search/replace","Replace","FindReplace");Add("search/replace-all","Replace all","FindReplaceAll");
+        Add("search/replace","Replace next","FindReplace");Add("search/replace-all","Replace all","FindReplaceAll");
         Add("search/cancel","Cancel search","FindCancel");Add("search/close","Close","FindClose",isCancel:true);
+        var groups=new Grid{ColumnDefinitions=new("*,Auto"),ColumnSpacing=6};At(groups,1,0,2);
+        var fields=Group("In field",_fields);groups.Children.Add(fields);
+        var scope=Group("Limit to",new[]{_all,_selected});Grid.SetColumn(scope,1);groups.Children.Add(scope);
+        _status.IsVisible=false;At(_status,2,0,2);
         _query.TextChanged+=OptionsChanged;_replacement.TextChanged+=OptionsChanged;
-        foreach(var check in new[]{_case,_regex,_whole,_raw,_comments,_selected})check.Click+=OptionsChanged;
-        _field.SelectionChanged+=OptionsChanged;
+        foreach(var check in new[]{_case,_regex,_whole,_comments})check.Click+=OptionsChanged;
+        _skipTags.Click+=(_,args)=>{if(_skipTags.IsChecked==true)_visible.IsChecked=false;OptionsChanged(_skipTags,args);};
+        _visible.Click+=(_,args)=>{if(_visible.IsChecked==true)_skipTags.IsChecked=false;OptionsChanged(_visible,args);};
+        foreach(var radio in _fields.Append(_all).Append(_selected))radio.Click+=OptionsChanged;
         _tool.PropertyChanged+=ToolChanged;_model.SearchWindowCloseRequested+=CloseRequested;
         _model.Registry.StateChanged+=CommandStateChanged;
         AddHandler(InputElement.KeyDownEvent,HandleKey,RoutingStrategies.Tunnel);
@@ -71,25 +82,35 @@ public sealed class FindWindow : Window
             _=_model.Registry.InvokeAsync("search/cancel",new(DocumentId));
         };
         names.Complete();ToolChanged(null,new(nameof(SubtitleSearchToolState.Status)));
-        void At(Control control,int row){Grid.SetRow(control,row);root.Children.Add(control);}
+        void At(Control control,int row,int column,int span=1){Grid.SetRow(control,row);Grid.SetColumn(control,column);Grid.SetColumnSpan(control,span);root.Children.Add(control);}
         void Add(string id,string label,string name,bool isDefault=false,bool isCancel=false)
         {
             var adapter=new RegistryCommand(_model.Registry,id,()=>new(DocumentId),hotkeys:()=>_model.HotkeyProfile,parameterFactory:()=>ReadRequest());
-            var button=new Button{Name=name,Content=label,Command=adapter,Margin=new Thickness(0,0,6,0),Padding=new Thickness(8,4),IsDefault=isDefault,IsCancel=isCancel};
-            if(id==CommandIds.FindNext)
-            {
-                var content=new StackPanel{Orientation=Orientation.Horizontal,Spacing=4};
-                content.Children.Add(new PathIcon{Width=14,Height=14,Data=IconGeometries.FindNext});
-                content.Children.Add(new TextBlock{Text=label});button.Content=content;
-            }
+            var button=new Button{Name=name,Content=label,Command=adapter,Padding=new Thickness(6,2),MinHeight=24,HorizontalAlignment=HorizontalAlignment.Stretch,HorizontalContentAlignment=HorizontalAlignment.Center,IsDefault=isDefault,IsCancel=isCancel};
+            if(id=="search/cancel"){_cancelSearch=button;button.IsVisible=false;}
             ToolTip.SetTip(button,adapter.Tooltip);adapter.PropertyChanged+=(_,args)=>{if(args.PropertyName==nameof(RegistryCommand.Tooltip))ToolTip.SetTip(button,adapter.Tooltip);};
             names.Register(name,button);buttons.Children.Add(button);
+        }
+        static Control Labeled(string label,Control input)
+        {
+            var row=new Grid{ColumnDefinitions=new("86,*"),ColumnSpacing=4};
+            row.Children.Add(new TextBlock{Text=label,VerticalAlignment=VerticalAlignment.Center});
+            Grid.SetColumn(input,1);row.Children.Add(input);return row;
+        }
+        static Control Group(string label,IEnumerable<RadioButton> radios)
+        {
+            var stack=new StackPanel{Spacing=2};
+            stack.Children.Add(new TextBlock{Text=label,FontSize=11});
+            var row=new WrapPanel{Orientation=Orientation.Horizontal};
+            foreach(var radio in radios){radio.MinHeight=22;radio.Padding=new Thickness(0);radio.Margin=new Thickness(0,0,8,0);row.Children.Add(radio);}
+            stack.Children.Add(row);
+            return new Border{BorderBrush=new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromArgb(100,128,128,128)),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(3),Padding=new Thickness(6,3),Child=stack};
         }
     }
     private static Control WithHistory(TextBox input, string title, Func<IReadOnlyList<string>> values)
     {
         var history = new MenuFlyout();
-        var button = new Button { Content = "History", Flyout = history, VerticalAlignment = VerticalAlignment.Stretch };
+        var button = new Button { Content = "⌄", Flyout = history, VerticalAlignment = VerticalAlignment.Center, Padding=new Thickness(5,0), MinWidth=24, MinHeight=20, IsTabStop=false };
         Avalonia.Automation.AutomationProperties.SetName(button, title);
         history.Opening += (_, _) =>
         {
@@ -105,9 +126,9 @@ public sealed class FindWindow : Window
             }
             if (history.Items.Count == 0) history.Items.Add(new MenuItem { Header = "No entries", IsEnabled = false });
         };
-        var row = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 4, Children = { input, button } };
-        Grid.SetColumn(button, 1);
-        return row;
+        input.InnerRightContent=button;input.MinHeight=26;input.Height=26;input.Padding=new Thickness(5,0);
+        input.VerticalContentAlignment=VerticalAlignment.Center;
+        ToolTip.SetTip(button,title);return input;
     }
     public void FocusSearch(bool replacement=false)
     {
@@ -116,8 +137,8 @@ public sealed class FindWindow : Window
     private SubtitleSearchRequest ReadRequest()=>new(new SubtitleSearchPreferences
     {
         Query=_query.Text??"",Replacement=_replacement.Text??"",MatchCase=_case.IsChecked==true,RegularExpression=_regex.IsChecked==true,
-        RawSource=_raw.IsChecked==true,IgnoreComments=_comments.IsChecked==true,WholeField=_whole.IsChecked==true,SelectionOnly=_selected.IsChecked==true,
-        Field=(SubtitleSearchField)(_field.SelectedItem??SubtitleSearchField.Text),
+        RawSource=_visible.IsChecked!=true,SkipOverrideTags=_skipTags.IsChecked==true,IgnoreComments=_comments.IsChecked==true,WholeField=_whole.IsChecked==true,SelectionOnly=_selected.IsChecked==true,
+        Field=(SubtitleSearchField)(_fields.FirstOrDefault(field=>field.IsChecked==true)?.Tag??SubtitleSearchField.Text),
     },_scope);
     private void OptionsChanged(object? sender,EventArgs args)
     {
@@ -129,12 +150,18 @@ public sealed class FindWindow : Window
     private void ToolChanged(object? sender,PropertyChangedEventArgs args)
     {
         if(!Dispatcher.UIThread.CheckAccess()){Dispatcher.UIThread.Post(()=>ToolChanged(sender,args));return;}
-        if(!_closed)_status.Text=_tool.Status;
+        if(!_closed)UpdateStatus();
     }
     private void CommandStateChanged(object? sender,EventArgs args)
     {
         if(!Dispatcher.UIThread.CheckAccess()){Dispatcher.UIThread.Post(()=>CommandStateChanged(sender,args));return;}
-        if(!_closed)_status.Text=_model.ActiveDocumentId==DocumentId?_tool.Status:"Activate this window's subtitle document to search.";
+        if(!_closed)UpdateStatus();
+    }
+    private void UpdateStatus()
+    {
+        _status.Text=_model.ActiveDocumentId==DocumentId?_tool.Status:"Activate this window’s subtitle document to search.";
+        _status.IsVisible=!string.IsNullOrEmpty(_status.Text);
+        if(_cancelSearch is not null)_cancelSearch.IsVisible=_tool.Cancellation is not null;
     }
     private async void HandleKey(object? sender,KeyEventArgs args)
     {

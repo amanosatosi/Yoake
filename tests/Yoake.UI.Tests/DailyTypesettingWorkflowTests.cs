@@ -8,7 +8,7 @@ namespace Yoake.UI.Tests;
 public sealed partial class EditorWorkflowTests
 {
     [Fact]
-    public async Task AltCUsesMixedSelectionAndPreservesActiveCheckboxSemantics()
+    public async Task AltCAndCommentButtonApplyToSelectedRowsWithUndo()
     {
         await Command(CommandIds.GridInsertAfter); var first = _model.SelectedEvent!;
         await Command(CommandIds.GridDuplicate); var second = _model.SelectedEvent!;
@@ -22,9 +22,27 @@ public sealed partial class EditorWorkflowTests
         Assert.Equal(new[] { first, second }, _model.SelectedEvents);
         await Command(CommandIds.EditUndo); Assert.Equal(before, _model.ActiveEditor.Document.Serialize());
         await Command(CommandIds.EditRedo); Assert.True(first.IsComment); Assert.True(second.IsComment);
+        // The edit-box comment control sets the requested state across
+        // the selection, just like the other edit-box metadata fields.
+        var commented = _model.ActiveEditor.Document.Serialize();
         await Command(CommandIds.EditComment, false);
-        Assert.False(second.IsComment); Assert.True(first.IsComment);
+        Assert.False(second.IsComment); Assert.False(first.IsComment);
         Assert.Equal(new[] { first, second }, _model.SelectedEvents);
+        var uncommented = _model.ActiveEditor.Document.Serialize();
+        await Command(CommandIds.EditUndo);
+        Assert.Equal(commented, _model.ActiveEditor.Document.Serialize());
+        Assert.True(first.IsComment); Assert.True(second.IsComment);
+        await Command(CommandIds.EditRedo);
+        Assert.Equal(uncommented, _model.ActiveEditor.Document.Serialize());
+        Assert.False(first.IsComment); Assert.False(second.IsComment);
+        // Explicitly setting an already-matching flag must also affect
+        // other selected rows which differ from the requested state.
+        _model.ActiveEditor.ToggleComment([first]);
+        await Command(CommandIds.EditComment, false);
+        Assert.False(first.IsComment); Assert.False(second.IsComment);
+        Assert.Equal(new[] { first, second }, _model.SelectedEvents);
+        await Command(CommandIds.EditUndo);
+        Assert.True(first.IsComment); Assert.False(second.IsComment);
     }
 
     [Fact]

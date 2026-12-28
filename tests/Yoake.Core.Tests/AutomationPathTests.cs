@@ -73,5 +73,25 @@ public sealed class AutomationPathTests : IDisposable
         Assert.Equal(oldModule,new AutomationPathResolver(lookalike,includes,tokens).ResolveInclude("shared.lua"));
     }
 
+    [Fact]
+    public void LegacyAuthoringLibrariesRespectUserOverridesWithoutCrossingNativeProviderBoundary()
+    {
+        var master=Write("user/automation/autoload/main.lua");
+        var local=Write("user/automation/autoload/karaskel.lua");
+        var bundled=Write("app/automation/include/karaskel.lua");
+        var utils=Write("user/automation/include/utils.lua");
+        Write("app/automation/include/utils.lua");
+        var protectedModule=Write("app/automation/include/aegisub/re.moon");
+        Write("user/automation/include/aegisub/re.moon");
+        var tokens=new Dictionary<string,string>{{"?user",Path.Combine(_root,"user")},{"?data",Path.Combine(_root,"app")}};
+        var resolver=new AutomationPathResolver(master,[],tokens);
+        Assert.Equal(local,resolver.ResolveInclude("karaskel.lua"));
+        Assert.Equal(local,resolver.ResolveModule("karaskel"));
+        Assert.Equal(utils,resolver.ResolveModule("utils"));
+        Assert.Equal(protectedModule,resolver.ResolveModule("aegisub.re"));
+        File.Delete(local);
+        Assert.Equal(bundled,resolver.ResolveModule("karaskel"));
+    }
+
     public void Dispose() { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
 }

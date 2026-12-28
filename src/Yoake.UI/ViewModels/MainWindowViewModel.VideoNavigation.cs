@@ -67,11 +67,11 @@ public sealed partial class MainWindowViewModel
             Actions[id]=new RegistryCommand(_registry,id,CurrentContext,hotkeys:()=>HotkeyProfile);
         }
         RegisterVideoReadoutCommands();
-        Register(CommandIds.VideoPlay,"Play / Pause",(invocation,token)=>{token.ThrowIfCancellationRequested();if(IsPlaying)StopPlayback();else{CurrentTimeSeconds=FrameTimes[CurrentFrame];_=StartPlaybackAsync();}return ValueTask.CompletedTask;},check:()=>IsPlaying);
+        Register(CommandIds.VideoPlay,"Play / Pause",(invocation,token)=>{token.ThrowIfCancellationRequested();if(IsVideoPlaying)StopPlayback();else{CurrentTimeSeconds=FrameTimes[CurrentFrame];_=StartPlaybackAsync();}return ValueTask.CompletedTask;},check:()=>IsVideoPlaying);
         Register(CommandIds.VideoStop,"Stop video",(invocation,token)=>{token.ThrowIfCancellationRequested();StopPlayback();return ValueTask.CompletedTask;});
         Register("video/play/line","Play current line",(invocation,token)=>
         {
-            token.ThrowIfCancellationRequested();var range=VideoLineRange!.Value;StopPlayback();SetPlaybackTime(range.Start);_=StartLinePlaybackAsync(range.End);return ValueTask.CompletedTask;
+            token.ThrowIfCancellationRequested();var range=VideoLineRange!.Value;_=StartLinePlaybackAsync(range.Start,range.End);return ValueTask.CompletedTask;
         },()=>!HasGesture&&VideoLineRange is not null);
         foreach(var delta in new[]{-1,1})
         {

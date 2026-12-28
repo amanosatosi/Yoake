@@ -65,7 +65,7 @@ public partial class MainWindow
         var document = _alignmentDocument;
         var valid = model is not null && model.ActiveDocumentId == document && ReferenceEquals(model.SelectedEvent, _alignmentLine) &&
             ReferenceEquals(FocusManager?.GetFocusedElement(), _alignmentFocus) &&
-            !SubtitleText.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.TextPresenter>().Any(presenter => !string.IsNullOrEmpty(presenter.PreeditText));
+            !ActiveTextEditor.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.TextPresenter>().Any(presenter => !string.IsNullOrEmpty(presenter.PreeditText));
         CancelAlignmentPicker();
         if (valid) await model!.Registry.InvokeAsync("subtitle/set_alignment/an" + value, new(document));
     }

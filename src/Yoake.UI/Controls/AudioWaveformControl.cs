@@ -36,6 +36,7 @@ public sealed class AudioWaveformControl : Control
     private static readonly Pen RulerPen=new(RulerBrush,1);
     private readonly HashSet<int> _boundaryPixels=[];
     private double _pointerTime;
+    private bool _newRangeDrag;
     private AudioClipInterval? _dragRange;
     private double? _hoverTime;
     private int _part;
@@ -103,19 +104,33 @@ public sealed class AudioWaveformControl : Control
             ContextMenu?.Close();
             if(model.AudioAutoScroll)model.Actions["audio/go_to"].Execute(null);
         }
-        if(e.PropertyName==nameof(MainWindowViewModel.CurrentTimeSeconds)&&model.IsPlaying)
+        // Video position is a passive marker. Only audio playback may
+        // follow its cursor, and only when the explicit lock option is on.
+        // Do not move the coordinate system under a captured timing pointer.
+        if(e.PropertyName==nameof(MainWindowViewModel.AudioPlaybackPositionSeconds)&&
+            model.AudioPlaybackPositionSeconds is {} cursor&&model.AudioLockScroll&&!_drag&&!model.HasGesture)
         {
-            var cursor=model.CurrentTimeSeconds;
-            if(model.AudioLockScroll)
-            {
-                var edge=VisibleSeconds/20;
-                if(cursor<ViewportStart+edge)ViewportStart=Math.Clamp(cursor-edge,0,MaximumPan);
-                else if(cursor>ViewportStart+VisibleSeconds-edge)ViewportStart=Math.Clamp(cursor-VisibleSeconds+edge,0,MaximumPan);
-            }
-            else if(cursor<ViewportStart||cursor>ViewportStart+VisibleSeconds)
-                ViewportStart=Math.Clamp(cursor-VisibleSeconds/5,0,MaximumPan);
+            var edge=VisibleSeconds/20;
+            if(cursor<ViewportStart+edge)ViewportStart=Math.Clamp(cursor-edge,0,MaximumPan);
+            else if(cursor>ViewportStart+VisibleSeconds-edge)ViewportStart=Math.Clamp(cursor-VisibleSeconds+edge,0,MaximumPan);
         }
-        InvalidateVisual();
+        // A video clock tick also raises several formatted readouts. Those
+        // aren't waveform state; avoid scheduling full redraws for each.
+        var property=e.PropertyName;
+        if(string.IsNullOrEmpty(property)||property.StartsWith("Audio",StringComparison.Ordinal)||
+            property.StartsWith("Karaoke",StringComparison.Ordinal)||
+            property is nameof(MainWindowViewModel.HasAudio) or nameof(MainWindowViewModel.CanPlayMedia)
+                or nameof(MainWindowViewModel.IsAudioSpectrum) or nameof(MainWindowViewModel.SelectedEvent)
+                or nameof(MainWindowViewModel.SelectedEvents) or nameof(MainWindowViewModel.Events)
+                or nameof(MainWindowViewModel.PrimaryAudioRange) or nameof(MainWindowViewModel.PreviewRevision)
+                or nameof(MainWindowViewModel.DialogTimePreview) or nameof(MainWindowViewModel.ActiveAudioPlayback)
+                or nameof(MainWindowViewModel.FrameTimes) or nameof(MainWindowViewModel.Keyframes)
+                or nameof(MainWindowViewModel.CurrentVideoDetails) or nameof(MainWindowViewModel.ActiveDocumentId)
+                or nameof(MainWindowViewModel.ShowKaraoke) or nameof(MainWindowViewModel.ShowAudio)
+                or nameof(MainWindowViewModel.VideoSourcePath) ||
+            property==nameof(MainWindowViewModel.CurrentTimeSeconds)&&
+                (model.AudioVideoPosition||model.AudioCurrentFrameRange||model.AudioPreviousFrameRange))
+            InvalidateVisual();
     }
     private double? _zoomAnchor;
     private void TimingGestureEnded(object? sender,EventArgs args)
@@ -185,7 +200,24 @@ public sealed class AudioWaveformControl : Control
             var right = Math.Clamp(X(end),0,Bounds.Width);
             if (right > left) context.FillRectangle(ColorResource(key,fallback), new Rect(left,RulerHeight,right-left,area.Height));
         }
-        var neighbor=new Pen(ColorResource("AudioInactiveBoundaryBrush",Color.FromArgb(90,180,180,180)),1);
+        var inactiveBrush=ColorResource("AudioInactiveBoundaryBrush",Color.FromRgb(190,190,190));
+        var neighbor=new Pen(inactiveBrush,model.AudioBoundaryThickness);
+        var selectedRows=model.SelectedEvents.ToHashSet();
+        var inactive=AudioNeighborTiming.Inactive(model.Events,model.SelectedEvent,selectedRows,model.AudioInactiveLines,model.AudioInactiveComments).ToArray();
+        var otherSelected=selectedRows.Where(row=>!ReferenceEquals(row,model.SelectedEvent)).ToArray();
+        IEnumerable<AudioNeighborRange> TimingRegions()
+        {
+            foreach(var line in inactive)if(line.StartMilliseconds is {} start&&line.EndMilliseconds is {} end)yield return new(start,end,AudioNeighborStyle.Inactive);
+            foreach(var line in otherSelected)if(line.StartMilliseconds is {} start&&line.EndMilliseconds is {} end)yield return new(start,end,AudioNeighborStyle.Selected);
+            if(model.PrimaryAudioRange is {} primary)yield return new(primary.StartMilliseconds,primary.EndMilliseconds,AudioNeighborStyle.Primary);
+        }
+        foreach(var range in AudioNeighborTiming.VisibleRanges(TimingRegions(),(long)Math.Floor(ViewportStart*1000),(long)Math.Ceiling((ViewportStart+VisibleSeconds)*1000)))
+        {
+            if(range.Style==AudioNeighborStyle.Primary)continue;
+            var l=Math.Clamp(X(range.Start/1000d),0,Bounds.Width);var r=Math.Clamp(X(range.End/1000d),0,Bounds.Width);
+            var brush=range.Style==AudioNeighborStyle.Selected?ColorResource("AudioSelectedRangeBrush",Color.FromArgb(128,82,107,213)):ColorResource("AudioInactiveRangeBrush",Color.FromArgb(80,63,70,83));
+            if(r>l)context.FillRectangle(brush,new Rect(l,RulerHeight,r-l,area.Height));
+        }
         _boundaryPixels.Clear();
         if(model.AudioSecondsBoundaries&&Bounds.Width/VisibleSeconds>=4)
         {
@@ -193,10 +225,17 @@ public sealed class AudioWaveformControl : Control
             for(var second=Math.Ceiling(ViewportStart);second<=ViewportStart+VisibleSeconds;second++)
             {var x=X(second);context.DrawLine(secondsPen,new(x,RulerHeight),new(x,Bounds.Height));}
         }
-        foreach(var line in InactiveLines(model))
+        foreach(var line in inactive.Concat(otherSelected))
         {
-            void Boundary(long? boundary){if(boundary is {} ms){var x=X(ms/1000d);if(x>=0&&x<=Bounds.Width&&_boundaryPixels.Add((int)x))context.DrawLine(neighbor,new(x,0),new(x,Bounds.Height));}}
-            Boundary(line.StartMilliseconds);Boundary(line.EndMilliseconds);
+            void Boundary(long? boundary,bool start)
+            {
+                if(boundary is not {} ms)return;
+                var x=X(ms/1000d);if(x<0||x>Bounds.Width)return;
+                if(_boundaryPixels.Add((int)x))context.DrawLine(neighbor,new(x,RulerHeight),new(x,Bounds.Height));
+                var direction=start?1:-1;
+                context.DrawGeometry(inactiveBrush,null,Geometry.Parse(FormattableString.Invariant($"M{x},{RulerHeight} L{x+direction*6},{RulerHeight} L{x},{RulerHeight+6} Z M{x},{Bounds.Height} L{x+direction*6},{Bounds.Height} L{x},{Bounds.Height-6} Z")));
+            }
+            Boundary(line.StartMilliseconds,true);Boundary(line.EndMilliseconds,false);
         }
         if(model.ActiveAudioPlayback is {} preview)
         {
@@ -248,11 +287,17 @@ public sealed class AudioWaveformControl : Control
             {
                 var x=X(model.FrameTimes[key]);if(x>=0&&x<=Bounds.Width)context.DrawLine(new Pen(Brushes.Magenta,1),new(x,RulerHeight),new(x,Bounds.Height));
             }
-        if(model.IsPlaying||model.AudioVideoPosition&&model.CurrentVideoDetails is not null)
+        if(model.AudioVideoPosition&&model.CurrentVideoDetails is not null)
         {
-            var cursor=X(model.CurrentTimeSeconds);context.DrawLine(new Pen(ColorResource("AudioPlaybackCursorBrush",Colors.White),1),new(cursor,RulerHeight),new(cursor,Bounds.Height));
+            var video=X(model.CurrentTimeSeconds);
+            if(video>=0&&video<=Bounds.Width)context.DrawLine(new Pen(ColorResource("AudioPlaybackCursorBrush",Colors.White),1),new(video,RulerHeight),new(video,Bounds.Height));
         }
-        if(!model.IsPlaying&&model.AudioCursorTime&&_hoverTime is {} hover)
+        if(model.AudioPlaybackPositionSeconds is {} audioSeconds)
+        {
+            var cursor=X(audioSeconds);
+            if(cursor>=0&&cursor<=Bounds.Width)context.DrawLine(new Pen(ColorResource("AudioPlaybackCursorBrush",Colors.White),1),new(cursor,RulerHeight),new(cursor,Bounds.Height));
+        }
+        if(model.AudioPlaybackPositionSeconds is null&&model.AudioCursorTime&&_hoverTime is {} hover)
         {
             var x=X(hover);if(x>=0&&x<=Bounds.Width)
             {
@@ -300,20 +345,9 @@ public sealed class AudioWaveformControl : Control
     }
     private static IEnumerable<AssEvent> InactiveLines(MainWindowViewModel model)
     {
-        bool Eligible(AssEvent line)=>line!=model.SelectedEvent&&(model.AudioInactiveComments||!line.IsComment);
-        var events=model.Events;
-        if(model.AudioInactiveLines==AudioInactiveLineMode.None)yield break;
-        if(model.AudioInactiveLines==AudioInactiveLineMode.All)
-        {
-            foreach(var line in events)if(Eligible(line))yield return line;
-            yield break;
-        }
-        var index=-1;
-        for(var i=0;i<events.Count;i++)if(ReferenceEquals(events[i],model.SelectedEvent)){index=i;break;}
-        if(index<0)yield break;
-        for(var i=index-1;i>=0;i--)if(Eligible(events[i])){yield return events[i];break;}
-        if(model.AudioInactiveLines==AudioInactiveLineMode.PreviousAndNext)
-            for(var i=index+1;i<events.Count;i++)if(Eligible(events[i])){yield return events[i];break;}
+        var selected=model.SelectedEvents.ToHashSet();
+        return AudioNeighborTiming.Inactive(model.Events,model.SelectedEvent,selected,model.AudioInactiveLines,model.AudioInactiveComments)
+            .Concat(selected.Where(row=>!ReferenceEquals(row,model.SelectedEvent)));
     }
     protected override void OnPointerEntered(PointerEventArgs e)
     {
@@ -340,9 +374,11 @@ public sealed class AudioWaveformControl : Control
             }
             e.Handled=true;return;
         }
-        if(!point.Properties.IsLeftButtonPressed)return;
+        var leftClick=point.Properties.IsLeftButtonPressed;var rightClick=point.Properties.IsRightButtonPressed;
+        if(!leftClick&&!rightClick)return;
+        _newRangeDrag=false;
         _pointerTime=Time(point.Position.X);_dragRange= model.PrimaryAudioRange;
-        if (e.KeyModifiers == KeyModifiers.Shift && model.DialogTimeChangerEnabled)
+        if (leftClick && e.KeyModifiers == KeyModifiers.Shift && model.DialogTimeChangerEnabled)
         {
             if (model.BeginDialogTimeChange(DialogTimeAt(model, point.Position.X)))
             {
@@ -362,16 +398,43 @@ public sealed class AudioWaveformControl : Control
             Yoake.Core.Settings.AudioRangeMoveModifier.AltShift => KeyModifiers.Alt | KeyModifiers.Shift,
             _ => KeyModifiers.Control
         };
-        var moveRange = e.KeyModifiers == rangeMoveModifier && _pointerTime >= start && _pointerTime <= end;
-        var dragNearest = model.AudioDragNearestMarker && e.KeyModifiers == KeyModifiers.None && range is not null && !nearStart && !nearEnd;
-        if(line is not null && (nearStart||nearEnd||moveRange||dragNearest))
+        var moveRange = leftClick && e.KeyModifiers == rangeMoveModifier && _pointerTime >= start && _pointerTime <= end;
+        var plain=e.KeyModifiers==KeyModifiers.None;
+        if(line is not null&&range is not null&&(nearStart||nearEnd||moveRange||plain))
         {
-            var adjustStart = nearStart || dragNearest && Math.Abs(_pointerTime-start) <= Math.Abs(_pointerTime-end);
-            _part = moveRange ? 2 : adjustStart ? 0 : 1;
-            if (dragNearest) _pointerTime = _part == 0 ? start : end;
-            if(model.BeginAudioTimingGesture()){_drag=true;_timingPointer=e.Pointer;e.Pointer.Capture(this);}
+            AudioMarkerPress? press=null;
+            if(moveRange)_part=2;
+            else if(rightClick)
+            {
+                _part=1;press=new(1,Snap(model,_pointerTime,e.KeyModifiers,1));
+            }
+            else if(nearStart||nearEnd)
+            {
+                _part=nearStart&&(!nearEnd||Math.Abs(_pointerTime-start)<=Math.Abs(_pointerTime-end))?0:1;
+                if(_part==0&&plain)press=new(0,Snap(model,_pointerTime,e.KeyModifiers,0));
+            }
+            else
+            {
+                // An ordinary click sets START immediately. Dragging from
+                // that click can then establish a new END, as in Aegisub.
+                // Keep the optional nearest-marker workflow when enabled.
+                if(model.AudioDragNearestMarker)
+                {
+                    _part=Math.Abs(_pointerTime-start)<=Math.Abs(_pointerTime-end)?0:1;
+                    press=new(_part,Snap(model,_pointerTime,e.KeyModifiers,_part));
+                }
+                else
+                {
+                    _part=1;_newRangeDrag=true;press=new(0,Snap(model,_pointerTime,e.KeyModifiers,0));
+                }
+            }
+            if(model.BeginAudioTimingGesture(press))
+            {
+                _dragRange=model.PrimaryAudioRange;
+                _drag=true;_timingPointer=e.Pointer;e.Pointer.Capture(this);
+            }
         }
-        else _=model.Registry.InvokeAsync(CommandIds.VideoSeek,new(),AssTime.Format((long)(_pointerTime*1000)));
+        else if(leftClick&&!plain)_=model.Registry.InvokeAsync(CommandIds.VideoSeek,new(),AssTime.Format((long)(_pointerTime*1000)));
         e.Handled=true;
     }
     protected override void OnPointerMoved(PointerEventArgs e)
@@ -387,8 +450,19 @@ public sealed class AudioWaveformControl : Control
                 else if(_dragRange is {} range&&_part!=2)
                 {
                     var original=(_part==0?range.StartMilliseconds:range.EndMilliseconds)/1000d;
-                    var target=Snap(model,original+time-_pointerTime,e.KeyModifiers);
+                    var target=Snap(model,_newRangeDrag?time:original+time-_pointerTime,e.KeyModifiers,_part);
                     model.UpdateAudioTimingGesture(_part,target-original);
+                }
+                else if(_dragRange is {} movedRange&&_part==2)
+                {
+                    var start=movedRange.StartMilliseconds/1000d;var end=movedRange.EndMilliseconds/1000d;
+                    var delta=Math.Max(-start,time-_pointerTime);
+                    if(SnappingEnabled(model,e.KeyModifiers))
+                    {
+                        var correction=AudioViewportMath.SnapRangeShift(start+delta,end+delta,SnapTolerance(model),SnapCandidates(model,2));
+                        delta=Math.Max(-start,delta+correction);
+                    }
+                    model.UpdateAudioTimingGesture(_part,delta);
                 }
                 else model.UpdateAudioTimingGesture(_part,time-_pointerTime);
             }
@@ -407,22 +481,35 @@ public sealed class AudioWaveformControl : Control
         }
         return (long)Math.Round(Time(x) * 100) * 10;
     }
-    private double Snap(MainWindowViewModel model,double target,KeyModifiers modifiers)
+    private static bool SnappingEnabled(MainWindowViewModel model,KeyModifiers modifiers)=>
+        model.AudioSnap!=modifiers.HasFlag(KeyModifiers.Shift)&&model.AudioSnapDistance>0;
+    private double SnapTolerance(MainWindowViewModel model)=>model.AudioSnapDistance*VisibleSeconds/Math.Max(1,Bounds.Width);
+    private static IEnumerable<double> SnapCandidates(MainWindowViewModel model,int part)
     {
-        if(model.AudioSnap==modifiers.HasFlag(KeyModifiers.Shift)||model.AudioSnapDistance==0)return target;
-        IEnumerable<double> Candidates()
+        var selected=model.SelectedEvents.ToHashSet();
+        foreach(var line in AudioNeighborTiming.Inactive(model.Events,model.SelectedEvent,selected,model.AudioInactiveLines,model.AudioInactiveComments))
         {
-            foreach(var line in InactiveLines(model))
+            if(line.StartMilliseconds is {} start)yield return start/1000d;
+            if(line.EndMilliseconds is {} end)yield return end/1000d;
+        }
+        if(part!=2)
+        {
+            foreach(var line in selected)
             {
+                if(ReferenceEquals(line,model.SelectedEvent))continue;
                 if(line.StartMilliseconds is {} start)yield return start/1000d;
                 if(line.EndMilliseconds is {} end)yield return end/1000d;
             }
-            if(model.AudioDialogueKeyframes)
-                foreach(var key in model.Keyframes)if(key>=0&&key<model.FrameTimes.Count)yield return model.FrameTimes[key];
-            if(model.AudioSecondsBoundaries&&Bounds.Width/VisibleSeconds>=4)yield return Math.Round(target);
+            if(model.PrimaryAudioRange is {} active)
+                yield return (part==0?active.EndMilliseconds:active.StartMilliseconds)/1000d;
         }
-        return AudioViewportMath.SnapTime(target,model.AudioSnapDistance*VisibleSeconds/Math.Max(1,Bounds.Width),Candidates());
+        if(model.AudioDialogueKeyframes)
+            foreach(var key in model.Keyframes)if(key>=0&&key<model.FrameTimes.Count)yield return model.FrameTimes[key];
+        if(model.AudioVideoPosition&&model.CurrentVideoDetails is not null)
+            yield return model.CurrentTimeSeconds;
     }
+    private double Snap(MainWindowViewModel model,double target,KeyModifiers modifiers,int part)
+        =>SnappingEnabled(model,modifiers)?AudioViewportMath.SnapTime(target,SnapTolerance(model),SnapCandidates(model,part)):target;
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);

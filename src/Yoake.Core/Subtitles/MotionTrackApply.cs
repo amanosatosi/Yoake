@@ -7,6 +7,13 @@ namespace Yoake.Core.Subtitles;
 public static class MotionTrackApply
 {
     private readonly record struct Sample(long Time, double X, double Y, double Scale, double Rotation);
+    public static string RemoveOwned(string source)
+    {
+        foreach(var block in AssTextOperations.Blocks(source).Where(b=>b.Closed).Reverse())
+            if(source[block.Start..block.End].StartsWith("{[yoake motion position]",StringComparison.Ordinal))
+                source=source.Remove(block.Start,block.End-block.Start);
+        return source;
+    }
     public static string Plan(string source, IReadOnlyList<TrackingPoint> points, IReadOnlyList<double> frameTimes,
         int referenceFrame, long start, long end, double scaleX, double scaleY, CancellationToken token = default,
         bool applyScale = false, bool applyRotation = false, bool applyClip = false,
@@ -20,7 +27,7 @@ public static class MotionTrackApply
         for (var i = 0; i < ordered.Length; i++)
         {
             var p = ordered[i];
-            if (p.Frame < 0 || p.Frame >= frameTimes.Count || !double.IsFinite(p.X) || !double.IsFinite(p.Y) || !double.IsFinite(p.Confidence) || p.Confidence < .65 ||
+            if (p.Frame < 0 || p.Frame >= frameTimes.Count || !double.IsFinite(p.X) || !double.IsFinite(p.Y) || !double.IsFinite(p.Confidence) || !p.IsUsable ||
                 !double.IsFinite(p.Scale) || p.Scale <= 0 || !double.IsFinite(p.Rotation) ||
                 !double.IsFinite(frameTimes[p.Frame]) || i > 0 && (p.Frame != ordered[i - 1].Frame + 1 || frameTimes[p.Frame] <= frameTimes[ordered[i - 1].Frame]))
                 throw new ArgumentException("The track has a missing or failed frame. Correct it and restart that section.");

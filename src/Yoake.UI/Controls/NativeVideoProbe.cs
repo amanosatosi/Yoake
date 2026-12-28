@@ -12,8 +12,8 @@ using Yoake.UI.VisualTools;
 
 namespace Yoake.UI.Controls;
 
-// Opt-in A/B probe: only paused video with the default crosshair.
-// Normal playback and every other visual tool retain the established host.
+// Opt-in A/B probe: crosshair preview including playback. Other visual tools
+// retain the established host. Still opt-in until Windows presentation QA.
 internal sealed class NativeVideoProbe : NativeControlHost
 {
     private MainWindowViewModel? _model;
@@ -89,7 +89,7 @@ internal sealed class NativeVideoProbe : NativeControlHost
     private void UpdateSurface()
     {
         if (_failed) { IsVisible = false; return; }
-        var active = _model is { VideoFrame: not null, ActiveVisualTool: "Crosshair", IsPlaying: false, ShowVideo: true, ShowVideoOverscan: false };
+        var active = _model is { VideoFrame: not null, ActiveVisualTool: "Crosshair", ShowVideo: true, ShowVideoOverscan: false };
         if (!active) { IsVisible = false; _surface?.Clear(); _uploaded = false; return; }
         if (_surface is not {} surface || _model is not { VideoFrame: {} frame } model || Bounds.Width <= 0 || Bounds.Height <= 0) return;
         try

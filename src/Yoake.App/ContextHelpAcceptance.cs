@@ -19,12 +19,13 @@ internal sealed class ContextHelpAcceptance(IClassicDesktopStyleApplicationLifet
 {
     private readonly Pointer _mouse = new(701, PointerType.Mouse, true);
 
-    public void Start() => window.Opened += async (_, _) =>
+    public void Start() => window.Loaded += async (_, _) =>
     {
-        await Layout();
-        options.MarkStartupVerified();
         try
         {
+            await Layout();
+            options.MarkStartupVerified();
+            options.BeginAcceptancePhase("contextual help controls and pointer routing", 30);
             await Verify();
             options.FinishVerification("PASS: packaged contextual help key repeat, introduction, cursor, click suppression, dismissal, current bindings, grid/audio/video hit testing, Settings and deactivation.");
             desktop.Shutdown(0);
@@ -74,9 +75,9 @@ internal sealed class ContextHelpAcceptance(IClassicDesktopStyleApplicationLifet
         Require(Help(window).Length == 0, "An outside click must dismiss the card.");
         Require(cardPopup.Parent is null && cardPopup.Child is null,
             "Closing the contextual card must release its logical parent and content.");
-        var layer = row.Children.OfType<Control>().Single(cell => Grid.GetColumn(cell) == 1);
+        var layer = row.Children.OfType<TextBlock>().Single(cell => Grid.GetColumn(cell) == 1);
         Inspect(layer, Center(layer), "Layer");
-        var start = grid.Children.OfType<Control>().Single(cell => Grid.GetColumn(cell) == 2);
+        var start = grid.Children.OfType<TextBlock>().Single(cell => Grid.GetColumn(cell) == 2);
         Inspect(start, Center(start), "Start");
         KeyEvent(grid, Key.Escape);
 
@@ -89,6 +90,8 @@ internal sealed class ContextHelpAcceptance(IClassicDesktopStyleApplicationLifet
         KeyEvent(newMenu, Key.Escape);
         file.IsSubMenuOpen = false;
 
+        options.BeginAcceptancePhase("contextual help media and Settings", 40);
+        AcceptanceUiContract.SetMediaFixtureLayout(model.ActiveEditor!);
         Require(await model.OpenMediaAsync(Path.Combine(options.VerificationMedia!, "av.avi")), "Load packaged audio/video fixture.");
         await Layout();
         var audio = window.FindControl<AudioWaveformControl>("AudioDisplay")!;

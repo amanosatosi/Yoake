@@ -24,14 +24,23 @@ internal static class EditorErgonomicsVerification
             Math.Abs(original.Bounds.Height-edit.Bounds.Height)<=1&&Math.Abs(original.Bounds.Width-edit.Bounds.Width)<=1,
             $"Original and edit inputs must have equal real dimensions: {original.Bounds} / {edit.Bounds}.");
         var editors=window.FindControl<Grid>("SubtitleTextEditors")!;
-        var left=edit.TranslatePoint(default,editors)!.Value;var right=original.TranslatePoint(default,editors)!.Value;
-        Require(Math.Abs(left.Y-right.Y)<=1&&left.X+edit.Bounds.Width<=right.X+1,"Translation must be left of the original, with both horizontally aligned.");
+        var editPosition=edit.TranslatePoint(default,editors)!.Value;
+        var originalPosition=original.TranslatePoint(default,editors)!.Value;
+        var actions=window.FindControl<StackPanel>("OriginalActions")!;
+        var actionsPosition=actions.TranslatePoint(default,editors)!.Value;
+        Require(actions.IsVisible&&Math.Abs(editPosition.X-originalPosition.X)<=1&&editPosition.Y>originalPosition.Y&&
+            originalPosition.Y+original.Bounds.Height<=actionsPosition.Y+1&&
+            actionsPosition.Y+actions.Bounds.Height<=editPosition.Y+edit.Bounds.Height+1,
+            $"Original, action strip and translation must be vertically stacked with matching input columns: original={original.Bounds} at {originalPosition}, actions={actions.Bounds} at {actionsPosition}, translation={edit.Bounds} at {editPosition}.");
         foreach(var name in new[]{"OriginalRevert","OriginalClear","OriginalClearText","OriginalInsert"})
         {
             var button=window.FindControl<Button>(name)!;
             var point=button.TranslatePoint(default,editors)!.Value;
             AcceptanceUiContract.IconAction(button,name);
-            Require(point.X>=left.X+edit.Bounds.Width-1&&point.X+button.Bounds.Width<=right.X+1&&point.Y>=left.Y-1&&point.Y+button.Bounds.Height<=left.Y+edit.Bounds.Height+1,"Original action icons must fit between the inputs: "+name+" "+button.Bounds);
+            Require(point.X>=originalPosition.X-1&&point.X+button.Bounds.Width<=originalPosition.X+original.Bounds.Width+1&&
+                point.Y>=originalPosition.Y+original.Bounds.Height-1&&
+                point.Y+button.Bounds.Height<=editPosition.Y+edit.Bounds.Height+1,
+                "Original action icons must fit between the stacked inputs: "+name+" "+button.Bounds);
         }
         // Artwork and its internal visual tree are free to change. Keep the
         // real actions, bounds, contrast of the color channels and input QA.

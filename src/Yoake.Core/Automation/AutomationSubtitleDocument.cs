@@ -25,6 +25,10 @@ public sealed class AutomationSubtitleDocument : IDisposable
     private readonly List<Entry> _entries = [];
     private readonly List<Checkpoint> _checkpoints = [];
     private readonly Entry[] _initial;
+    private readonly Dictionary<uint,AegisubExtradata.Entry> _extra;
+    private readonly Dictionary<(string Key,string Value),uint> _extraIds = [];
+    private readonly HashSet<uint> _originalExtraIds;
+    private ulong _nextExtra;
     private bool _changed, _expired;
 
     // 3.2.2's parser removes project properties from the ordinary info view.
@@ -46,6 +50,12 @@ public sealed class AutomationSubtitleDocument : IDisposable
         _revision = document.Revision;
         _scriptResolution = ResampleGeometry.ReadResolution(document.GetScriptInfo("PlayResX"),document.GetScriptInfo("PlayResY"));
         _source = document.Source.ToArray();
+        _extra = document.Extradata();
+        _originalExtraIds = _extra.Keys.ToHashSet();
+        foreach (var item in _extra.Values.OrderBy(e => e.Id))
+            if (TryDecodeExtra(item, out var key, out var value)) _extraIds.TryAdd((key,value),item.Id);
+        var reserved = _extra.Keys.Concat(document.Events.SelectMany(e => AegisubExtradata.References(e.ExtraDataPrefix).Select(r => r.Id)));
+        _nextExtra = reserved.Select(id => (ulong)id + 1).DefaultIfEmpty(0UL).Max();
         _eventTemplate = document.NewEvent(); _styleTemplate = document.NewStyle();
         _writable = writable;
         var section = "";
@@ -103,7 +113,7 @@ public sealed class AutomationSubtitleDocument : IDisposable
             line["margin_l"] = Int(e.MarginL); line["margin_r"] = Int(e.MarginR);
             line["margin_t"] = line["margin_b"] = Int(e.MarginV);
             line["effect"] = e.Effect; line["text"] = e.Text;
-            line["extra"] = new Dictionary<string, string>(StringComparer.Ordinal);
+            line["extra"] = ReadExtra(e);
         }
         else if (entry.Source.Record is AssStyle s)
         {
@@ -149,8 +159,22 @@ public sealed class AutomationSubtitleDocument : IDisposable
     {
         using var measurement = Diagnostics?.Measure("subtitles.append");
         RequireWritable();
-        // Validate all arguments before modifying the working collection.
-        var converted = lines.Select(l => ConvertLine(l, null)).ToArray();
+        AppendConverted(lines.Select(l => ConvertLine(l,null)).ToArray());
+    }
+
+    public void AppendLegacy(params AutomationLine[] lines)
+    {
+        using var measurement = Diagnostics?.Measure("subtitles.append");
+        RequireWritable();
+        // Aegisub appends the valid prefix before a later conversion error.
+        // Keep the grouped fast path for normal multi-line KFX generation.
+        var converted = new List<Entry>(lines.Length);
+        try { foreach (var line in lines) converted.Add(ConvertLine(line,null)); }
+        finally { AppendConverted(converted.ToArray()); }
+    }
+
+    private void AppendConverted(Entry[] converted)
+    {
         for (var start = 0; start < converted.Length;)
         {
             var group = converted[start].Group;
@@ -258,6 +282,33 @@ public sealed class AutomationSubtitleDocument : IDisposable
         return indexes;
     }
 
+    // The reference restores dialogue ordinals, not event identity, when no
+    // selection table was returned. Explicit indexes still use the working view.
+    public AutomationMacroResult ResolveLegacySelection(IReadOnlyList<int> initial, int active, IReadOnlyList<int>? returned, int? requested)
+    {
+        RequireAlive();
+        var rows = _entries.Select((entry,index) => (entry,index: index+1))
+            .Where(x => x.entry.Group == Group.Dialogue).ToArray();
+        if (returned is null)
+        {
+            var offset = Array.FindIndex(_initial,e => e.Group == Group.Dialogue)+1;
+            var selected = initial.Select(i => i-offset).Where(i => i >= 0 && i < rows.Length)
+                .Select(i => rows[i].index).Distinct().ToArray();
+            if (selected.Length == 0 && rows.Length > 0) selected = [rows[0].index];
+            var activeOrdinal = active-offset;
+            var preferred = activeOrdinal >= 0 && activeOrdinal < rows.Length ? rows[activeOrdinal].index : 0;
+            return new(selected,selected.Contains(preferred) ? preferred : selected.Length > 0 ? selected[0] : null);
+        }
+        if (returned.Count > 0)
+        {
+            var preferred = requested ?? active;
+            return new(returned,returned.Contains(preferred) ? preferred : returned[0]);
+        }
+        var original = active > 0 && active <= _initial.Length ? _initial[active-1].Id : Guid.Empty;
+        var surviving = rows.FirstOrDefault(x => x.entry.Id == original).index;
+        return new(returned,surviving != 0 ? surviving : rows.Length > 0 ? rows[0].index : null) { KeepActiveWithEmptySelection = true };
+    }
+
     // Must run on the host's document thread, only after successful script return.
     public IReadOnlyDictionary<int, AssEvent> Commit(SubtitleEditor editor, string macroName,
         AutomationSelectionState? initialSelection = null, AutomationMacroResult? result = null, Action<AutomationSelectionState>? restoreSelection = null)
@@ -283,7 +334,7 @@ public sealed class AutomationSubtitleDocument : IDisposable
             var active = final && result?.ActiveLine is { } activeIndex ? At(activeIndex) : null;
             active ??= initialSelection.ActiveLine is { } original && present.Contains(original) ? original : selected.FirstOrDefault() ?? available.FirstOrDefault();
             var explicitSelection = final && result?.Selection is not null;
-            if (explicitSelection && (active is null || !selected.Contains(active))) active = selected.FirstOrDefault();
+            if (explicitSelection && !(selected.Length == 0 && result?.KeepActiveWithEmptySelection == true) && (active is null || !selected.Contains(active))) active = selected.FirstOrDefault();
             restoreSelection(new(!explicitSelection && selected.Length == 0 && active is not null ? [active] : selected, active));
         }
         List<IUndoOperation> operations = [];
@@ -350,8 +401,7 @@ public sealed class AutomationSubtitleDocument : IDisposable
             SetString(e, "Effect", line.String("effect")); SetString(e, "Text", line.String("text"));
             if (line["extra"] is not null && line["extra"] is not IReadOnlyDictionary<string, string>)
                 throw new ArgumentException("dialogue extradata must be a table");
-            if (line["extra"] is IReadOnlyDictionary<string, string> { Count: > 0 })
-                throw new NotSupportedException("Writing Aegisub extradata is not implemented yet.");
+            WriteExtra(e, line["extra"] as IReadOnlyDictionary<string,string>);
             record = e;
         }
         else if (group == Group.Style)
@@ -382,6 +432,52 @@ public sealed class AutomationSubtitleDocument : IDisposable
             record = null;
         }
         return new(replaced?.Id ?? Guid.NewGuid(), group, new(raw, replaced?.Source.Ending ?? "\r\n", record));
+    }
+
+    private static bool TryDecodeExtra(AegisubExtradata.Entry entry, out string key, out string value)
+    {
+        key = value = "";
+        try
+        {
+            key = AutomationExtraCodec.DecodeInline(entry.EncodedKey);
+            if (entry.EncodedValue.Length == 0 || entry.EncodedValue[0] is not ('e' or 'u')) return false;
+            value = AutomationExtraCodec.DecodeValue(entry.EncodedValue);
+            return true;
+        }
+        catch (FormatException) { return false; }
+    }
+
+    private Dictionary<string,string> ReadExtra(AssEvent e)
+    {
+        var result = new Dictionary<string,string>(StringComparer.Ordinal);
+        foreach (var reference in AegisubExtradata.References(e.ExtraDataPrefix))
+            if (_extra.TryGetValue(reference.Id,out var entry) && TryDecodeExtra(entry,out var key,out var value))
+                result[key] = value;
+        return result;
+    }
+
+    private void WriteExtra(AssEvent e, IReadOnlyDictionary<string,string>? values)
+    {
+        var prior = ReadExtra(e);
+        if ((values?.Count ?? 0) == prior.Count && prior.All(p => values is not null &&
+            values.TryGetValue(p.Key,out var value) && value == p.Value)) return;
+        // Retain unrecognized or missing references instead of destroying source
+        // data outside the readable legacy API.
+        var ids = AegisubExtradata.References(e.ExtraDataPrefix).Where(r =>
+            !_extra.TryGetValue(r.Id,out var entry) || !TryDecodeExtra(entry,out _,out _)).Select(r => r.Id).ToList();
+        if (values is not null)
+            foreach (var (key,value) in values)
+            {
+                if (!_extraIds.TryGetValue((key,value),out var id))
+                {
+                    if (_nextExtra > uint.MaxValue) throw new InvalidOperationException("No extradata IDs are available.");
+                    id = (uint)_nextExtra++;
+                    _extra.Add(id,new(id,AutomationExtraCodec.EncodeInline(key),"e"+AutomationExtraCodec.EncodeInline(value)));
+                    _extraIds.Add((key,value),id);
+                }
+                ids.Add(id);
+            }
+        e.ExtraDataPrefix = AegisubExtradata.Prefix(ids.Distinct().Order().Select(id => id.ToString(CultureInfo.InvariantCulture)));
     }
 
     private static void SetString(AssRecord record, string field, string value)
@@ -422,6 +518,25 @@ public sealed class AutomationSubtitleDocument : IDisposable
             else while (insert < output.Count && !output[insert].Source.Raw.TrimStart().StartsWith('[')) insert++;
             output.InsertRange(insert, queue.Select(e => new Materialized(e.Id, e.Source)));
         }
+        // Only publish newly referenced definitions for this checkpoint. Existing
+        // definitions and unknown sections remain byte-for-byte unchanged.
+        var additions = entries.Select(e => e.Source.Record).OfType<AssEvent>()
+            .SelectMany(e => AegisubExtradata.References(e.ExtraDataPrefix))
+            .Select(r => r.Id).Distinct().Where(id => !_originalExtraIds.Contains(id) && _extra.ContainsKey(id))
+            .Order().Select(id => _extra[id]).ToArray();
+        if (additions.Length > 0)
+        {
+            var header = output.FindLastIndex(l => l.Source.IsSectionHeader &&
+                l.Source.Raw.Trim().Equals(AegisubExtradata.Section,StringComparison.OrdinalIgnoreCase));
+            if (header < 0)
+            {
+                header = output.Count;
+                output.Add(new(null,new(AegisubExtradata.Section,"\r\n",IsSectionHeader:true)));
+            }
+            var index = header + 1;
+            while (index < output.Count && !output[index].Source.IsSectionHeader) index++;
+            output.InsertRange(index,additions.Select(e => new Materialized(null,new(e.Serialize(),"\r\n"))));
+        }
         for (var i = 0; i + 1 < output.Count; i++)
             if (output[i].Source.Ending.Length == 0) output[i] = output[i] with { Source = output[i].Source with { Ending = "\r\n" } };
         return output.ToArray();
@@ -443,7 +558,11 @@ public sealed class AutomationSubtitleDocument : IDisposable
                         _recordVariants[key] = live = Clone(model)!;
                     _records[id] = live;
                     if (!live.Fields.SequenceEqual(model.Fields)) live.RestoreFields(model.Fields);
-                    if (live is AssEvent e && e.Prefix != model.Prefix) e.RestorePrefix(model.Prefix);
+                    if (live is AssEvent e && model is AssEvent eventModel)
+                    {
+                        if (e.Prefix != model.Prefix) e.RestorePrefix(model.Prefix);
+                        e.ExtraDataPrefix = eventModel.ExtraDataPrefix;
+                    }
                     line = line with { Record = live };
                 }
                 source[i] = line;

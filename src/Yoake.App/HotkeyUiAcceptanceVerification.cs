@@ -120,8 +120,64 @@ internal sealed class HotkeyUiAcceptanceVerification(IClassicDesktopStyleApplica
                 case 9:
                     Text.Focus();Text.CaretIndex=Text.Text!.Length;var count=model.Events.Count;
                     var selected=model.SelectedEvent;var before=model.SelectedEvent!.Text;
+                    // Send the entire chord without re-focusing between events.
+                    // A single synthetic Alt+C key-down cannot detect menu focus
+                    // theft on the physical modifier's release.
+                    var menuBar=window.FindControl<EditorMainMenu>("EditorMenu")!;
+                    var wasComment=selected!.IsComment;
+                    Text.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.LeftAlt,KeyModifiers=KeyModifiers.Alt});
+                    Text.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyDownEvent,Key=Key.C,KeyModifiers=KeyModifiers.Alt});
+                    Text.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyUpEvent,Key=Key.C,KeyModifiers=KeyModifiers.Alt});
+                    Text.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyUpEvent,Key=Key.LeftAlt,KeyModifiers=KeyModifiers.None});
+                    Require(selected.IsComment!=wasComment&&Text.IsKeyboardFocusWithin&&!menuBar.IsOpen,"Alt-C must execute and release Alt without moving focus to the menu.");
+                    Invoke(CommandIds.EditUndo);
+                    Require(selected.IsComment==wasComment,"Undo must restore the comment flag after the Alt chord.");
+                    TapModifier(Text,Key.RightAlt,KeyModifiers.Alt);
+                    Require(Text.IsKeyboardFocusWithin&&!menuBar.IsOpen,"Right Alt must not activate the main menu.");
                     Press(Text,Key.A);Require(model.ActiveVisualTool=="Crosshair"&&model.Events.Count==count,"Typing must not select a video tool or mutate lines.");
-                    Press(Text,Key.Delete,KeyModifiers.Control);Require(model.Events.Count==count&&ReferenceEquals(selected,model.SelectedEvent),"Native word deletion must not delete subtitle rows.");
+                    var display=Text.Text!;
+                    var burmese=display.IndexOf("မြန်မာ",StringComparison.Ordinal);
+                    var latin=display.IndexOf("é",StringComparison.Ordinal);
+                    var emoji=display.IndexOf("👩‍👩‍👧‍👦",StringComparison.Ordinal);
+                    Require(burmese>=0&&latin>burmese&&emoji>latin,"Caret fixture retains Myanmar, combining marks and emoji.");
+                    var burmeseEnd=display.IndexOf(' ',burmese);
+                    Text.CaretIndex=burmese;
+                    Press(Text,Key.Right,KeyModifiers.Control);
+                    Require(Text.CaretIndex==burmeseEnd&&Text.SelectionStart==burmeseEnd&&Text.SelectionEnd==burmeseEnd,"Ctrl-Right reaches the Myanmar run end before whitespace.");
+                    Press(Text,Key.Left,KeyModifiers.Control|KeyModifiers.Shift);
+                    Require(Text.SelectionStart==burmeseEnd&&Text.SelectionEnd==burmese,"Ctrl-Shift-Left extends to the Myanmar run start.");
+                    Press(Text,Key.Right,KeyModifiers.Control|KeyModifiers.Shift);
+                    Require(Text.CaretIndex==burmeseEnd&&Text.SelectionStart==burmeseEnd&&Text.SelectionEnd==burmeseEnd,"Reversing word selection returns to the original anchor.");
+                    var tag=display.IndexOf(@"\distort",StringComparison.Ordinal);
+                    Require(tag>=0,"Extension tag is visible in fixture.");
+                    Text.CaretIndex=tag;
+                    Press(Text,Key.Right,KeyModifiers.Control);
+                    Require(Text.CaretIndex==tag+@"\distort".Length,"Ctrl-Right traverses a known extension tag name.");
+                    Press(Text,Key.Left,KeyModifiers.Control);
+                    Require(Text.CaretIndex==tag,"Ctrl-Left traverses a known extension tag name in reverse.");
+                    Require(Text.Text==display&&model.Events.Count==count,"Word navigation must not modify the subtitle.");
+                    var sourceBeforeBackspace=Text.SourceText;
+                    var sourceBurmese=Text.SourceIndex(burmese);
+                    var sourceBurmeseEnd=Text.SourceIndex(burmeseEnd);
+                    Text.CaretIndex=burmeseEnd;
+                    Press(Text,Key.Back,KeyModifiers.Control);
+                    Require(Text.Text==display.Remove(burmese,burmeseEnd-burmese)&&
+                        Text.SourceText==sourceBeforeBackspace.Remove(sourceBurmese,sourceBurmeseEnd-sourceBurmese)&&
+                        Text.CaretIndex==burmese&&Text.SelectionStart==burmese&&Text.SelectionEnd==burmese&&model.Events.Count==count,
+                        "Ctrl-Backspace deletes exactly the Myanmar Ctrl-Left range without modifying other rows or ASS.");
+                    Text.SetCurrentValue(TextBox.TextProperty,display);
+                    Require(Text.SourceText==sourceBeforeBackspace,"Restoring the fixture preserves exact source.");
+                    var tagEnd=tag+@"\distort".Length;
+                    Text.CaretIndex=tagEnd;
+                    Press(Text,Key.Back,KeyModifiers.Control);
+                    Require(Text.Text==display.Remove(tag,tagEnd-tag)&&Text.CaretIndex==tag,
+                        "Ctrl-Backspace deletes a known extension name and slash together, preserving its parameters.");
+                    Text.SetCurrentValue(TextBox.TextProperty,display);
+                    Require(Text.SourceText==sourceBeforeBackspace&&model.Events.Count==count,"Restoring the tag fixture preserves exact source and rows.");
+                    var beforeDelete=model.ActiveEditor!.Document.Serialize();
+                    Press(Text,Key.Delete,KeyModifiers.Control);Require(model.Events.Count<count,"Aegisub Ctrl-Delete in the subtitle edit box deletes selected subtitle rows.");
+                    Invoke(CommandIds.EditUndo);Require(model.Events.Count==count&&model.ActiveEditor.Document.Serialize()==beforeDelete,"Ctrl-Delete undo restores exact rows.");
+                    model.SelectedEvent=selected;Text.Focus();
                     var presenter=Text.GetVisualDescendants().OfType<TextPresenter>().Single();presenter.PreeditText="仮";
                     var draft=Text.Text;Press(Text,Key.Enter);Require(ReferenceEquals(selected,model.SelectedEvent)&&selected!.Text==before&&Text.Text==draft&&presenter.PreeditText=="仮","IME Enter must not commit or navigate.");
                     presenter.PreeditText=null;Text.SetCurrentValue(TextBox.TextProperty,Source+" edited");
@@ -135,6 +191,7 @@ internal sealed class HotkeyUiAcceptanceVerification(IClassicDesktopStyleApplica
                     Require(model.IsAudioVideoView && model.ShowVideo && model.ShowAudio &&
                         model.Actions[CommandIds.ViewAudioVideo].CanExecute(null),
                         "Loading real audio and video must automatically enable and select their combined view.");
+                    await VerifyFrameSteppingAsync();
                     _frame=model.CurrentFrame;Press(Grid,Key.Right);return;
                 case 11:
                     Require(model.CurrentFrame==_frame+1,"Grid Right must advance exactly one media frame.");
@@ -233,9 +290,10 @@ internal sealed class HotkeyUiAcceptanceVerification(IClassicDesktopStyleApplica
                     Press(Grid,Key.H,KeyModifiers.Control);return;
                 case 29:
                     _find=window.OwnedWindows.OfType<FindWindow>().Single();
-                    Require(_find.IsVisible&&_find.DocumentId==_document&&_find.Bounds.Width>=640&&_find.FindControl<TextBox>("FindReplacement")!.IsKeyboardFocusWithin,"Real Ctrl-H must expose the document-local replacement workflow with focus in its replacement field.");
+                    Require(_find.IsVisible&&_find.DocumentId==_document&&_find.Bounds.Width>=500&&_find.Bounds.Width<=580&&_find.Bounds.Height<360&&_find.FindControl<TextBox>("FindReplacement")!.IsKeyboardFocusWithin,"Real Ctrl-H must expose the document-local replacement workflow with focus in its replacement field.");
                     _find.FindControl<TextBox>("FindQuery")!.Text="日本語";_find.FindControl<TextBox>("FindReplacement")!.Text="翻訳";
-                    _find.FindControl<CheckBox>("FindSelectedRows")!.IsChecked=true;_find.FindControl<CheckBox>("FindRawSource")!.IsChecked=false;
+                    Require(_find.FindControl<TextBox>("FindQuery")!.InnerRightContent is Button&&!_find.FindControl<Button>("FindCancel")!.IsVisible,"Search history must be integrated and idle cancellation hidden.");
+                    _find.FindControl<RadioButton>("FindSelectedRows")!.IsChecked=true;_find.FindControl<CheckBox>("FindVisibleText")!.IsChecked=true;
                     Press(_find.FindControl<TextBox>("FindQuery")!,Key.F3);return;
                 case 30:
                     if(model.HasEditOperation){_stage--;return;}
@@ -283,7 +341,7 @@ internal sealed class HotkeyUiAcceptanceVerification(IClassicDesktopStyleApplica
                     nanashi.RaiseEvent(new KeyEventArgs{RoutedEvent=InputElement.KeyUpEvent,Source=nanashi,Key=Key.LeftCtrl,KeyModifiers=KeyModifiers.Shift});
                     Require(ReferenceEquals(model.SelectedEvent,model.Events[0]),"Modifier chords must not advance Nanashi.");
                     TapModifier(nanashi,Key.LeftCtrl,KeyModifiers.Control);Require(ReferenceEquals(model.SelectedEvent,model.Events[1]),"A standalone Ctrl tap must advance in Nanashi.");
-                    TapModifier(nanashi,Key.LeftAlt,KeyModifiers.Alt);Require(ReferenceEquals(model.SelectedEvent,model.Events[0]),"A standalone Alt tap must return to the previous line.");return;
+                    TapModifier(nanashi,Key.LeftAlt,KeyModifiers.Alt);Require(ReferenceEquals(model.SelectedEvent,model.Events[0])&&nanashi.IsKeyboardFocusWithin&&!window.FindControl<EditorMainMenu>("EditorMenu")!.IsOpen,"A standalone Alt tap must return to the previous line without taking actor focus.");return;
                 case 38:
                     Require(StartupDiagnostics.BindingWarningCount==0&&StartupDiagnostics.FrameworkErrorCount==0,"Hotkey/settings workflow must produce no binding warnings or Avalonia errors.");
                     _timer.Stop();options.FinishVerification("PASS: separate real-window keyboard acceptance; visible new/activate/close document tab controls, distinct active tab styling and independent source; exact contexts; live capture/change/add/remove/clear/reset; conflict ownership and atomic rejection; effective menu shortcuts; persisted profile restored across launches; removed/new gestures through shipping router; F2 saves unknown tagged Unicode; native word deletion/typing and IME Enter isolation; edit-box commit/stay/next; Grid/Video/Audio focus precedence and real native media frame navigation; provider retention through view changes; real toolbar visibility/geometry/checked state and actual log viewer; cancellable background sorting through a real remapped grid gesture, multi-selection and exact undo/redo, radio tag-display projections preserving Mangetsu source; exact migrated Ctrl-D/Ctrl-Shift-D real keyboard frame splits with VFR-derived boundaries and complete one-step undo; persisted autoseek; real Ctrl-H and F3 in the modeless search window and grid, actual source highlighting without focus theft, protected-text replacement and exact undo.\n");
@@ -293,6 +351,43 @@ internal sealed class HotkeyUiAcceptanceVerification(IClassicDesktopStyleApplica
         catch(Exception exception){_timer.Stop();Program.Fatal("Packaged contextual keyboard acceptance at stage "+(_stage-1),exception);desktop.Shutdown(1);}
         finally{_ticking=false;}
     }
+    private async Task VerifyFrameSteppingAsync()
+    {
+        var original=model.CurrentFrame;
+        // The real FFMS2 fixture exercises both cold decode and cache reuse.
+        // Report timings, never make CI success depend on runner speed.
+        async Task Move(string id)
+        {
+            Require(await model.Registry.InvokeAsync(id,new(model.ActiveDocumentId)),"Frame navigation command failed: "+id);
+            Require(model.PresentedVideoFrameIndex==model.CurrentFrame,"Awaited step must present the requested frame.");
+        }
+        await model.SeekPlaybackAsync(model.FrameTimes[0]);
+        var startDecode=model.PreviewDecodeCount;var startHit=model.PreviewCacheHitCount;
+        var timer=System.Diagnostics.Stopwatch.StartNew();
+        await Move(CommandIds.VideoFrameNext);
+        Require(model.PreviewDecodeCount-startDecode+model.PreviewCacheHitCount-startHit==1,
+            "Single Right step must perform exactly one frame request.");
+        await Move(CommandIds.VideoFrameNext);
+        var forward=timer.Elapsed.TotalMilliseconds;
+        timer.Restart();
+        var hits=model.PreviewCacheHitCount;
+        await Move(CommandIds.VideoFramePrevious);await Move(CommandIds.VideoFrameNext);
+        Require(model.PreviewCacheHitCount-hits==2,"Alternating recent frames must use the raw cache.");
+        var alternating=timer.Elapsed.TotalMilliseconds;
+        timer.Restart();
+        var pending=new List<Task>();
+        for(var i=0;i<20;i++)
+        {
+            var id=i%2==0?CommandIds.VideoFramePrevious:CommandIds.VideoFrameNext;
+            pending.Add(model.Registry.InvokeAsync(id,new(model.ActiveDocumentId)).AsTask());
+        }
+        await Task.WhenAll(pending);
+        Require(model.CurrentFrame==2&&model.PresentedVideoFrameIndex==2,
+            "Rapid alternating input must converge on the final exact target.");
+        Console.WriteLine($"Frame stepping diagnostic: two forward steps {forward:F2} ms; two cached alternating steps {alternating:F2} ms; twenty rapid alternating requests {timer.Elapsed.TotalMilliseconds:F2} ms.");
+        await model.SeekPlaybackAsync(model.FrameTimes[original]);
+    }
+
     private async Task Choose(string command)
     {
         InOptions<TextBox>("HotkeyFilter").Text=command;

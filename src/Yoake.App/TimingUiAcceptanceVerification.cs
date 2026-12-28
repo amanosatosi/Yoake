@@ -59,7 +59,7 @@ internal sealed class TimingUiAcceptanceVerification(IClassicDesktopStyleApplica
                     var restored=model.ShiftHistory.Count>0;
                     if(restored)Require(model.ShiftPreferences is{ByFrames:true,Frames:1,Scope:SubtitleTimingScope.Selected},"Shift preferences and history must restore on the second process launch.");
                     var path=Path.Combine(options.ProfileDirectory!,"timing.ass");
-                    File.WriteAllText(path,"[Events]\nFormat: "+string.Join(',',AssDocument.EventFormat)+"\n"+
+                    File.WriteAllText(path,AcceptanceUiContract.MediaFixtureScriptInfo+"[Events]\nFormat: "+string.Join(',',AssDocument.EventFormat)+"\n"+
                         "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\\future(opaque)\\distort(0,0,1,1)}日本語 é\n"+
                         "Dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,မြန်မာ 👩‍👩‍👧‍👦\n");
                     Require(model.OpenSubtitle(path),"Open timing fixture.");_editor=model.ActiveEditor;_rows=model.Events.ToArray();_source=_editor!.Document.Serialize();

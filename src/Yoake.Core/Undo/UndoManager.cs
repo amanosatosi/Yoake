@@ -33,7 +33,17 @@ public sealed class UndoManager
     private readonly Stack<HistoryItem> _redo = new();
     private UndoTransaction? _transaction;
 
-    private sealed record HistoryItem(IUndoOperation Operation, long Before, long After);
+    private sealed record HistoryItem(IUndoOperation Operation, long Before, long After, object? BeforeContext, object? AfterContext);
+    // Optional document-owner metadata. Core operations never depend on UI types.
+    public Func<object?>? CaptureContext { get; set; }
+    public object? RestoredContext { get; private set; }
+    public long HistoryRevision => _state;
+    public void RefreshLatestContext(long previousRevision)
+    {
+        if (_state == previousRevision || _redo.Count != 0 || !_undo.TryPeek(out var item) || item.After != _state || CaptureContext is null) return;
+        var context = CaptureContext();
+        _undo.Pop(); _undo.Push(item with { AfterContext = context });
+    }
     private long _state, _nextState, _savedState;
     private int _historyLimit;
     public bool IsDirty => _state != _savedState;
@@ -65,20 +75,21 @@ public sealed class UndoManager
     {
         if (_transaction is not null)
             throw new InvalidOperationException("Nested undo transactions are not supported.");
-        _transaction = new UndoTransaction(this, string.IsNullOrWhiteSpace(name) ? "Edit" : name);
+        _transaction = new UndoTransaction(this, string.IsNullOrWhiteSpace(name) ? "Edit" : name, CaptureContext?.Invoke());
         return _transaction;
     }
 
     public void Execute(IUndoOperation operation)
     {
         ArgumentNullException.ThrowIfNull(operation);
+        var before = _transaction is null ? CaptureContext?.Invoke() : null;
         operation.Redo();
         if (_transaction is not null)
         {
             _transaction.Add(operation);
             return;
         }
-        PushUndo(operation);
+        PushUndo(operation, before, CaptureContext?.Invoke());
     }
 
     // Publish a successful Automation run as separate logical checkpoints while
@@ -89,16 +100,23 @@ public sealed class UndoManager
         if (_transaction is not null)
             throw new InvalidOperationException("Cannot publish checkpoints inside a transaction.");
         var completed = 0;
+        var contexts = new (object? Before, object? After)[operations.Count];
         try
         {
-            for (; completed < operations.Count; completed++) operations[completed].Redo();
+            for (; completed < operations.Count;)
+            {
+                var before = CaptureContext?.Invoke();
+                operations[completed].Redo();
+                completed++;
+                contexts[completed-1] = (before, CaptureContext?.Invoke());
+            }
         }
         catch
         {
             for (var i = completed - 1; i >= 0; i--) operations[i].Undo();
             throw;
         }
-        foreach (var operation in operations) PushUndo(operation, notify: false);
+        for (var i=0;i<operations.Count;i++) PushUndo(operations[i], contexts[i].Before, contexts[i].After, notify: false);
         if (operations.Count > 0) Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -106,10 +124,12 @@ public sealed class UndoManager
     {
         if (_transaction is not null)
             throw new InvalidOperationException("Cannot undo while a transaction is active.");
+        RestoredContext = null;
         if (!_undo.TryPop(out var operation))
             return false;
         operation.Operation.Undo();
         _state = operation.Before;
+        RestoredContext = operation.BeforeContext;
         _redo.Push(operation);
         Changed?.Invoke(this, EventArgs.Empty);
         return true;
@@ -119,18 +139,20 @@ public sealed class UndoManager
     {
         if (_transaction is not null)
             throw new InvalidOperationException("Cannot redo while a transaction is active.");
+        RestoredContext = null;
         if (!_redo.TryPop(out var operation))
             return false;
         operation.Operation.Redo();
         _state = operation.After;
+        RestoredContext = operation.AfterContext;
         _undo.Push(operation);
         Changed?.Invoke(this, EventArgs.Empty);
         return true;
     }
 
-    private void PushUndo(IUndoOperation operation, bool notify = true)
+    private void PushUndo(IUndoOperation operation, object? before, object? after, bool notify = true)
     {
-        _undo.Push(new HistoryItem(operation, _state, ++_nextState));
+        _undo.Push(new HistoryItem(operation, _state, ++_nextState, before, after));
         Trim(_undo);
         _state = _nextState;
         _redo.Clear();
@@ -143,7 +165,7 @@ public sealed class UndoManager
         _transaction = null;
         var operation = transaction.Build();
         if (operation is not null)
-            PushUndo(operation);
+            PushUndo(operation, transaction.BeforeContext, CaptureContext?.Invoke());
         else
             Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -162,12 +184,13 @@ public sealed class UndoManager
             throw new InvalidOperationException("Undo transaction ownership mismatch.");
     }
 
-    private sealed class UndoTransaction(UndoManager owner, string name) : IUndoTransaction
+    private sealed class UndoTransaction(UndoManager owner, string name, object? beforeContext) : IUndoTransaction
     {
         private readonly List<IUndoOperation> _operations = [];
         private bool _completed;
 
         public bool IsCompleted => _completed;
+        public object? BeforeContext { get; } = beforeContext;
         public void Add(IUndoOperation operation)
         {
             if (_completed) throw new InvalidOperationException("Undo transaction is already complete.");

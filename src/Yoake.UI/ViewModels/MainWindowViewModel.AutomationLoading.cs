@@ -76,7 +76,7 @@ public sealed partial class MainWindowViewModel
                     if (_disposed || !ReferenceEquals(_automationReplacement, request))
                         throw new OperationCanceledException(request.Token);
                     PublishAutomationAutoload(results, replace: !progressive);
-                }, request.Token);
+                }, request.Token, autoload: true);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {
@@ -185,11 +185,11 @@ public sealed partial class MainWindowViewModel
 
     private async Task RunAutomationLoadingAsync(AutomationLoadingConfiguration configuration,
         Func<CancellationToken, Action<string, Exception>, IReadOnlyList<string>> discover, bool progressive,
-        Action<IReadOnlyList<AutomationLoadResult>> publish, CancellationToken token)
+        Action<IReadOnlyList<AutomationLoadResult>> publish, CancellationToken token, bool autoload = false)
     {
         var profiling = _automationLoadProfile is "1" or "summary";
         var coordinator = new AutomationLoading(configuration.Provider, _automationLoadWorkers, profiling, LogAutomationLoading,
-            detailedProfiling: _automationLoadProfile == "1");
+            detailedProfiling: _automationLoadProfile == "1", autoload: autoload);
         var cancellationStarted = 0L;
         using var registration = profiling ? token.Register(() => Interlocked.Exchange(ref cancellationStarted, Stopwatch.GetTimestamp())) : default;
         try

@@ -33,17 +33,20 @@ public sealed class DialogTimeChangeTests
         Assert.Null(DialogTimeChange.Plan(new(1000, 2000), new(2000, 3000), null, press, release));
 
     [Fact]
-    public void DuplicateSplitRetainsCompleteAssFieldsInOneUndo()
+    public void CaretSplitRetainsAssFieldsAndDistinctTextInOneUndo()
     {
         const string source = "[Events]\nFormat: Start, End, Style, Name, Effect, Text\n" +
             "Dialogue: 0:00:01.00,0:00:02.00,Default,Actor,LOCK,{\\ta8\\future(unknown)}日本語\\Nမြန်မာ\n" +
             "Dialogue: 0:00:02.00,0:00:03.00,Default,,fx,next\n";
         var editor = new SubtitleEditor(AssDocument.Parse(source));
         var row = editor.Document.Events[0];
-        var result = editor.ApplyDialogTimeChange(row, 1300, 1700)!.Value;
+        var caret = row.Text.IndexOf(@"\N", StringComparison.Ordinal);
+        var result = editor.ApplyDialogTimeChange(row, 1300, 1700, caret)!.Value;
         var split = Assert.IsType<AssEvent>(result.Other);
         Assert.Same(split, editor.Document.Events[1]);
-        Assert.Equal(row.Text, split.Text);
+        Assert.Equal(@"{\ta8\future(unknown)}日本語", row.Text);
+        Assert.Equal(@"\Nမြန်မာ", split.Text);
+        Assert.Equal(row.Text.Length, result.Caret);
         Assert.Equal(row.Actor, split.Actor);
         Assert.Equal(row.Effect, split.Effect);
         Assert.Equal(1300, row.EndMilliseconds);
@@ -55,5 +58,55 @@ public sealed class DialogTimeChangeTests
         Assert.False(editor.Undo.CanUndo);
         Assert.True(editor.Undo.Redo());
         Assert.Equal(changed, editor.Document.Serialize());
+    }
+
+    [Theory]
+    [InlineData(1700, 2400, "one two", "next", "previous")]
+    [InlineData(2400, 1700, "one", "two next", "previous")]
+    [InlineData(1200, 500, "one two", "next", "previous")]
+    [InlineData(500, 1200, "two", "next", "previous one")]
+    public void OnlyInwardDragsTransferText(long press, long release, string current, string next, string previous)
+    {
+        const string source = "[Events]\nFormat: Start, End, Style, Text\n" +
+            "Dialogue: 0:00:00.00,0:00:01.00,Default,previous\n" +
+            "Dialogue: 0:00:01.00,0:00:02.00,Default,one two\n" +
+            "Dialogue: 0:00:02.00,0:00:03.00,Default,next\n";
+        var editor = new SubtitleEditor(AssDocument.Parse(source));
+        var line = editor.Document.Events[1];
+        var result = editor.ApplyDialogTimeChange(line, press, release, 3);
+        Assert.NotNull(result);
+        Assert.Equal(current, line.Text);
+        Assert.Equal(next, editor.Document.Events[2].Text);
+        Assert.Equal(previous, editor.Document.Events[0].Text);
+        Assert.True(editor.Undo.Undo());
+        Assert.Equal(source, editor.Document.Serialize());
+        Assert.False(editor.Undo.CanUndo);
+    }
+
+    [Fact]
+    public void UnsafeCaretCannotSplitButBoundaryChangesStillWork()
+    {
+        const string source = "[Events]\nFormat: Start, End, Style, Text\n" +
+            "Dialogue: 0:00:01.00,0:00:02.00,Default,{\\fnNoto Sans}é\\Nမြန်မာ\n" +
+            "Dialogue: 0:00:02.00,0:00:03.00,Default,next\n";
+        var editor = new SubtitleEditor(AssDocument.Parse(source));
+        var line = editor.Document.Events[0];
+        foreach (var pos in new int?[]{null, 3, line.Text.IndexOf('́'), line.Text.IndexOf(@"\N", StringComparison.Ordinal)+1})
+        {
+            Assert.Null(editor.ApplyDialogTimeChange(line, 1300, 1700, pos));
+            Assert.Equal(source, editor.Document.Serialize());
+            Assert.False(editor.Undo.CanUndo);
+        }
+        Assert.NotNull(editor.ApplyDialogTimeChange(line, 2400, 1700, 3));
+        Assert.Equal(@"{\fnNoto Sans}é\Nမြန်မာ", line.Text);
+        Assert.Equal("next", editor.Document.Events[1].Text);
+    }
+
+    [Fact]
+    public void JoinPreservesHardBreaksAndUnknownTags()
+    {
+        Assert.Equal(@"first\N{\future(x)}second", DialogTimeText.Join(@"first\N", @"{\future(x)}second"));
+        Assert.Equal(@"first{\future(x)} \Nsecond", DialogTimeText.Join(@"first{\future(x)} ", @"\Nsecond"));
+        Assert.Null(DialogTimeText.SplitAtCaret("<漢字|かんじ>", 3));
     }
 }

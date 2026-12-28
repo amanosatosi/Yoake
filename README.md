@@ -2,6 +2,8 @@
 
 Yoake is a C#/Avalonia subtitle editor using FFMS2 for media and Mangetsu for live ASS rendering. It keeps document tabs near native window controls, video and visual tools on the left, audio above the event editor on the right, and a virtualized subtitle grid below. Splitters remain resizable.
 
+See [Windows installation, portable profiles and Aegisub Inheritance](docs/windows-distributions.md) to choose a distribution or import an existing profile.
+
 ## Editing workflow
 
 Open an ASS file with **Ctrl+O**, then use **Video → Open video/audio**. Existing Aegisub project media references and same-basename video files are discovered when opening through the File command. Each tab owns its subtitle model, undo history, media session, waveform and playback position.

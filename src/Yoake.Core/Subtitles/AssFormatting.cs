@@ -82,8 +82,50 @@ public static class AssFormatting
         var hasSelection = start != end;
         var left = Boundary(text, Math.Min(start,end), start==end);
         var right = hasSelection ? Boundary(text,Math.Max(start,end),true) : left;
+        if (!hasSelection && values.Count > 0)
+        {
+            // Edit only the override block touching this caret, never a tag
+            // across visible text, a hard break or an unrelated scope.
+            var block = AssTextOperations.Blocks(text).LastOrDefault(b => b.Closed && b.End == left);
+            if (block.End > 0 && text.AsSpan(block.Start).StartsWith(@"{\") &&
+                !text.AsSpan(block.Start,block.End-block.Start).Contains(@"\N",StringComparison.Ordinal))
+            {
+                var tags=AssSyntax.Tags(text).Where(t=>t.Start>block.Start&&t.End<block.End).ToArray();
+                var reset=tags.LastOrDefault(t=>t.Name=="r").End;
+                var patches=new List<(int Start,int End,string Value)>();
+                var append="";
+                foreach(var pair in values)
+                {
+                    var matches=tags.Where(t=>t.Start>=reset&&(t.Name==pair.Key||pair.Key=="1c"&&t.Name=="c")).ToArray();
+                    if(matches.Length==0){append+="\\"+pair.Key+pair.Value;continue;}
+                    var last=matches[^1];var endValue=last.End;
+                    while(endValue>last.ValueStart&&char.IsWhiteSpace(text[endValue-1]))endValue--;
+                    patches.Add((last.ValueStart,endValue,pair.Value));
+                    foreach(var duplicate in matches.SkipLast(1))patches.Add((duplicate.Start,duplicate.End,""));
+                }
+                if(append.Length>0)patches.Add((block.End-1,block.End-1,append));
+                var caret=left;
+                foreach(var patch in patches.OrderByDescending(p=>p.Start)){text=text[..patch.Start]+patch.Value+text[patch.End..];caret+=patch.Value.Length-(patch.End-patch.Start);}
+                return new(text,caret,caret);
+            }
+        }
         var restore = State(text,right,style,resolve);
-        var prefix = Block(values); var suffix = hasSelection ? Block(values.Keys.ToDictionary(k=>k,k=>restore.GetValueOrDefault(k,""))) : "";
+        var prefix = Block(values);
+        var restored = values.Keys.ToDictionary(k=>k,k=>restore.GetValueOrDefault(k,""));
+        // Decoration properties are not ordinary ASS style fields. Restore the
+        // exact preceding inline values, or a bare tag for the active style.
+        if (hasSelection)
+            foreach (var decoration in new[] { "u", "s" })
+            {
+                var old = AssDecorationEditing.ReadInline(text, right, decoration);
+                foreach (var key in values.Keys.Where(k => AssDecorationEditing.IsProperty(decoration, k)))
+                    restored[key] = old.GetValueOrDefault(key, "");
+                // A solid fill clears an attached gradient. Restore its previous
+                // gradient *after* restoring the color, if there was one.
+                if (values.ContainsKey(decoration+"c") && old.TryGetValue(decoration+"grd", out var gradient))
+                    restored[decoration+"grd"] = gradient;
+            }
+        var suffix = hasSelection ? Block(restored) : "";
         var selected = text[left..right];
         // Existing static overrides in the selection must not cancel the chosen
         // formatting. Splice only these parameters; unknown tags stay byte exact.
@@ -91,6 +133,8 @@ public static class AssFormatting
         {
             var name = tag.Name == "c" ? "1c" : tag.Name;
             if (values.TryGetValue(name,out var value)) selected = selected[..tag.ValueStart] + value + selected[tag.End..];
+            else if ((name is "ugrd" or "sgrd") && values.TryGetValue(name[..1]+"c", out var solid))
+                selected = selected[..tag.End] + "\\" + name[..1] + "c" + solid + selected[tag.End..];
             else if (tag.Name is "r" or "alpha")
             {
                 // A global alpha must keep affecting the other three channels.
@@ -108,7 +152,11 @@ public static class AssFormatting
     {
         var rgb = channel + "c";
         var alpha = channel + "a";
-        var values = new Dictionary<string, string> { [rgb] = color.RgbOverride, [alpha] = color.AlphaOverride };
+        var state=State(text,Boundary(text,Math.Min(start,end),true),style,resolve);
+        var values=new Dictionary<string,string>();
+        if(!AssColor.TryParse(state.GetValueOrDefault(rgb),out var previousRgb) || previousRgb.Red!=color.Red || previousRgb.Green!=color.Green || previousRgb.Blue!=color.Blue) values[rgb]=color.RgbOverride;
+        if(!AssColor.TryParse(state.GetValueOrDefault(alpha),out var previousAlpha) || previousAlpha.Red!=color.Transparency) values[alpha]=color.AlphaOverride;
+        if(values.Count==0)return new(text,start,end);
         var first = Math.Min(start, end);
         var last = Math.Max(start, end);
         var block = AssTextOperations.Blocks(text).FirstOrDefault(block => block.Closed &&

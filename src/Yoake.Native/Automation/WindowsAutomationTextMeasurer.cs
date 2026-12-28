@@ -8,7 +8,7 @@ namespace Yoake.Native.Automation;
 // GDI objects remain entirely inside the provider and are released per request.
 public static partial class WindowsAutomationTextMeasurer
 {
-    public static unsafe AutomationTextMetrics Measure(AutomationLine style, string text)
+    public static unsafe AutomationTextMetrics Measure(AutomationLine style, string text, bool legacy = false)
     {
         AutomationSubtitleDocument.ValidateStyle(style);
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Automation GDI text metrics require Windows.");
@@ -37,15 +37,32 @@ public static partial class WindowsAutomationTextMeasurer
             selected = SelectObject(dc, handle);
             if (selected == 0 || selected == -1) throw Error("SelectObject");
             Size size = default;
+            var spacing = style.Number("spacing");
+            double width;
             fixed (char* pointer = text)
-                if (GetTextExtentPoint32W(dc, pointer, text.Length, &size) == 0) throw Error("GetTextExtentPoint32W");
+            {
+                if (legacy && spacing != 0)
+                {
+                    // Aegisub v3.2.2 Windows CalculateTextExtents deliberately
+                    // measures each UTF-16 unit separately when spacing is nonzero.
+                    width = 0;
+                    for (var i=0;i<text.Length;i++)
+                    {
+                        if (GetTextExtentPoint32W(dc,pointer+i,1,&size)==0) throw Error("GetTextExtentPoint32W");
+                        width += size.Width/64d + spacing;
+                    }
+                }
+                else
+                {
+                    if (GetTextExtentPoint32W(dc,pointer,text.Length,&size)==0) throw Error("GetTextExtentPoint32W");
+                    width = size.Width/64d + spacing*StringInfo.ParseCombiningCharacters(text).Length;
+                }
+            }
             TextMetric metrics = default;
             if (GetTextMetricsW(dc, &metrics) == 0) throw Error("GetTextMetricsW");
-            // Keep whole-string GDI shaping. The old nonzero-spacing path measured
-            // UTF-16 halves individually; Yoake adds spacing per grapheme instead.
-            var spacing = style.Number("spacing") * StringInfo.ParseCombiningCharacters(text).Length;
+            // Modern/native callers retain whole-string shaping and grapheme spacing.
             var x = style.Number("scale_x") / 100; var y = style.Number("scale_y") / 100;
-            return new((size.Width / 64d + spacing) * x, size.Height / 64d * y,
+            return new(width * x, size.Height / 64d * y,
                 metrics.Descent / 64d * y, metrics.ExternalLeading / 64d * y);
         }
         finally

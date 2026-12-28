@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using Yoake.Core.Hotkeys;
 using Yoake.Core.Settings;
@@ -78,14 +79,14 @@ public sealed partial class OptionsWindow : Window
         Number("Audio/Timing", "Marker drag-start sensitivity (px)", "Distance in logical pixels at which a marker can be grabbed.", "AudioMarkerSensitivity",1,15,s=>s.AudioMarkerSensitivity??8,(s,v)=>s with { AudioMarkerSensitivity=(int)v }, defaults);
         Number("Audio/Display", "Line boundary thickness (px)", "Thickness of start and end markers in logical pixels.", "AudioBoundaryThickness",1,5,s=>s.AudioBoundaryThickness??2,(s,v)=>s with { AudioBoundaryThickness=(int)v }, defaults);
         ChoiceSetting("Audio/Display", "Show inactive lines", "Display no inactive lines, the previous line, the previous and next lines, or all lines.", "AudioInactiveLines",Enum.GetValues<AudioInactiveLineMode>(),s=>s.AudioInactiveLines??AudioInactiveLineMode.All,(s,v)=>s with { AudioInactiveLines=v }, defaults);
-        Toggle("Audio/Display", "Include commented inactive lines", "Include comment events in inactive line markers.", "AudioInactiveComments", s=>s.AudioInactiveComments??false,(s,v)=>s with { AudioInactiveComments=v }, defaults);
+        Toggle("Audio/Display", "Include commented inactive lines", "Include comment events in inactive timing regions and markers.", "AudioInactiveComments", s=>s.AudioInactiveComments??false,(s,v)=>s with { AudioInactiveComments=v }, defaults);
         Toggle("Audio/Display", "Keyframes in dialogue mode", "Draw video keyframes during dialogue timing.", "AudioDialogueKeyframes", s=>s.AudioDialogueKeyframes??true,(s,v)=>s with { AudioDialogueKeyframes=v }, defaults);
         Toggle("Audio/Display", "Keyframes in karaoke mode", "Draw video keyframes during karaoke timing.", "AudioKaraokeKeyframes", s=>s.AudioKaraokeKeyframes??true,(s,v)=>s with { AudioKaraokeKeyframes=v }, defaults);
         Toggle("Audio/Display", "Cursor time", "Display the time under the mouse when not playing.", "AudioCursorTime", s=>s.AudioCursorTime??true,(s,v)=>s with { AudioCursorTime=v }, defaults);
         Toggle("Audio/Display", "Video position", "Show the current video position when not playing.", "AudioVideoPosition", s=>s.AudioVideoPosition??true,(s,v)=>s with { AudioVideoPosition=v }, defaults);
         Toggle("Audio/Display", "Seconds boundaries", "Draw full-second guides when there is enough space.", "AudioSecondsBoundaries", s=>s.AudioSecondsBoundaries??true,(s,v)=>s with { AudioSecondsBoundaries=v }, defaults);
         Number("Appearance/Fonts", "Karaoke label font size", "Font size of the syllable labels in the audio display.", "AudioLabelSize",9,48,s=>s.AudioLabelSize??9,(s,v)=>s with { AudioLabelSize=(int)v }, defaults);
-        Toggle("Audio/Timing", "Snap markers by default", "Snap dialogue boundaries to inactive markers, keyframes and seconds. Shift reverses snapping when dragging one marker.", "AudioSnap", s=>s.AudioSnap??false,(s,v)=>s with { AudioSnap=v }, defaults);
+        Toggle("Audio/Timing", "Snap markers by default", "Snap dialogue boundaries to nearby subtitle boundaries, keyframes and the video position. Shift reverses snapping during marker drags.", "AudioSnap", s=>s.AudioSnap??true,(s,v)=>s with { AudioSnap=v }, defaults);
         Number("Audio/Timing", "Maximum snap distance (px)", "Maximum distance from a candidate marker in logical pixels.", "AudioSnapDistance",0,25,s=>s.AudioSnapDistance??8,(s,v)=>s with { AudioSnapDistance=(int)v }, defaults);
         var audioFont=new FontPicker{Name="AudioLabelFont",Catalog=model.FontCatalog};
         Add("Appearance/Fonts","Karaoke label font family","Independent font family for audio syllable labels.",audioFont,()=>audioFont.FontName=_draft.AudioLabelFont??"Verdana",()=>_draft=_draft with {AudioLabelFont=defaults.AudioLabelFont});
@@ -123,8 +124,9 @@ public sealed partial class OptionsWindow : Window
             (s, v) => s with { VideoDefaultZoomEighths = Array.IndexOf(videoZoomChoices, v) + 1 }, defaults);
         Toggle("Video/Playback & Navigation", "Force default video zoom", "Use the configured zoom when restoring a subtitle project's video view.",
             "ForceDefaultVideoZoom", s => s.ForceDefaultVideoZoom, (s, v) => s with { ForceDefaultVideoZoom = v }, defaults);
-        Paths("Automation/Script Loading", "Autoload directories", "One path per line. Keeps the existing Automation directory structure. Scripts use the Aegisub 3.2.2 API. Applying changed paths reloads scripts.", "AutomationAutoload",s=>s.AutomationAutoloadDirectories??MainWindowViewModel.DefaultAutomationAutoloadDirectories,(s,v)=>s with { AutomationAutoloadDirectories=v });
-        Paths("Automation/Script Loading", "Include directories", "One path per line; ?data and ?user aliases are supported.", "AutomationIncludes",s=>s.AutomationIncludeDirectories??MainWindowViewModel.DefaultAutomationIncludeDirectories,(s,v)=>s with { AutomationIncludeDirectories=v });
+        Paths("Automation/Script Loading", "Autoload directories", "Use separate lines or | between directories. Applying changed paths reloads scripts.", "AutomationAutoload",s=>s.AutomationAutoloadDirectories??MainWindowViewModel.DefaultAutomationAutoloadDirectories,(s,v)=>s with { AutomationAutoloadDirectories=v });
+        Paths("Automation/Script Loading", "Include directories", "Additional include and module paths. Use ?user, ?data, or absolute paths.", "AutomationIncludes",s=>s.AutomationIncludeDirectories??MainWindowViewModel.DefaultAutomationIncludeDirectories,(s,v)=>s with { AutomationIncludeDirectories=v });
+        Paths("Automation/Script Loading", "Base directories", "Search order for base-relative scripts attached to subtitle documents.", "AutomationBases",s=>s.AutomationBaseDirectories??MainWindowViewModel.DefaultAutomationBaseDirectories,(s,v)=>s with { AutomationBaseDirectories=v });
         AddAutomationAppearanceSettings(defaults);
         Toggle("Backup & Recovery", "Automatically save recovery snapshots", "Retain up to ten versions per document within a 512 MiB profile budget.", "AutosaveEnabled",s=>s.AutosaveEnabled==true,(s,v)=>s with { AutosaveEnabled=v }, defaults);
         Number("Backup & Recovery", "Autosave interval", "Seconds between recovery snapshots. Does not overwrite the original subtitle file.", "AutosaveInterval",1,86400,s=>s.AutosaveIntervalSeconds!.Value,(s,v)=>s with { AutosaveIntervalSeconds=(int)v }, defaults);
@@ -224,7 +226,7 @@ public sealed partial class OptionsWindow : Window
         if (allowReset && control is (NumericUpDown or ComboBox or TextBox or CheckBox or FontPicker))
         {
             var resetButton=new Button { Padding=new Thickness(3), MinWidth=24, VerticalAlignment=VerticalAlignment.Center,
-                Content=new PathIcon { Data=Yoake.UI.Icons.IconGeometries.Undo,Width=13,Height=13 } };
+                Content=new LayeredPathIcon { IconName="Undo",Width=13,Height=13 } };
             ToolTip.SetTip(resetButton,"Reset "+label);
             Help.ContextHelp.SetTopic(resetButton, "settings.reset");
             Avalonia.Automation.AutomationProperties.SetName(resetButton,"Reset "+label);
@@ -262,8 +264,31 @@ public sealed partial class OptionsWindow : Window
     }
     private void Paths(string category,string label,string description,string name,Func<AppSettings,string[]> get,Func<AppSettings,string[],AppSettings> set)
     {
-        var control=TextSetting(category,label,description,name,s=>string.Join(Environment.NewLine,get(s)),(s,v)=>set(s,v.Split(['\r','\n'],StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries)),new AppSettings());
-        control.AcceptsReturn=true;control.TextWrapping=TextWrapping.Wrap;control.MinHeight=85;
+        var input = new TextBox { Name = name, AcceptsReturn = true, MinHeight = 58, TextWrapping = TextWrapping.Wrap };
+        var browse = new Button { Content = "Add folder…", VerticalAlignment = VerticalAlignment.Top };
+        var row = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 5 };
+        row.Children.Add(input);
+        Grid.SetColumn(browse, 1);
+        row.Children.Add(browse);
+        Register(input);
+        Add(category, label, description, row, () => input.Text = string.Join(Environment.NewLine, get(_draft)),
+            () => _draft = set(_draft, get(new AppSettings())), fullWidth: true, focusTarget: input);
+        input.TextChanging += (_, _) =>
+        {
+            if (!_loading)
+                _draft = set(_draft, Yoake.Core.Automation.AutomationPathResolver.SplitSearchPaths([input.Text ?? ""]).ToArray());
+        };
+        browse.Click += async (_, _) =>
+        {
+            try
+            {
+                var folders = await StorageProvider.OpenFolderPickerAsync(new() { Title = label, AllowMultiple = true });
+                foreach (var folder in folders)
+                    if (folder.TryGetLocalPath() is { } path)
+                        input.Text = string.Join(Environment.NewLine, new[] { input.Text, path }.Where(v => !string.IsNullOrWhiteSpace(v)));
+            }
+            catch (Exception error) { _status.Text = error.Message; }
+        };
     }
     private void ChoiceSetting<T>(string category,string label,string description,string name,T[] values,Func<AppSettings,T> get,Func<AppSettings,T,AppSettings> set,AppSettings defaults)
     {

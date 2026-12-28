@@ -60,10 +60,28 @@ class EditorIconWiring(unittest.TestCase):
                 self.assertTrue(buttons, command)
                 self.assertTrue(any(node.get("ToolTip.Tip") for node in buttons))
                 self.assertTrue(any(
-                    any(child.get("Data") == "{x:Static icons:IconGeometries." + geometry + "}"
+                    any(child.get("Data") == "{x:Static icons:IconGeometries." + geometry + "}" or
+                        (child.tag.rsplit("}", 1)[-1] == "LayeredPathIcon" and child.get("IconName") == geometry)
                         for child in node.iter())
                     for node in buttons
                 ), geometry)
+
+    def test_colored_catalog_only_replaces_plain_icons(self):
+        root = ET.parse(icons.ROOT / "src/Yoake.UI/MainWindow.axaml").getroot()
+        recipes = icons.read_color_recipes()
+        colored = [node for node in root.iter() if node.tag.rsplit("}", 1)[-1] == "LayeredPathIcon"]
+        self.assertGreaterEqual(len(colored), 100)
+        self.assertTrue(all(node.get("IconName") in recipes and not node.get("Foreground") for node in colored))
+        self.assertEqual(len(recipes), 87)
+        for name in ("AudioPlayLine", "AudioPlaySelection", "StartToVideo", "EndToVideo", "FoldOpen", "FoldClosed", "Close"):
+            self.assertNotIn(name, recipes)
+        for name, brush in (("AudioPlayLine", "IconAudioLineBrush"), ("AudioPlaySelection", "IconAudioSelectionBrush")):
+            self.assertTrue(any(node.get("Data") == "{x:Static icons:IconGeometries." + name + "}"
+                and node.get("Foreground") == "{DynamicResource " + brush + "}" for node in root.iter()))
+        generated = icons.generate(color=True)
+        self.assertEqual(generated, icons.COLOR_TARGET.read_text(encoding="utf-8"))
+        self.assertIn("IconPaint.BlueBody", generated)
+        self.assertIn("IconPaint.BlueOutline", generated)
 
     def test_video_boundary_toolbar_icons_and_order(self):
         root = ET.parse(icons.ROOT / "src/Yoake.UI/MainWindow.axaml").getroot()

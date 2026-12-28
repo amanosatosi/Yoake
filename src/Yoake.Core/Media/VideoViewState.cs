@@ -34,6 +34,12 @@ public sealed class VideoViewState
         PanX += logicalX * _dpi; PanY += logicalY * _dpi;
     }
     public void RestorePan(double x, double y) { PanX = x; PanY = y; }
+    public void RestoreContent(double zoom, double panX, double panY)
+    {
+        ContentZoom = ClampZoom(zoom);
+        RestorePan(panX, panY);
+        _contentHeight = 0; _contentWidth = 0;
+    }
     public void ZoomContent(double value, double logicalX, double logicalY)
     {
         value = ClampZoom(value);

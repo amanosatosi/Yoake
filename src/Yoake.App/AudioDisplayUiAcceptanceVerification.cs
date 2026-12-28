@@ -33,7 +33,7 @@ internal sealed class AudioDisplayUiAcceptanceVerification(IClassicDesktopStyleA
                     Require(window.TryGetPlatformHandle() is not null&&model.VideoFrame is null&&model.WaveformSamples is null,"Audio acceptance needs a real window; presentation settings must not reopen media.");
                     if(File.Exists(Marker))Require(model.IsAudioSpectrum&&!model.AudioAutoScroll&&!model.AudioVolumeLinked&&window.FindControl<ComboBox>("AudioMode")!.SelectedIndex==1,"Audio spectrum/autoscroll/link settings and selector must restore in a new process.");
                     var path=Path.Combine(options.ProfileDirectory!,"audio-display.ass");
-                    File.WriteAllText(path,"[Events]\nFormat: "+string.Join(',',AssDocument.EventFormat)+"\n"+
+                    File.WriteAllText(path,AcceptanceUiContract.MediaFixtureScriptInfo+"[Events]\nFormat: "+string.Join(',',AssDocument.EventFormat)+"\n"+
                         "Dialogue: 0,0:00:00.30,0:00:01.00,Default,,0,0,0,,{\\future(x)\\distort(0,0,1,1)}日本語 é\n"+
                         "Dialogue: 0,0:00:01.20,0:00:01.40,Default,,0,0,0,,မြန်မာ 👩‍👩‍👧‍👦\n");
                     Require(model.OpenSubtitle(path),"Open audio presentation fixture.");_editor=model.ActiveEditor;_source=_editor!.Document.Serialize();

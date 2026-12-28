@@ -58,6 +58,7 @@ public sealed partial class MainWindowViewModel
         public int? FrameFromMilliseconds(int milliseconds) => timecodes?.FrameFromMilliseconds(milliseconds);
         public int? MillisecondsFromFrame(int frame) => timecodes?.MillisecondsFromFrame(frame);
         public AutomationTextMetrics MeasureText(AutomationLine style, string text) => WindowsAutomationTextMeasurer.Measure(style, text);
+        public AutomationTextMetrics MeasureText(AutomationLine style, string text, bool legacy) => WindowsAutomationTextMeasurer.Measure(style,text,legacy);
         public string Translate(string text) => text;
         public string DecodePath(string path) => paths.DecodePath(path);
         public string? ClipboardGet()

@@ -10,24 +10,27 @@ public static class StartupDiagnostics
 {
     private static readonly object Gate = new();
     private static string? _directory, _fatalPath;
+    private static bool _allowTempFallback = true;
     private static string _version = "unknown";
     private static bool _startupComplete;
     public static int FrameworkErrorCount { get; private set; }
     public static int BindingWarningCount {get;private set;}
     public static string? LogDirectory => _directory;
 
-    public static void Initialize(string version, string? directory = null)
+    public static void Initialize(string version, string directory, bool allowTempFallback = true)
     {
         _version = version;
-        foreach (var candidate in new[] { directory,
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Yoake", "logs"),
-            Path.Combine(Path.GetTempPath(), "Yoake", "logs") })
+        _directory = null;
+        _allowTempFallback = allowTempFallback;
+        foreach (var candidate in new[] { directory, TempFallback() })
         {
             if (string.IsNullOrWhiteSpace(candidate)) continue;
             try { Directory.CreateDirectory(candidate); _directory = candidate; Checkpoint("Program entered\n" + EnvironmentDetails()); return; }
             catch (Exception) { /* Try the independent user-writable fallback. */ }
         }
     }
+
+    private static string? TempFallback() => _allowTempFallback ? Path.Combine(Path.GetTempPath(), "Yoake", "logs") : null;
 
     private static string EnvironmentDetails() =>
         $"Application: {_version}\nOS: {RuntimeInformation.OSDescription}\nRuntime: {RuntimeInformation.FrameworkDescription}" +
@@ -68,7 +71,7 @@ public static class StartupDiagnostics
                 try { File.AppendAllText(_fatalPath, "\nAdditional exception:\n" + report); return _fatalPath; }
                 catch (Exception) { _fatalPath = null; }
             }
-            foreach (var directory in new[] { _directory, Path.Combine(Path.GetTempPath(), "Yoake", "logs") })
+            foreach (var directory in new[] { _directory, TempFallback() })
             {
                 if (directory is null) continue;
                 try
@@ -82,7 +85,7 @@ public static class StartupDiagnostics
                 }
                 catch (Exception) { }
             }
-            return "Crash report could not be written to either the user log directory or the temporary directory.";
+            return "Crash report could not be written.";
         }
     }
 }

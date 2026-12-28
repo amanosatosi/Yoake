@@ -49,7 +49,8 @@ public partial class MainWindow
         return Task.FromResult(WindowsAutomationFilePicker.Pick(request, owner.TryGetPlatformHandle()?.Handle ?? 0, token));
     }
     public Task<AutomationDialogResult> ShowAutomationDialogAsync(AutomationDialogRequest request, CancellationToken cancellationToken) =>
-        new AutomationDialog(request, e => _model?.Registry.ReportFailure("automation/dialog", e)).DisplayAsync(_automationProgress is { IsVisible: true } progress ? progress : this, cancellationToken);
+        new AutomationDialog(request, e => _model?.Registry.ReportFailure("automation/dialog", e), _automationProgress?.DialogTitle)
+            .DisplayAsync(_automationProgress is { IsVisible: true } progress ? progress : this, cancellationToken);
     public Task<AutomationExportChoice?> ShowAutomationExportAsync(IReadOnlyList<AutomationExportOption> options, IReadOnlyList<string> selected, string encoding, CancellationToken token) =>
         new AutomationExportWindow(options, selected, encoding, e => _model?.Registry.ReportFailure("automation/export/config", e)).DisplayAsync(this, token);
     public IAutomationProgressSession BeginAutomationProgress(string title)

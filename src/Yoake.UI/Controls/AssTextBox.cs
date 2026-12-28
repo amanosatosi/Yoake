@@ -67,6 +67,7 @@ public sealed partial class AssTextBox : TextBox
         CuttingToClipboard += (_, e) => CopySource(e, true);
         PastingFromClipboard += (_, e) => PasteSource(e);
         LayoutUpdated += (_, _) => DrawFontWheel();
+        UpdateWrapping();
     }
 
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
@@ -126,7 +127,7 @@ public sealed partial class AssTextBox : TextBox
 
     private void TakeProjection(string source)
     {
-        _projection = new(source, BetterView, ShowMotionData, _expandedMotion, BreaksInsideOverrides, FoldTags, _expandedTag);
+        _projection = new(source, BetterView, ShowMotionData, _expandedMotion, BreaksInsideOverrides, FoldTags, _expandedTag,alignColumns:BetterView);
         _presenter?.SetProjection(_projection);
     }
 
@@ -160,10 +161,16 @@ public sealed partial class AssTextBox : TextBox
         if (atomic) CommitAtomicEdit?.Invoke(source);
     }
 
+    private void UpdateWrapping()
+    {
+        SetCurrentValue(TextWrappingProperty,BetterView?TextWrapping.Wrap:TextWrapping.NoWrap);
+        ScrollViewer.SetHorizontalScrollBarVisibility(this,BetterView?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto);
+    }
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         var preferred = _editRange ?? DisplaySelection;
         base.OnPropertyChanged(change);
+        if(change.Property==BetterViewProperty)UpdateWrapping();
         if (_projecting) return;
         if (change.Property == SourceTextProperty || change.Property == BetterViewProperty || change.Property == ShowMotionDataProperty ||
             change.Property == BreaksInsideOverridesProperty || change.Property == FoldTagsProperty)
@@ -276,26 +283,59 @@ public sealed partial class AssTextBox : TextBox
     }
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
+        _fontWordDrag = null;
         if (TryExpandFold(e)) return;
         if(e.GetCurrentPoint(this).Properties.IsRightButtonPressed)
         {
             var presenter=this.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault();
             var hit=presenter?.TextLayout.HitTestPoint(e.GetPosition(presenter));
             var block=hit is { IsInside:true } point?_projection.MotionAtDisplay(point.TextPosition):null;
+            var menu=new ContextMenu();
+            var entries=new List<object>();
+            var icons=new List<ContextIconStrip.ActionItem>
+            {
+                new("Cut",Yoake.UI.Icons.IconGeometries.Cut,CanCut,()=>Cut()),
+                new("Copy",Yoake.UI.Icons.IconGeometries.Copy,CanCopy,()=>Copy()),
+                new("Paste",Yoake.UI.Icons.IconGeometries.Paste,CanPaste,()=>Paste())
+            };
+            if(!IsReadOnly&&DataContext is MainWindowViewModel model)
+            {
+                Focus();
+                icons.Add(ContextIconStrip.Command("Furigana",Geometry.Parse("M2,2 H22 V4 H2 Z M5,8 H19 V22 H5 Z M7,10 V20 H17 V10 Z"),model.Actions["text/insert/furigana"]));
+                icons.Add(ContextIconStrip.Command("Brackets",Geometry.Parse("M3,2 H10 V4 H5 V20 H10 V22 H3 Z M14,2 H21 V22 H14 V20 H19 V4 H14 Z"),model.Actions["edit/bracket"]));
+                icons.Add(ContextIconStrip.Command("Clear tags",Yoake.UI.Icons.IconGeometries.Delete,model.Actions["text/clear/tags"]));
+            }
+            entries.Add(new MenuItem{StaysOpenOnClick=true,Header=ContextIconStrip.Build(menu,icons)});
+            entries.Add(new Separator());
+            if(!IsReadOnly&&HitFold(e) is {} fold)
+            {
+                var edit=new MenuItem{Header="Edit override block"};
+                edit.Click+=(_,_)=>ExpandFold(fold);entries.Add(edit);
+            }
             if(block is { } motion)
             {
                 var request=new MainWindowViewModel.MotionBlockRequest(motion.SourceStart,_projection.Source[motion.SourceStart..motion.SourceEnd]);
-                var toggle=new MenuItem{Header=motion.Collapsed?"Show full motion tracking":"Collapse motion tracking",Command=MotionToggleCommand,CommandParameter=request};
-                var copyTags=new MenuItem{Header="Copy motion tracking tags",Command=MotionCopyCommand,CommandParameter=request};
-                var cut=new MenuItem{Header="Cut",IsEnabled=CanCut};cut.Click+=(_,_)=>Cut();
-                var copy=new MenuItem{Header="Copy",IsEnabled=CanCopy};copy.Click+=(_,_)=>Copy();
-                var paste=new MenuItem{Header="Paste",IsEnabled=CanPaste};paste.Click+=(_,_)=>Paste();
-                var all=new MenuItem{Header="Select All"};all.Click+=(_,_)=>SelectAll();
-                ContextMenu=new ContextMenu{ItemsSource=new object[]{toggle,copyTags,new Separator(),cut,copy,paste,new Separator(),all}};
+                entries.Add(new MenuItem{Header=motion.Collapsed?"Show full motion tracking":"Collapse motion tracking",Command=MotionToggleCommand,CommandParameter=request});
+                entries.Add(new MenuItem{Header="Copy motion tracking tags",Command=MotionCopyCommand,CommandParameter=request});
+                entries.Add(new Separator());
             }
-            else ContextMenu=null;
+            var all=new MenuItem{Header="Select All"};all.Click+=(_,_)=>SelectAll();entries.Add(all);
+            menu.ItemsSource=entries;
+            ContextMenu=menu;
         }
+        var font = e.ClickCount == 2 && e.Pointer.Type == PointerType.Mouse &&
+            e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && !HasPreedit &&
+            Text == _projection.Display && _presenter is { } fontPresenter
+            ? fontPresenter.TextLayout.HitTestPoint(e.GetPosition(fontPresenter)) : default;
+        var fontRange = font.IsInside ? AssWordNavigation.FontAt(_projection, font.TextPosition) : null;
         base.OnPointerPressed(e);
+        if (fontRange is { } range)
+        {
+            _fontWordDrag = (Text ?? "", range.Start, range.End);
+            CaretIndex = range.End;
+            SelectionStart = range.Start;
+            SelectionEnd = range.End;
+        }
     }
     protected override void OnKeyDown(KeyEventArgs e)
     {
@@ -304,8 +344,35 @@ public sealed partial class AssTextBox : TextBox
         if(e.Key==Key.Enter&&this.GetVisualDescendants().OfType<TextPresenter>().Any(p=>!string.IsNullOrEmpty(p.PreeditText)))return;
         if(!e.Handled&&MoveAtVisualBoundary(e.Key,e.KeyModifiers)){e.Handled=true;return;}
         if (TryHandleInlineFontKey(e)) return;
+        if (!e.Handled && e.Key is (Key.Left or Key.Right) &&
+            (e.KeyModifiers==KeyModifiers.Control||e.KeyModifiers==(KeyModifiers.Control|KeyModifiers.Shift)))
+        {
+            if(HasPreedit)return;
+            var extend=e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+            var anchor=SelectionStart==SelectionEnd?CaretIndex:SelectionStart;
+            var position=SelectionStart==SelectionEnd?CaretIndex:SelectionEnd;
+            if (Text == _projection.Display && AssWordNavigation.TryMove(_projection, position, e.Key == Key.Right, out var target))
+            {
+                SetCurrentValue(CaretIndexProperty,target);
+                SetCurrentValue(SelectionStartProperty,extend?anchor:target);
+                SetCurrentValue(SelectionEndProperty,target);
+                e.Handled=true;return;
+            }
+        }
         if (!e.Handled && !HasPreedit && e.KeyModifiers == KeyModifiers.None && e.Key is (Key.Back or Key.Delete))
             PrepareFontTyping();
+        // Preselect exactly the Ctrl-Left range when its boundary is customized.
+        // Let TextBox perform the actual deletion, including its undo snapshot,
+        // while the projection maps the selected display span back to ASS.
+        if (!e.Handled && !HasPreedit && !IsReadOnly &&
+            e.Key == Key.Back && e.KeyModifiers == KeyModifiers.Control &&
+            SelectionStart == SelectionEnd && Text == _projection.Display &&
+            AssWordNavigation.TryMove(_projection, CaretIndex, false, out var previous))
+        {
+            var end = CaretIndex;
+            SetCurrentValue(SelectionStartProperty,end);
+            SetCurrentValue(SelectionEndProperty,previous);
+        }
         var range = DisplaySelection;
         if (range.Start == range.End && e.Key is Key.Back or Key.Delete && e.KeyModifiers == KeyModifiers.None)
             range = e.Key == Key.Back ? (Math.Max(0, CaretIndex - 1), CaretIndex) : (CaretIndex, Math.Min(Text?.Length ?? 0, CaretIndex + 1));

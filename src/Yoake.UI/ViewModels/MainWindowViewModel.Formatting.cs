@@ -32,6 +32,7 @@ public sealed partial class MainWindowViewModel
     {
         Formatting=Draft is null||ActiveEditor is null?AssFormattingState.Empty:AssFormattingState.Read(Draft.Text,TextSelectionStart,TextSelectionEnd,FormattingStyle,ResolveFormatStyle);
         OnPropertyChanged(nameof(Formatting));
+        OnPropertyChanged(nameof(HorizontalTextAlignment));
     }
     private Dictionary<string,string> CaretFormatState()=>AssFormatting.State(Draft!.Text,
         AssFormatting.Boundary(Draft.Text,Math.Min(TextSelectionStart,TextSelectionEnd),TextSelectionStart==TextSelectionEnd),FormattingStyle,ResolveFormatStyle);
@@ -93,6 +94,7 @@ public sealed partial class MainWindowViewModel
     private void ToggleFormat(string tag)=>FormatText("Format "+tag,(text,start,end,style)=>AssFormatting.Toggle(text,start,end,tag,style,ResolveFormatStyle),true);
     private void RegisterFormattingDialogCommands()
     {
+        RegisterDecorationCommands();
         foreach (var (id, channel) in new[] { (CommandIds.FormatFont, 0), (CommandIds.FormatPrimary, 1),
             (CommandIds.FormatSecondary, 2), (CommandIds.FormatOutline, 3), (CommandIds.FormatShadow, 4) })
         {

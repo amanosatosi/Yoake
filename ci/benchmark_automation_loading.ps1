@@ -92,7 +92,8 @@ local ready = assert(io.open([=[$firstMarker]=], 'w')); ready:close()
   $process = Start-Process -FilePath $executable -ArgumentList $arguments -WorkingDirectory (Split-Path $executable -Parent) -WindowStyle Hidden -PassThru
   try {
     $startupLog = Join-Path $working 'startup.log'
-    $loadLog = Join-Path $profile 'automation.log'
+    $loadLog = Join-Path $profile 'logs/automation.log'
+    if ($Build -eq 'baseline') { $loadLog = Join-Path $profile 'automation.log' }
     $responsive = $null
     $presented = $null
     $firstMacro = $null

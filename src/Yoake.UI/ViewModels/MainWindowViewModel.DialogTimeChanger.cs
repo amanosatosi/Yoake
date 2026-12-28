@@ -11,7 +11,7 @@ public sealed record DialogTimeDrag(long Press, long Release, DialogTimeChange? 
 public sealed partial class MainWindowViewModel
 {
     private sealed record DialogTimeGesture(SubtitleEditor Editor, AssEvent Line, long DocumentRevision,
-        long DraftRevision, AudioClipInterval Active, AudioClipInterval? Next, AudioClipInterval? Previous);
+        long DraftRevision, AudioClipInterval Active, AudioClipInterval? Next, AudioClipInterval? Previous, int? Caret);
 
     private DialogTimeGesture? _dialogTimeGesture;
     public DialogTimeDrag? DialogTimePreview { get; private set; }
@@ -52,7 +52,10 @@ public sealed partial class MainWindowViewModel
         var index = editor.Document.Events.IndexOf(line);
         var next = DialogTimeChange.Range(editor.Document.Events.ElementAtOrDefault(index + 1));
         var previous = index > 0 ? DialogTimeChange.Range(editor.Document.Events[index - 1]) : null;
-        _dialogTimeGesture = new(editor, line, editor.Document.Revision, state.DraftRevision, active, next, previous);
+        // The text editor stores raw ASS offsets, including in Balanced and
+        // Simplified views. Capture before any timing commit reloads the draft.
+        int? caret = TextSelectionStart == TextSelectionEnd ? TextCursor : null;
+        _dialogTimeGesture = new(editor, line, editor.Document.Revision, state.DraftRevision, active, next, previous, caret);
         _editBurstDelay?.Cancel();
         _editBurstDelay?.Dispose();
         _editBurstDelay = null;
@@ -65,6 +68,9 @@ public sealed partial class MainWindowViewModel
     {
         if (_dialogTimeGesture is not { } gesture || DialogTimePreview is not { } preview) return;
         var plan = DialogTimeChange.Plan(gesture.Active, gesture.Next, gesture.Previous, preview.Press, release);
+        if (plan?.Kind == DialogTimeChangeKind.Split &&
+            (gesture.Caret is not int caret || DialogTimeText.SplitAtCaret(Draft?.Text ?? gesture.Line.Text, caret) is null))
+            plan = null;
         DialogTimePreview = new(preview.Press, release, plan);
         OnPropertyChanged(nameof(DialogTimePreview));
     }
@@ -82,10 +88,16 @@ public sealed partial class MainWindowViewModel
                 DialogTimeChange.Plan(gesture.Active, gesture.Next, gesture.Previous, preview.Press, end) is null) return;
             var editor = gesture.Editor;
             using var transaction = editor.Undo.BeginTransaction("Dialog Time Changer");
-            if (!CommitDraft() || editor.ApplyDialogTimeChange(gesture.Line, preview.Press, end) is not { } result) return;
+            if (!CommitDraft() || editor.ApplyDialogTimeChange(gesture.Line, preview.Press, end, gesture.Caret) is not { } result) return;
             transaction.Commit();
             SetSelectedEvents(result.Other is { } other ? [gesture.Line, other] : [gesture.Line]);
             ReloadDraft();
+            if (result.Caret is int caret)
+            {
+                TextCursor = TextSelectionStart = TextSelectionEnd = caret;
+                // Reuse the non-focus-stealing source-offset restoration path.
+                SearchSelectionApplied?.Invoke(this, EventArgs.Empty);
+            }
             if (_settings.DialogTimeAutoPreview) PreviewCapturedAudio(result.Change.Preview, "audio/dialog-time/apply");
         }
         finally

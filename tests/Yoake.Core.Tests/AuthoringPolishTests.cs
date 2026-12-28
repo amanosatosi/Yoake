@@ -12,7 +12,15 @@ public sealed class AuthoringPolishTests
         Assert.True(state.Bold);Assert.False(state.Italic);
         Assert.Equal(new AssColor(16,32,64,128),state.Primary);
         var edit=AssFormatting.Toggle(text,10,10,"b",style);
-        Assert.Equal(@"Hello {\b1\1c&H402010&\1a&H80&\future(opaque)}{\b0}world",edit.Text);
+        Assert.Equal(@"Hello {\b0\1c&H402010&\1a&H80&\future(opaque)}world",edit.Text);
+    }
+
+    [Fact] public void RepeatedToggleReusesCaretBlock()
+    {
+        var style=AssDocument.CreateEmpty().Styles[0];
+        var first=AssFormatting.Toggle("EPISODE",3,3,"u",style);
+        var second=AssFormatting.Toggle(first.Text,first.SelectionEnd,first.SelectionEnd,"u",style);
+        Assert.Equal(@"EPI{\u0}SODE",second.Text);
     }
 
     [Fact] public void MixedAndAnimatedSelectionsDoNotPretendToHaveAnActiveFlag()

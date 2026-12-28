@@ -33,20 +33,33 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var settingsPath = _startup.ProfileDirectory is { } profile ? System.IO.Path.Combine(profile, "settings.json") : SettingsPathResolver.Resolve(
-                AppContext.BaseDirectory,
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
+            var paths = _startup.Paths;
+            var settingsPath = paths.Settings;
             StartupDiagnostics.Checkpoint($"Settings path resolved: {settingsPath}");
             if (_startup.AutomationLoadingAcceptance) AutomationLoadingAcceptance.Prepare(_startup.ProfileDirectory!);
             var settingsStore = new SettingsStore(settingsPath);
             var settingsWarnings = new List<string>();
             var settings = settingsStore.Load(message => { settingsWarnings.Add(message); StartupDiagnostics.Checkpoint(message); });
+            if (_startup.PreserveFixtureResolution)
+            {
+                var preferences = settings.EditorPreferences ?? new EditorPreferences();
+                settings = settings with
+                {
+                    EditorPreferences = preferences with
+                    {
+                        UseFirstVideoResolution = false,
+                        DefaultScriptWidth = 1920,
+                        DefaultScriptHeight = 1080,
+                        ScriptResolutionMismatch = ScriptResolutionMismatchMode.Never,
+                        MissingLayoutResolution = MissingLayoutResolutionMode.Never,
+                        LayoutResolutionMismatch = LayoutResolutionMismatchMode.Never
+                    }
+                };
+            }
             StartupDiagnostics.Checkpoint("Settings loaded and normalized");
             UiFontResources.Apply(settings.UiFontFamily, settings.UiFontSize, settings.EditorPreferences);
 
-            var logPath = System.IO.Path.Combine(
-                System.IO.Path.GetDirectoryName(settingsPath) ?? AppContext.BaseDirectory,
-                "logs", "yoake.log");
+            var logPath = System.IO.Path.Combine(paths.Logs, "yoake.log");
             IAppLog log = new FileAppLog(logPath);
             log.Info("Yoake foundation starting.");
             StartupDiagnostics.Checkpoint("Logger initialized");
@@ -60,13 +73,14 @@ public partial class App : Application
             StartupDiagnostics.Checkpoint("Undo constructed");
             _backgroundJobs = new BackgroundJobService();
             var theme = new ThemeService();
-            theme.LoadVisualPalette(System.IO.Path.GetDirectoryName(settingsPath) ?? AppContext.BaseDirectory, log.Info);
+            theme.LoadVisualPalette(paths.User, log.Info);
             theme.ApplyColors(settings.ThemeColors);
             theme.Apply(settings.Theme);
             StartupDiagnostics.Checkpoint($"Theme applied: {settings.Theme}");
 
             StartupDiagnostics.Checkpoint("MainWindowViewModel constructing");
-            var viewModel = new MainWindowViewModel(registry, workspace, undo, theme, settingsStore, settings);
+            var viewModel = new MainWindowViewModel(registry, workspace, undo, theme, settingsStore, settings, paths);
+            viewModel.IndependentWindow=_startup.NewWindow;
             var contextualHelp = new ContextHelpController(() => viewModel.HotkeyProfile,
                 id => viewModel.Actions.TryGetValue(id, out var command) && command is Yoake.UI.Commands.RegistryCommand action
                     ? action.Label : id);
@@ -74,6 +88,7 @@ public partial class App : Application
             StartupDiagnostics.Checkpoint("MainWindow constructing");
             var window = new MainWindow();
             window.DataContext = viewModel;
+            window.InitializeWindowPlacement(viewModel);
             StartupDiagnostics.Checkpoint("MainWindow DataContext attached");
             window.Opened += (_, _) =>
             {
@@ -86,8 +101,10 @@ public partial class App : Application
                 firstLayout = false;
                 StartupDiagnostics.Checkpoint("MainWindow first layout completed");
             };
+            bool startupOpened=false;
             window.Loaded += (_, _) =>
             {
+                if(startupOpened)return;startupOpened=true;
                 StartupDiagnostics.Checkpoint("MainWindow loaded");
                 Dispatcher.UIThread.Post(() =>
                 {
@@ -95,7 +112,7 @@ public partial class App : Application
                     if (_startup.VerificationReport is null)
                     {
                         StartupDiagnostics.Complete();
-                        _ = viewModel.RestoreStartupSubtitleAsync();
+                        _ = InitializeExternalOpenAsync(window,viewModel);
                     }
                 }, DispatcherPriority.Background);
             };
@@ -143,4 +160,41 @@ public partial class App : Application
 
         base.OnFrameworkInitializationCompleted();
     }
+
+    private async Task InitializeExternalOpenAsync(MainWindow window,MainWindowViewModel model)
+    {
+        var broker=_startup.OpenBroker;
+        bool draining=false;
+        async Task Open(string[] files)
+        {
+            if(window.WindowState==Avalonia.Controls.WindowState.Minimized)window.WindowState=Avalonia.Controls.WindowState.Normal;
+            window.Activate();
+            foreach(var file in files)
+            {
+                try{await model.OpenExternalFileAsync(file);}
+                catch(Exception error){model.Registry.ReportFailure(CommandIds.SubtitleOpen,error);}
+            }
+        }
+        async void Drain()
+        {
+            if(draining||broker is null||!window.IsVisible||window.ColorNavigationActive)return;
+            draining=true;
+            try{while(window.IsVisible&&!window.ColorNavigationActive&&broker.TryTake(out var request))await Open(request);}
+            finally{draining=false;}
+        }
+        try
+        {
+            if(_startup.EmbeddedOpen is {} embedded)await model.Registry.InvokeAsync("subtitle/open/video",new(model.ActiveDocumentId),embedded);
+            else if(_startup.OpenPaths.Count>0)await Open(_startup.OpenPaths.ToArray());
+            else if(!_startup.NewWindow)await model.RestoreStartupSubtitleAsync();
+        }
+        catch(Exception error){model.Registry.ReportFailure(CommandIds.SubtitleOpen,error);}
+        if(broker is not null)
+        {
+            broker.RequestAvailable+=()=>Dispatcher.UIThread.Post(Drain);
+            window.ColorNavigationEnded+=Drain;
+            Drain();
+        }
+    }
+
 }

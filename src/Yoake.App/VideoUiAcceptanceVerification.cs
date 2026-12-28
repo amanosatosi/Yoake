@@ -90,6 +90,24 @@ internal sealed class VideoUiAcceptanceVerification(IClassicDesktopStyleApplicat
                     Radio("Clip");await Invoke(CommandIds.EditCancel);_a=new(30,30);_b=new(160,120);return;
                 case 2:
                     Require(Video.Width>100&&Video.Height>80,"Real clip input surface has usable geometry.");
+                    await Invoke("video/tool/crosshair");
+                    var originalPosition=model.VisibleVisualLines().Single().Position;
+                    Down(_a);Up(_a);
+                    Require(model.ActiveEditor!.Document.Serialize()==_source&&!model.HasGesture&&!model.ActiveEditor.Undo.CanUndo,"A single crosshair click does not edit.");
+                    Down(_a);Move(_b,true);
+                    Require(model.HasGesture&&AssVisualTags.Position(_line!.Text) is {} moved&&
+                        Math.Abs(moved.X-originalPosition.X-(_b.X-_a.X))<.1&&Math.Abs(moved.Y-originalPosition.Y-(_b.Y-_a.Y))<.1,
+                        "Crosshair drag applies a relative position with live source feedback.");
+                    Up(_b);Require(!model.HasGesture&&model.ActiveVisualTool=="Crosshair","Release commits without switching visual tools.");
+                    Press(Overlay,Key.Z,KeyModifiers.Control);
+                    Require(model.ActiveEditor.Document.Serialize()==_source&&!model.ActiveEditor.Undo.CanUndo,"Quick drag is one undo.");
+                    Down(_a);Move(_b,true);_pointer.Capture(null);
+                    Require(!model.HasGesture&&model.ActiveEditor.Document.Serialize()==_source,"Capture loss rolls back quick positioning.");
+                    Overlay.RaiseEvent(new PointerPressedEventArgs(Overlay,_pointer,window,Root(_b),0,new(RawInputModifiers.LeftMouseButton,PointerUpdateKind.LeftButtonPressed),KeyModifiers.None,clickCount:2));
+                    Require(AssVisualTags.Position(_line.Text) is {} placed&&Math.Abs(placed.X-_b.X)<.1&&Math.Abs(placed.Y-_b.Y)<.1,"Double-click still places the subtitle anchor at the pointer.");
+                    Press(Overlay,Key.Z,KeyModifiers.Control);
+                    Require(model.ActiveEditor.Document.Serialize()==_source&&!model.ActiveEditor.Undo.CanUndo,"Double-click positioning is one undo.");
+                    await Invoke("video/tool/clip");
                     Down(_a);Require(model.HasGesture&&AssVisualTags.Clip(_line!.Text) is {Rectangular:true},"Pointer down without a clip starts a prospective structured rectangle.");
                     Move(_b,true);Require(AssVisualTags.Clip(_line.Text)!.Points.SequenceEqual(new[]{_a,_b}),"Real pointer movement updates prospective rectangle.");
                     _revision=model.PreviewRevision;return;
