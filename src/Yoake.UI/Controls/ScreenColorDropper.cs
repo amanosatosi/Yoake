@@ -15,7 +15,7 @@ public sealed class ScreenColorDropper : Control
 {
     private WindowsScreenColor.Sample? _sample,_before;
     private IPointer? _pointer;
-    private WindowsScreenColor.CaptureSession? _capture;
+    private IScreenColorCapture? _capture;
     private WriteableBitmap? _bitmap;
     private readonly int[] _expanded=new int[56*56];
     private bool _latched,_rearming;
@@ -25,6 +25,7 @@ public sealed class ScreenColorDropper : Control
     private Cursor? _eyedropperCursor,_panCursor;
     internal Func<PixelPoint,Vector,KeyModifiers,bool>? NavigateWheel {get;set;}
     internal Func<PixelPoint,PixelPoint,bool>? NavigatePan {get;set;}
+    internal Func<int,int,byte,WindowsScreenColor.Sample?>? InAppSampler {get;set;}
     public IReadOnlyList<AssColor>? SampledPixels=>_sample?.Pixels;
     public event Action<bool>? SamplingChanged;
     public byte Transparency {get;set;}
@@ -50,7 +51,7 @@ public sealed class ScreenColorDropper : Control
         try
         {
             Cursor=_eyedropperCursor??=CreateEyedropperCursor();SamplingChanged?.Invoke(true);
-            _capture=new WindowsScreenColor.CaptureSession();
+            _capture=ScreenColorCapture.Create(InAppSampler);
             if(anchor is {} screen)_sample=_capture.SampleAt(screen.X,screen.Y,Transparency);
             else _sample=_capture.SampleAtCursor(Transparency);
             UpdateBitmap();

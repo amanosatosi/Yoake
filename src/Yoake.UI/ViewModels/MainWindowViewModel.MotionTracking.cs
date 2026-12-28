@@ -39,7 +39,7 @@ public sealed partial class MainWindowViewModel
             _motionOwner = _activeId; _motionProvider = _media.VideoProvider; _motionFrameTimes = FrameTimes; _motionLine = line;
             _motionRevision = ActiveEditor!.Document.Revision;
             _motionTargets = targets.Select(item => (item, item.Text, item.StartMilliseconds!.Value, item.EndMilliseconds!.Value)).ToArray();
-            var session = new MotionTrackingSession(_media, FrameTimes, CurrentFrame, _motionTargets.Min(item => item.Start), _motionTargets.Max(item => item.End), token);
+            var session = new MotionTrackingSession(_media, FrameTimes, CurrentFrame, _motionTargets.Min(item => item.Start), _motionTargets.Max(item => item.End), token, ActiveFrameTiming());
             session.ClipAvailable=targets.All(item=>AssSyntax.Tags(item.Text).Any(t=>t.Name is "clip" or "iclip"));
             session.CanRevert=targets.Any(item=>MotionTrackApply.RemoveOwned(item.Text)!=item.Text);
             MotionTracking = session;
@@ -68,6 +68,7 @@ public sealed partial class MainWindowViewModel
         Register("motion-track/reset", "Reset tracking", (_, _) => { MotionTracking!.Reset(); return ValueTask.CompletedTask; }, Idle);
         Register("motion-track/mark", "Mark Handoff Frame", (_, _) => { MotionTracking!.MarkHandoff(true); return ValueTask.CompletedTask; }, Idle);
         Register("motion-track/clear-mark", "Clear Mark", (_, _) => { MotionTracking!.MarkHandoff(false); return ValueTask.CompletedTask; }, () => Idle()&&MotionTracking!.HandoffMarks.Contains(MotionTracking.CurrentFrame));
+        Register("motion-track/delete-marker", "Delete marker", (_, _) => { MotionTracking!.DeleteMarker(); return ValueTask.CompletedTask; }, () => Idle() && MotionTracking!.HasMarker);
         Register("motion-track/clear", "Clear", (_, _) => { MotionTracking!.Clear(); return ValueTask.CompletedTask; }, Idle);
         Register("motion-track/new-session", "New Session", (_, _) => { MotionTracking!.Clear(true); return ValueTask.CompletedTask; }, Idle);
         Register("motion-track/revert", "Revert motion", (_, token) =>

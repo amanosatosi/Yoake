@@ -1,14 +1,32 @@
 namespace Yoake.Core.Media;
 
-public readonly record struct TrackingPoint(int Frame, double X, double Y, double Confidence = 1, double Scale = 1, double Rotation = 0);
-public readonly record struct TrackingRegion(double X, double Y, int Width, int Height, int SearchWidth, int SearchHeight)
+public enum MotionTrackState
 {
+    Untracked = 0,
+    Tracked = 1,
+    WeakTracked = 2,
+    Predicted = 3,
+    Lost = 4
+}
+
+public readonly record struct TrackingPoint(int Frame, double X, double Y, double Confidence = 1, double Scale = 1, double Rotation = 0, MotionTrackState State = MotionTrackState.Tracked)
+{
+    public bool IsUsable => State is MotionTrackState.Tracked or MotionTrackState.WeakTracked or MotionTrackState.Predicted;
+}
+
+public readonly record struct TrackingRegion(double X, double Y, int Width, int Height, int SearchWidth, int SearchHeight, double Rotation = 0)
+{
+    public const int MinPatternSize = 8;
+    public const int MaxPatternSize = 2000;
+    public const int MaxSearchSize = 4000;
+
     public void Validate(int width, int height)
     {
-        if (!double.IsFinite(X) || !double.IsFinite(Y) || Width < 8 || Height < 8 || Width > 256 || Height > 256 ||
-            SearchWidth < Width + 4 || SearchHeight < Height + 4 || SearchWidth > 512 || SearchHeight > 512 ||
+        if (!double.IsFinite(X) || !double.IsFinite(Y) || !double.IsFinite(Rotation) ||
+            Width < MinPatternSize || Height < MinPatternSize || Width > MaxPatternSize || Height > MaxPatternSize ||
+            SearchWidth < Width || SearchHeight < Height || SearchWidth > MaxSearchSize || SearchHeight > MaxSearchSize ||
             X - Width / 2d < 0 || Y - Height / 2d < 0 || X + Width / 2d > width || Y + Height / 2d > height)
-            throw new ArgumentException("Keep an 8–256 px pattern inside the video and a larger search area (up to 512 px).");
+            throw new ArgumentException("Keep an 8–2000 px pattern inside the video and a search area at least as large (up to 4000 px).");
     }
 }
 
@@ -33,14 +51,14 @@ public sealed class MotionPatternTracker
         _energy = _pattern.Sum(p => p.Value * p.Value);
         if (_energy / _pattern.Length < 4) throw new ArgumentException("The pattern has too little detail. Select a textured edge or object.");
     }
-    public TrackingPoint Track(byte[] bgra, int width, int height, int stride, TrackingPoint previous, int frame, CancellationToken token = default)
+    public TrackingPoint Track(byte[] bgra, int width, int height, int stride, TrackingPoint previous, int frame, CancellationToken token = default, double threshold = .65)
     {
         ValidateImage(bgra, width, height, stride); token.ThrowIfCancellationRequested();
         var minX = Math.Max(0, (int)Math.Ceiling(previous.X - _region.SearchWidth / 2d));
         var minY = Math.Max(0, (int)Math.Ceiling(previous.Y - _region.SearchHeight / 2d));
         var maxX = Math.Min(width - _region.Width, (int)Math.Floor(previous.X + _region.SearchWidth / 2d - _region.Width));
         var maxY = Math.Min(height - _region.Height, (int)Math.Floor(previous.Y + _region.SearchHeight / 2d - _region.Height));
-        if (minX > maxX || minY > maxY) return previous with { Frame = frame, Confidence = 0 };
+        if (minX > maxX || minY > maxY) return previous with { Frame = frame, Confidence = 0, State = MotionTrackState.Lost };
         var best = double.NegativeInfinity; var bx = minX; var by = minY;
         // Fine details must survive coarse sampling; retain several candidate
         // peaks so a one-pixel phase does not exclude the correct match.
@@ -72,7 +90,12 @@ public sealed class MotionPatternTracker
             }
         var dx = bx > minX && bx < maxX ? Peak(Score(bx - 1, by), best, Score(bx + 1, by)) : 0;
         var dy = by > minY && by < maxY ? Peak(Score(bx, by - 1), best, Score(bx, by + 1)) : 0;
-        return new(frame, bx + _region.Width / 2d + dx, by + _region.Height / 2d + dy, Math.Clamp(best, 0, 1));
+        var confidence = Math.Clamp(best, 0, 1);
+        var weakFloor = Math.Max(.15, threshold * .65);
+        var state = confidence >= threshold ? MotionTrackState.Tracked
+            : confidence >= weakFloor ? MotionTrackState.WeakTracked
+            : MotionTrackState.Lost;
+        return new(frame, bx + _region.Width / 2d + dx, by + _region.Height / 2d + dy, confidence, previous.Scale, previous.Rotation, state);
 
         double Score(int x, int y)
         {

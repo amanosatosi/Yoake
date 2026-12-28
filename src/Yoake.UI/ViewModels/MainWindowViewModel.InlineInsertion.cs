@@ -18,7 +18,7 @@ public sealed partial class MainWindowViewModel
         {
             var id="text/insert/brackets/"+pair.Id;
             _registry.Register(new(new(id,"Insert "+pair.Left+pair.Right,"Wrap the selection or insert paired Japanese brackets at the caret","Edit"),
-                (_,token)=>{token.ThrowIfCancellationRequested();if(Draft is null)return ValueTask.CompletedTask;AssInlineInsertion.Bracket(Draft.Text,TextSelectionStart,TextSelectionEnd,pair.Id);FormatText("Insert Japanese brackets",(text,start,end,_)=>AssInlineInsertion.Bracket(text,start,end,pair.Id));return ValueTask.CompletedTask;},Applies));
+                (_,token)=>{token.ThrowIfCancellationRequested();if(Draft is null)return ValueTask.CompletedTask;AssInlineInsertion.Bracket(Draft.Text,TextSelectionStart,TextSelectionEnd,pair.Id);FormatText("Insert Japanese brackets",(text,start,end,_)=>AssInlineInsertion.Bracket(text,start,end,pair.Id),true);return ValueTask.CompletedTask;},Applies));
             Actions[id]=new RegistryCommand(_registry,id,CurrentContext,hotkeys:()=>HotkeyProfile);
         }
         const string clearTags="text/clear/tags";
@@ -32,7 +32,7 @@ public sealed partial class MainWindowViewModel
                 if(start==end)return new(text,start,end);
                 var segment=AssTextOperations.ClearSelectedOverrideBlocks(text[left..right]);
                 return new(text[..left]+segment+text[right..],left,left+segment.Length);
-            });
+            },true);
             return ValueTask.CompletedTask;
         },Applies));
         Actions[clearTags]=new RegistryCommand(_registry,clearTags,CurrentContext,hotkeys:()=>HotkeyProfile);
@@ -49,7 +49,7 @@ public sealed partial class MainWindowViewModel
                     if (choice is "ruby-reading" or "ruby-base") return AssInlineInsertion.FuriganaDelimiter(text, start, end, choice == "ruby-reading");
                     var edit = AssInlineInsertion.Bracket(text, start, end, choice);
                     return edit with { SelectionStart = edit.SelectionEnd };
-                });
+                }, true);
             }, context => Applies(context) && Dialogs is not null));
         Actions[picker] = new RegistryCommand(_registry, picker, CurrentContext, hotkeys: () => HotkeyProfile);
         const string furigana="text/insert/furigana";
@@ -63,7 +63,7 @@ public sealed partial class MainWindowViewModel
                 if(choice is not null&&current())
                 {
                     AssInlineInsertion.Furigana(Draft!.Text,TextSelectionStart,TextSelectionEnd,choice);
-                    FormatText("Insert furigana",(text,start,end,_)=>AssInlineInsertion.Furigana(text,start,end,choice));
+                    FormatText("Insert furigana",(text,start,end,_)=>start==end?new(text,start,end):AssInlineInsertion.Furigana(text,start,end,choice),true);
                 }
             },context=>Applies(context)&&Dialogs is not null&&TextSelectionStart!=TextSelectionEnd));
         Actions[furigana]=new RegistryCommand(_registry,furigana,CurrentContext,hotkeys:()=>HotkeyProfile);

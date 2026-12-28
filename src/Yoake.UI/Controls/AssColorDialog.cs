@@ -42,6 +42,7 @@ public class AssColorDialog : Window
         NavigationHost=host;
         _dropper.NavigateWheel=host.NavigateColorWheel;
         _dropper.NavigatePan=host.NavigateColorPan;
+        _dropper.InAppSampler=host.TrySampleVideoColor;
         await host.ShowColorWindowAsync(this,owner);
         return _navigationAccepted?_color:null;
     }
@@ -119,11 +120,11 @@ public class AssColorDialog : Window
             ActionButton(gradientBar,"color/vsfilter-gradient","VSFilterMod Gradient",async()=>{if(_valid&&await editGradient(this,_color,true))Close((AssColor?)null);});
         }
         _commands.CommandFailed+=(_,e)=>_error.Text=e.Exception.Message;
-        _commands.Register(new AppCommand(new("color/eyedropper","Sample desktop","Sample desktop","Color"),(i,_)=>{if(i.Parameter is ValueTuple<IPointer,PixelPoint> press)_dropper.Begin(press.Item1,press.Item2);else if(_lastPointer is {} pointer)_dropper.Begin(pointer);return ValueTask.CompletedTask;},_=>OperatingSystem.IsWindows()));
+        _commands.Register(new AppCommand(new("color/eyedropper","Sample desktop","Sample desktop","Color"),(i,_)=>{if(i.Parameter is ValueTuple<IPointer,PixelPoint> press)_dropper.Begin(press.Item1,press.Item2);else if(_lastPointer is {} pointer)_dropper.Begin(pointer);return ValueTask.CompletedTask;},_=>ScreenColorCapture.IsSupported));
         _commands.Register(new AppCommand(new("color/eyedropper/select","Choose sampled pixel","Choose sampled pixel","Color"),(i,_)=>{if(i.Parameter is AssColor sample){_color=sample with{Transparency=_color.Transparency};Refresh();}return ValueTask.CompletedTask;}));
         var dropperRow=new StackPanel{Orientation=Orientation.Horizontal,Spacing=7};
         var dropperIcon=new PathIcon{Data=IconGeometries.Eyedropper,Width=18,Height=18,IsHitTestVisible=false};
-        var dropperButton=new Button{Name="Eyedropper",Content=dropperIcon,Command=new RegistryCommand(_commands,"color/eyedropper",()=>new()),Padding=new Thickness(5),IsEnabled=OperatingSystem.IsWindows()};
+        var dropperButton=new Button{Name="Eyedropper",Content=dropperIcon,Command=new RegistryCommand(_commands,"color/eyedropper",()=>new()),Padding=new Thickness(5),IsEnabled=ScreenColorCapture.IsSupported};
         _dropper.SamplingChanged+=active=>dropperIcon.Opacity=active?0:1;
         ToolTip.SetTip(dropperButton,"Sample desktop · drag or click to activate · Esc cancels");
         dropperButton.AddHandler(PointerPressedEvent,(_,e)=>{if(!e.GetCurrentPoint(dropperButton).Properties.IsLeftButtonPressed)return;_lastPointer=e.Pointer;_commands.InvokeAsync("color/eyedropper",new(),(e.Pointer,dropperButton.PointToScreen(e.GetPosition(dropperButton)))).GetAwaiter().GetResult();e.Handled=true;},RoutingStrategies.Tunnel);

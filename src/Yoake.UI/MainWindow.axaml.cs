@@ -21,7 +21,7 @@ namespace Yoake.UI;
 
 public partial class MainWindow : Window, IEditorDialogs
 {
-    private bool _closingAllowed, _closingPending, _selectionSync;
+    private bool _closingAllowed, _closingPending, _selectionSync, _lineStyleCancelled;
     private long _textSelectionGeneration;
     private MainWindowViewModel? _model;
     private bool _videoRegionShown = true;
@@ -63,6 +63,10 @@ public partial class MainWindow : Window, IEditorDialogs
         SubtitleRows.AddHandler(PointerMovedEvent,GridDragMoved,RoutingStrategies.Tunnel,handledEventsToo:true);
         SubtitleRows.AddHandler(PointerReleasedEvent,GridDragReleased,RoutingStrategies.Tunnel,handledEventsToo:true);
         SubtitleRows.AddHandler(PointerCaptureLostEvent,GridDragCaptureLost,RoutingStrategies.Bubble,handledEventsToo:true);
+        SubtitleRows.AddHandler(PointerWheelChangedEvent,GridWheelChanged,RoutingStrategies.Tunnel,handledEventsToo:false);
+        LineStyle.DropDownOpened+=(_,_)=>_lineStyleCancelled=false;
+        LineStyle.AddHandler(KeyDownEvent,(_,args)=>{if(args.Key==Key.Escape&&LineStyle.IsDropDownOpen)_lineStyleCancelled=true;},RoutingStrategies.Tunnel);
+        LineStyle.DropDownClosed+=(_,_)=>{if(!_lineStyleCancelled&&LineStyle.SelectedItem is string)_model?.TouchDraftField("Style");_lineStyleCancelled=false;};
         ConfigureVideoReadouts();
         _mediaProgressTimer.Tick += (_, _) => _model?.RefreshMediaLoadingProgress();
         DataContextChanged+=(_,_)=>AttachModel();
@@ -712,6 +716,15 @@ public partial class MainWindow : Window, IEditorDialogs
     {
         if(_gridDragging&&ReferenceEquals(e.Pointer,_gridDragPointer)&&!ReferenceEquals(e.Pointer.Captured,SubtitleRows))ClearGridDrag();
     }
+    private void GridWheelChanged(object? sender,PointerWheelEventArgs e)
+    {
+        if(e.Delta.Y==0||e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Control)||SubtitleGridScroll() is not {} scroll)return;
+        var height=SubtitleGridRowHeight();
+        if(height<=0)return;
+        var target=GridScrollPolicy.WheelOffset(scroll.Offset.Y,scroll.Viewport.Height,scroll.Extent.Height,height,e.Delta.Y,e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift));
+        scroll.Offset=new Vector(scroll.Offset.X,target);
+        e.Handled=true;
+    }
     private void ClearGridDrag()
     {
         _gridDragScrollTimer?.Stop();
@@ -742,9 +755,24 @@ public partial class MainWindow : Window, IEditorDialogs
         // An idle overlay routes Escape normally through the Video context.
         if(e.Key==Key.Escape&&control is VisualOverlayControl {HasTransientInput:true} or VisualOverlayControl {HasPendingPositionSample:true})return;
         if(e.Key==Key.Escape&&_model.IsKaraokeMode&&_model.HasGesture&&ancestors.Contains(AudioRegion))return;
+        var nowMs = System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        string? activePreedit = null;
         foreach(var input in ancestors)
         {
-            if(input is TextBox textBox && textBox.GetVisualDescendants().OfType<TextPresenter>().Any(p=>!string.IsNullOrEmpty(p.PreeditText)))return;
+            if(input is TextBox or AutoCompleteBox)
+            {
+                var pre = input.GetVisualDescendants().OfType<TextPresenter>().Select(p=>p.PreeditText).FirstOrDefault(t=>!string.IsNullOrEmpty(t));
+                if(!string.IsNullOrEmpty(pre)) { activePreedit = pre; break; }
+            }
+        }
+        if(activePreedit is null && ActiveTextEditor.IsKeyboardFocusWithin)
+            activePreedit = ActiveTextEditor.GetVisualDescendants().OfType<TextPresenter>().Select(p=>p.PreeditText).FirstOrDefault(t=>!string.IsNullOrEmpty(t));
+        if(e.Key == Key.Enter && e.KeyModifiers == Avalonia.Input.KeyModifiers.None && _imeGuard.ShouldSuppressEnter(activePreedit, nowMs))
+            return;
+        _imeGuard.ObservePreedit(activePreedit, nowMs);
+        if(!string.IsNullOrEmpty(activePreedit)) return;
+        foreach(var input in ancestors)
+        {
             if(e.Key==Key.Enter&&(input is AutoCompleteBox {IsDropDownOpen:true}||input is ComboBox {IsDropDownOpen:true}))return;
         }
         if(ancestors.Contains(ActiveTextEditor) && ActiveTextEditor.TryHandleInlineFontKey(e))return;
@@ -782,7 +810,7 @@ public partial class MainWindow : Window, IEditorDialogs
         if(e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift))modifiers|=Yoake.Core.Hotkeys.KeyModifiers.Shift;
         if(e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Alt))modifiers|=Yoake.Core.Hotkeys.KeyModifiers.Alt;
         if(e.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Meta))modifiers|=Yoake.Core.Hotkeys.KeyModifiers.Meta;
-        // Enter in metadata commits, without advancing while a dropdown is open.
+        // Enter in Actor/Effect commits and advances like the text editor (when dropdown is closed).
         var gesture=new HotkeyGesture(Yoake.UI.Commands.EditorKeyNames.FromEvent(e),modifiers);
         var insideDrawing = _drawingWorkspace is { IsVisible: true } drawing && ancestors.Contains(drawing);
         if (insideDrawing)
@@ -812,7 +840,7 @@ public partial class MainWindow : Window, IEditorDialogs
                 e.KeyModifiers == Avalonia.Input.KeyModifiers.Shift && _model.ShiftEnterSoftBreak)
                 commandId = CommandIds.TextSoftNewline;
         }
-        if(commandId==CommandIds.EditCommitNext && context==HotkeyContext.SubtitleEdit && !ActiveTextEditor.IsKeyboardFocusWithin)commandId=CommandIds.EditCommit;
+        if(commandId==CommandIds.EditCommitNext && context==HotkeyContext.SubtitleEdit && !ActiveTextEditor.IsKeyboardFocusWithin && !LineActor.IsKeyboardFocusWithin && !LineEffect.IsKeyboardFocusWithin)commandId=CommandIds.EditCommit;
         _model.TextCursor=ActiveTextEditor.SourceIndex(ActiveTextEditor.CaretIndex);
         _model.TextSelectionStart=ActiveTextEditor.SourceIndex(ActiveTextEditor.SelectionStart);_model.TextSelectionEnd=ActiveTextEditor.SourceIndex(ActiveTextEditor.SelectionEnd);
         if(!alignmentArrow)CancelAlignmentPicker();
@@ -820,6 +848,7 @@ public partial class MainWindow : Window, IEditorDialogs
         await _model.Registry.InvokeAsync(commandId,new(_model.ActiveDocumentId,FocusContext:context.ToString()),alignmentArrow?modifiers:null);
     }
     private void ClearFastActorModifier(){_fastActorModifier=Key.None;_fastActorModifierDocument=null;_fastActorModifierLine=null;}
+    private readonly ImeCompositionGuard _imeGuard = new();
     private bool ActorHasPreedit()=>LineActor.GetVisualDescendants().OfType<TextPresenter>().Any(p=>!string.IsNullOrEmpty(p.PreeditText));
     private void TrackFastActorModifier(KeyEventArgs e)
     {

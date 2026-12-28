@@ -46,7 +46,8 @@ internal sealed class MotionInputVerification(MainWindow window, MainWindowViewM
                 _dialog = window.OwnedWindows.OfType<MotionTrackingWindow>().Single();
                 Require(_dialog.IsVisible && Named<Control>("MotionTrackPreview") is { Bounds.Width: > 100, Bounds.Height: > 80 }, "Tracking must show a usable actual preview window.");
                 var preview=Named<Control>("MotionTrackPreview");var transport=Named<StackPanel>("MotionTrackTransport");var graph=Named<Control>("MotionTrackGraph");
-                Require(transport.TranslatePoint(default,_dialog)!.Value.Y<preview.TranslatePoint(default,_dialog)!.Value.Y&&graph.TranslatePoint(default,_dialog)!.Value.Y>preview.TranslatePoint(default,_dialog)!.Value.Y,"Tracking controls above preview; graph below preview.");
+                var timeline=Named<Control>("MotionTrackTimeline");
+                Require(timeline.TranslatePoint(default,_dialog)!.Value.Y>preview.TranslatePoint(default,_dialog)!.Value.Y&&transport.TranslatePoint(default,_dialog)!.Value.Y>timeline.TranslatePoint(default,_dialog)!.Value.Y&&graph.TranslatePoint(default,_dialog)!.Value.Y>transport.TranslatePoint(default,_dialog)!.Value.Y,"Timeline and transport controls below preview; graph below transport.");
                 Require(Equals(Named<Button>("MotionTrackPlay").Content,"Play")&&Equals(Named<Button>("MotionTrack_forward").Content,"Track to End")&&
                     !_dialog.GetVisualDescendants().OfType<Button>().Any(b=>b.Name=="MotionTrack_stop"),"Tracking transport matches Toshi-ban text buttons and one shared play/stop control.");
                 Require(Named<Button>("MotionTrack_mark").Content?.ToString()=="Mark Handoff Frame"&&Named<Button>("MotionTrack_clear-mark").Content?.ToString()=="Clear Mark","Handoff controls must be visible.");
