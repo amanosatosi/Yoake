@@ -39,7 +39,7 @@ public sealed class MotionTrackingSession : INotifyPropertyChanged
     public string ChannelStatus => $"Main track: {Describe(_subtitle)}; clip track: {Describe(_clip)}";
     private string Describe(Channel channel) => channel.Points.Count==0?"not available":Complete(channel)?"ready":$"{channel.Points.Count} frames";
     private bool Complete(Channel channel) => channel.Points.Count>=2 && channel.Points.ContainsKey(MainVideoReference) &&
-        Enumerable.Range(FirstFrame,LastFrame-FirstFrame+1).All(f=>channel.Points.TryGetValue(f,out var p)&&p.IsUsable);
+        Enumerable.Range(FirstFrame,LastFrame-FirstFrame+1).All(f=>channel.Points.TryGetValue(f,out var p)&&p.Confidence>=.65);
     public bool ChannelComplete(bool clip)=>Complete(clip?_clip:_subtitle);
     public bool ChannelHasData(bool clip)=>(clip?_clip:_subtitle).Points.Count>0;
     public MotionModel ChannelModel(bool clip)=>(clip?_clip:_subtitle).Model;
@@ -54,15 +54,6 @@ public sealed class MotionTrackingSession : INotifyPropertyChanged
     {
         if(Busy)return;
         if(add)Active.Marks.Add(CurrentFrame);else Active.Marks.Remove(CurrentFrame);
-        Notify();
-    }
-    public void DeleteMarker()
-    {
-        if(Busy||!_raw.ContainsKey(CurrentFrame))return;
-        _raw.Remove(CurrentFrame);
-        _points.Remove(CurrentFrame);
-        Active.Anchors.Remove(CurrentFrame);
-        Status="Marker removed on current frame.";
         Notify();
     }
     public void SwitchChannel(bool clip)
@@ -114,7 +105,7 @@ public sealed class MotionTrackingSession : INotifyPropertyChanged
         MainVideoReference=current;
         CurrentFrame = ReferenceFrame = Math.Clamp(current, FirstFrame, LastFrame);
         var w = Math.Min(80, Math.Min(Width,Height));
-        var initial = new TrackingRegion(Width / 2d, Height / 2d, w, w, Math.Max(w, 200), Math.Max(w, 200));
+        var initial = new TrackingRegion(Width / 2d, Height / 2d, w, w, 200, 200);
         _subtitle=new(initial);_clip=new(initial);
     }
     public Task NavigateAsync(int frame) => RunAsync(async token =>
@@ -130,11 +121,11 @@ public sealed class MotionTrackingSession : INotifyPropertyChanged
     public void SetRegion(TrackingRegion region)
     {
         if (Busy) return; region.Validate(Width, Height); Region = region;
-        var marker=new TrackingPoint(CurrentFrame,region.X,region.Y,1,1,region.Rotation,MotionTrackState.Tracked);
+        var marker=new TrackingPoint(CurrentFrame,region.X,region.Y);
         _raw[CurrentFrame]=marker;
         if(!_points.TryGetValue(CurrentFrame,out var existing))
             _points[CurrentFrame]=marker;
-        else if(!existing.IsUsable)_points[CurrentFrame]=existing with {Confidence=1,State=MotionTrackState.Tracked};
+        else if(existing.Confidence<.65)_points[CurrentFrame]=existing with {Confidence=1};
         Active.Anchors.Add(CurrentFrame);
         Status = "Pattern set. Track either direction; an existing handoff keeps its accumulated motion."; Notify();
     }
@@ -143,9 +134,9 @@ public sealed class MotionTrackingSession : INotifyPropertyChanged
         if (Busy) return;
         ReferenceFrame = CurrentFrame;
         var point = CurrentPoint;
-        if (point is {} p) Region = Region with { X = p.X, Y = p.Y, Rotation = p.Rotation };
+        if (point is {} p) Region = Region with { X = p.X, Y = p.Y };
         Clear();
-        if(point is not null){_raw[CurrentFrame]=new(CurrentFrame,Region.X,Region.Y,1,1,Region.Rotation,MotionTrackState.Tracked);_points[CurrentFrame]=_raw[CurrentFrame];Active.Anchors.Add(CurrentFrame);}
+        if(point is not null){_raw[CurrentFrame]=new(CurrentFrame,Region.X,Region.Y);_points[CurrentFrame]=_raw[CurrentFrame];Active.Anchors.Add(CurrentFrame);}
         Status = "Reference set. Draw or adjust the pattern, then track forward and backward."; Notify();
     }
     public Task PlayAsync()=>RunAsync(async token=>
@@ -175,7 +166,7 @@ public sealed class MotionTrackingSession : INotifyPropertyChanged
         var target=MotionHandoff.Target(first,direction>0?LastFrame:FirstFrame,Active.Marks);
         if(singleFrame)target=direction>0?Math.Min(target,first+1):Math.Max(target,first-1);
         if(target==first)return;
-        var region = Region with { X = point.X, Y = point.Y, Rotation = point.Rotation };
+        var region = Region with { X = point.X, Y = point.Y };
         region.Validate(Width, Height);
         var viewable = Viewable;var threshold=Threshold;var normalize=Normalize;
         // Retain the opposite section; replace stale samples in this direction.
@@ -196,8 +187,7 @@ public sealed class MotionTrackingSession : INotifyPropertyChanged
                 token.ThrowIfCancellationRequested(); var nextImage = _provider.GetFrame(frame); token.ThrowIfCancellationRequested();
                 var tracked = OpenCvMotionTracker.Track(image, nextImage, region, previous, frame, model, threshold, token,normalize);
                 image = nextImage;
-                var lost = !tracked.IsUsable;
-                var show = singleFrame || viewable || elapsed.ElapsedMilliseconds >= 120 || lost || frame == target;
+                var show = singleFrame || viewable || elapsed.ElapsedMilliseconds >= 120 || tracked.Confidence < .65 || frame == target;
                 var captured = image;
                 await Dispatcher.UIThread.InvokeAsync(() =>
                 {
@@ -207,11 +197,11 @@ public sealed class MotionTrackingSession : INotifyPropertyChanged
                     if (show)
                     {
                         CurrentFrame = tracked.Frame; Publish(captured);
-                        Status = lost ? $"Tracking lost at frame {tracked.Frame} ({tracked.Confidence:P0}). Correct the pattern here and restart." : $"Frame {tracked.Frame} · {tracked.State} · confidence {tracked.Confidence:P0} · {_points.Count} points";
+                        Status = tracked.Confidence < .65 ? $"Tracking lost at frame {tracked.Frame} ({tracked.Confidence:P0}). Correct the pattern here and restart." : $"Frame {tracked.Frame} · confidence {tracked.Confidence:P0} · {_points.Count} points";
                         Notify();
                     }
                 });
-                if (lost) break;
+                if (tracked.Confidence < .65) break;
                 previous = tracked;
                 if (show) elapsed.Restart();
                 if (singleFrame) break;
